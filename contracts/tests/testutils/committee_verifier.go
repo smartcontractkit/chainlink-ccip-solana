@@ -23,7 +23,7 @@ var committeeVerifierVersionTag, _ = hex.DecodeString("e9a05a20")
 
 func MinimalMessageV1(sourceChainSelector uint64) protocol.Message {
 	senderAddress, err := protocol.NewByteSliceFromHex(
-		"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac",
+		"0x000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac",
 	)
 	if err != nil {
 		panic("MinimalMessageV1 sender address error: " + err.Error())
