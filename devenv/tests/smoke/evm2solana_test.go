@@ -26,6 +26,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccv/build/devenv/tests/e2e/tcapi/basic"
 	"github.com/smartcontractkit/chainlink-ccv/build/devenv/tests/e2e/tcapi/token_transfer"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	clogger "github.com/smartcontractkit/chainlink-common/pkg/logger"
 	"github.com/smartcontractkit/chainlink-deployments-framework/datastore"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/base_token_pool"
@@ -38,6 +39,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	soltokens "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
+	offrampops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/offramp"
 	testreceiverops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/testreceiver"
 	tokenpoolops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/tokenpools"
 	soldevenv "github.com/smartcontractkit/chainlink-ccip-solana/devenv"
@@ -682,6 +684,25 @@ func TestEVM2Solana(t *testing.T) {
 		evmSource, ok := chains[evmSelector].(cciptestinterfaces.ChainAsSource)
 		require.True(t, ok)
 
+		aggregatorClient, indexerMonitor, err := tcapi.SetupOffchainClients(lib, "")
+		require.NoError(t, err)
+		testCtx, cleanup := tcapi.NewTestingContext(ctx, aggregatorClient, indexerMonitor)
+		defer cleanup()
+		assertOffchainV2 := func(messageID protocol.Bytes32) tcapi.AssertionResult {
+			result, assertErr := testCtx.AssertMessage(messageID, tcapi.AssertMessageOptions{
+				TickInterval:            time.Second,
+				Timeout:                 defaultAssertionTimeout,
+				ExpectedVerifierResults: 1,
+			})
+			require.NoError(t, assertErr)
+			return result
+		}
+
+		offrampProgramID, err := solcommon.GetDataStoreAddress(ds, datastore.NewAddressRefKey(
+			solSelector, datastore.ContractType(offrampops.ContractType), offrampops.Version, "",
+		))
+		require.NoError(t, err)
+
 		msg, err := evmSource.BuildChainMessage(ctx, cciptestinterfaces.MessageFields{
 			Receiver: v1Receiver,
 			Data:     []byte("v1 receiver test"),
@@ -698,10 +719,15 @@ func TestEVM2Solana(t *testing.T) {
 		requireSolanaReceiverEvent(ctx, t, solanaImpl, execEnv.TxID,
 			solana.PublicKeyFromBytes(v1Receiver), false, sentEvt.MessageID, evmSelector, paddedSender)
 
+		// An unapproved sender is rejected by the receiver's approved_sender account. That CPI
+		// failure rolls back the whole ExecuteV2 transaction, so no ExecutionStateChangedV2(Failure)
+		// event exists to wait for. Submit the execution directly and assert the receiver error.
 		unapproveIx, err := example_ccip_receiver.NewUnapproveSenderInstruction(
 			evmSelector, evmSender, v1ReceiverStatePDA, v1ApprovedSenderPDA,
 			solChainCLDF.DeployerKey.PublicKey(), solana.SystemProgramID,
 		)
+		require.NoError(t, err)
+		unapproveIx, err = solcommon.WithProgramID(unapproveIx, receiverV1ProgramID)
 		require.NoError(t, err)
 		require.NoError(t, solChainCLDF.SendAndConfirm(ctx, []solana.Instruction{unapproveIx}))
 		t.Cleanup(func() {
@@ -709,6 +735,8 @@ func TestEVM2Solana(t *testing.T) {
 				evmSelector, evmSender, v1ReceiverStatePDA, v1ApprovedSenderPDA,
 				solChainCLDF.DeployerKey.PublicKey(), solana.SystemProgramID,
 			)
+			require.NoError(t, approveErr)
+			approveIx, approveErr = solcommon.WithProgramID(approveIx, receiverV1ProgramID)
 			require.NoError(t, approveErr)
 			require.NoError(t, solChainCLDF.SendAndConfirm(ctx, []solana.Instruction{approveIx}))
 		})
@@ -720,10 +748,38 @@ func TestEVM2Solana(t *testing.T) {
 		require.NoError(t, err)
 		rejectedSentEvt, _, err := evmSource.SendChainMessage(ctx, solSelector, rejectedMsg, mustEvmSendOptions(t, evmSelector))
 		require.NoError(t, err)
-		rejectedExecEnv, err := solanaChain.ConfirmExecOnDest(ctx, evmSelector,
-			cciptestinterfaces.MessageEventKey{MessageID: rejectedSentEvt.MessageID}, execTimeout(evmSelector))
+		require.NotNil(t, rejectedSentEvt.Message)
+		assertion := assertOffchainV2(rejectedSentEvt.MessageID)
+		require.NotNil(t, assertion.AggregatedResult)
+		require.Len(t, assertion.AggregatedResult.MessageCcvAddresses, 1)
+		require.NotEmpty(t, assertion.AggregatedResult.CcvData)
+
+		encodedRejectedMsg, err := rejectedSentEvt.Message.Encode()
 		require.NoError(t, err)
-		require.Equal(t, cciptestinterfaces.ExecutionStateFailure, rejectedExecEnv.Event.State)
+		verifierAddresses := make([]protocol.UnknownAddress, len(assertion.AggregatedResult.MessageCcvAddresses))
+		for i, address := range assertion.AggregatedResult.MessageCcvAddresses {
+			verifierAddresses[i] = protocol.UnknownAddress(address)
+		}
+		execInputs, err := ccipsolutils.BuildExecutionInputsV2(
+			encodedRejectedMsg,
+			verifierAddresses,
+			[][]byte{assertion.AggregatedResult.CcvData},
+		)
+		require.NoError(t, err)
+		resolved, err := ccipsolutils.ResolveExecAccounts(
+			ctx, solChainCLDF.Client, offrampProgramID, execInputs,
+			solChainCLDF.DeployerKey.PublicKey(), clogger.Test(t),
+		)
+		require.NoError(t, err)
+		lookupTables, err := contractcommon.GetAddressLookupTableMap(ctx, solChainCLDF.Client, resolved.LookupTables)
+		require.NoError(t, err)
+		_, err = contractcommon.SendAndFailWithLookupTables(
+			ctx, solChainCLDF.Client, []solana.Instruction{resolved.Ix},
+			*solChainCLDF.DeployerKey, rpc.CommitmentConfirmed, lookupTables,
+			[]string{"Error Code: " + contractcommon.AccountNotInitialized_AnchorError.String()},
+			contractcommon.AddComputeUnitLimit(400_000),
+		)
+		require.NoError(t, err)
 	})
 
 	t.Run("ArbMessaging/V2Receiver", func(t *testing.T) {
