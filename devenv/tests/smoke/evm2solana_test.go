@@ -191,7 +191,7 @@ func TestEVM2Solana(t *testing.T) {
 	solanaV3Dest, ok := solanaChain.(cciptestinterfaces.MessageV3Destination)
 	require.True(t, ok, "Solana chain should implement MessageV3Destination")
 
-	v1ApprovedSenderPDA, approvedSenderErr := state.FindApprovedSender(evmSelector, paddedSender, receiverV1ProgramID)
+	v1ApprovedSenderPDA, approvedSenderErr := state.FindApprovedSender(evmSelector, evmSender, receiverV1ProgramID)
 	require.NoError(t, approvedSenderErr)
 
 	arbExecutorArgsV1 := ccipsolutils.SVMExecutorArgs{
@@ -657,7 +657,8 @@ func TestEVM2Solana(t *testing.T) {
 	// one is also registered with the router and CCV-configured there.
 
 	t.Run("ArbMessaging/V1Receiver", func(t *testing.T) {
-		// The default receiver is v2; this case checks that v1 is still supported.
+		// The v1 receiver's approved sender is stored at the EVM legacy address width. Successful
+		// execution verifies the v2 OffRamp normalizes the sender before the receiver CPI.
 		v1Receiver, ccvs, executor, err := devenvutils.ResolveSendAddressesWithReceiverQualifier(
 			ctx, lib, evmSelector, solSelector, soldevenv.LegacyReceiverQualifier,
 		)
@@ -690,9 +691,39 @@ func TestEVM2Solana(t *testing.T) {
 		sentEvt, _, err := evmSource.SendChainMessage(ctx, solSelector, msg, mustEvmSendOptions(t, evmSelector))
 		require.NoError(t, err)
 
-		_, err = solanaChain.ConfirmExecOnDest(ctx, evmSelector,
+		execEnv, err := solanaChain.ConfirmExecOnDest(ctx, evmSelector,
 			cciptestinterfaces.MessageEventKey{MessageID: sentEvt.MessageID}, execTimeout(evmSelector))
 		require.NoError(t, err)
+		require.Equal(t, cciptestinterfaces.ExecutionStateSuccess, execEnv.Event.State)
+		requireSolanaReceiverEvent(ctx, t, solanaImpl, execEnv.TxID,
+			solana.PublicKeyFromBytes(v1Receiver), false, sentEvt.MessageID, evmSelector, paddedSender)
+
+		unapproveIx, err := example_ccip_receiver.NewUnapproveSenderInstruction(
+			evmSelector, evmSender, v1ReceiverStatePDA, v1ApprovedSenderPDA,
+			solChainCLDF.DeployerKey.PublicKey(), solana.SystemProgramID,
+		)
+		require.NoError(t, err)
+		require.NoError(t, solChainCLDF.SendAndConfirm(ctx, []solana.Instruction{unapproveIx}))
+		t.Cleanup(func() {
+			approveIx, approveErr := example_ccip_receiver.NewApproveSenderInstruction(
+				evmSelector, evmSender, v1ReceiverStatePDA, v1ApprovedSenderPDA,
+				solChainCLDF.DeployerKey.PublicKey(), solana.SystemProgramID,
+			)
+			require.NoError(t, approveErr)
+			require.NoError(t, solChainCLDF.SendAndConfirm(ctx, []solana.Instruction{approveIx}))
+		})
+
+		rejectedMsg, err := evmSource.BuildChainMessage(ctx, cciptestinterfaces.MessageFields{
+			Receiver: v1Receiver,
+			Data:     []byte("v1 receiver unapproved sender test"),
+		}, extraArgs)
+		require.NoError(t, err)
+		rejectedSentEvt, _, err := evmSource.SendChainMessage(ctx, solSelector, rejectedMsg, mustEvmSendOptions(t, evmSelector))
+		require.NoError(t, err)
+		rejectedExecEnv, err := solanaChain.ConfirmExecOnDest(ctx, evmSelector,
+			cciptestinterfaces.MessageEventKey{MessageID: rejectedSentEvt.MessageID}, execTimeout(evmSelector))
+		require.NoError(t, err)
+		require.Equal(t, cciptestinterfaces.ExecutionStateFailure, rejectedExecEnv.Event.State)
 	})
 
 	t.Run("ArbMessaging/V2Receiver", func(t *testing.T) {

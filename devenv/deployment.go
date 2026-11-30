@@ -374,6 +374,7 @@ func (c *Chain) PostDeployContractsForSelector(ctx context.Context, env *deploym
 		Receiver:            receiverV1,
 		SourceChainSelector: evmSelector,
 		RemoteSender:        evmSender,
+		Unpadded:            true,
 		ReceiverVersion:     testreceiverops.LegacyVersion,
 	}); err != nil {
 		return nil, fmt.Errorf("approve remote sender on test receiver v1: %w", err)
