@@ -2497,6 +2497,11 @@ export type CcipOfframp = {
       "code": 9060,
       "name": "invalidLegacyAddressLength",
       "msg": "Invalid legacy address length"
+    },
+    {
+      "code": 9061,
+      "name": "senderAddressIncompatibleWithSourceChain",
+      "msg": "The sender address is shorter than the legacy length for that source chain or it cannot be trimmed to fit it"
     }
   ],
   "types": [

@@ -126,4 +126,6 @@ pub enum CcipOfframpError {
     InvalidSourcePoolAddress,
     #[msg("Invalid legacy address length")]
     InvalidLegacyAddressLength,
+    #[msg("The sender address is shorter than the legacy length for that source chain or it cannot be trimmed to fit it")]
+    SenderAddressIncompatibleWithSourceChain,
 }
