@@ -8,7 +8,7 @@ export type CcipRouter = {
   "address": "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C",
   "metadata": {
     "name": "ccipRouter",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "spec": "0.1.0",
     "description": "Created with Anchor"
   },
