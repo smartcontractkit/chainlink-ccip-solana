@@ -8,7 +8,6 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	cldf_chain "github.com/smartcontractkit/chainlink-deployments-framework/chain"
-	"github.com/smartcontractkit/chainlink-deployments-framework/datastore"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/fee_quoter"
@@ -17,7 +16,6 @@ import (
 
 type FeeQuoterSetTokenTransferFeeConfigSequenceInput struct {
 	RemoteChainConfigs map[uint64]map[solana.PublicKey]fee_quoter.TokenTransferFeeConfig
-	DataStore          datastore.DataStore
 	FeeQuoter          solana.PublicKey
 	Selector           uint64
 }
@@ -32,14 +30,6 @@ var SetTokenTransferFeeConfig = operations.NewSequence(
 		if !ok {
 			return sequences.OnChainOutput{}, fmt.Errorf("solana chain with selector %d not found", input.Selector)
 		}
-		fqAddrBytes, err := (&SolanaAdapter{}).GetFQAddress(input.DataStore, input.Selector)
-		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("failed to get FeeQuoter address: %w", err)
-		}
-		fqPubkey := solana.PublicKeyFromBytes(fqAddrBytes)
-		if fqPubkey != input.FeeQuoter {
-			return sequences.OnChainOutput{}, fmt.Errorf("fee quoter address mismatch: expected %s, got %s", input.FeeQuoter, fqPubkey)
-		}
 		for dst, dstCfg := range input.RemoteChainConfigs {
 			for tok, feeCfg := range dstCfg {
 				out, err := operations.ExecuteOperation(b,
@@ -48,7 +38,7 @@ var SetTokenTransferFeeConfig = operations.NewSequence(
 					fqops.SetTokenTransferFeeConfigInput{
 						SrcSelector: input.Selector,
 						DstSelector: dst,
-						FeeQuoter:   fqPubkey,
+						FeeQuoter:   input.FeeQuoter,
 						Config:      feeCfg,
 						Token:       tok,
 					},
