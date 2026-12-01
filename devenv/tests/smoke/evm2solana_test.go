@@ -756,13 +756,11 @@ func TestEVM2Solana(t *testing.T) {
 
 		encodedRejectedMsg, err := rejectedSentEvt.Message.Encode()
 		require.NoError(t, err)
-		verifierAddresses := make([]protocol.UnknownAddress, len(assertion.AggregatedResult.MessageCcvAddresses))
-		for i, address := range assertion.AggregatedResult.MessageCcvAddresses {
-			verifierAddresses[i] = protocol.UnknownAddress(address)
-		}
+		verifierAddress := assertion.AggregatedResult.GetMetadata().GetVerifierDestAddress()
+		require.Len(t, verifierAddress, solana.PublicKeyLength)
 		execInputs, err := ccipsolutils.BuildExecutionInputsV2(
 			encodedRejectedMsg,
-			verifierAddresses,
+			[]protocol.UnknownAddress{verifierAddress},
 			[][]byte{assertion.AggregatedResult.CcvData},
 		)
 		require.NoError(t, err)
