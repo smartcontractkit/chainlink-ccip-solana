@@ -7,6 +7,7 @@ replace (
 	github.com/gagliardetto/solana-go => github.com/archseer/solana-go v1.0.3-0.20261209064253-0085900620a5
 	github.com/hashicorp/memberlist => github.com/grafana/memberlist v0.3.1-0.20251126142931-6f9f62ab6f86
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 => ./contracts/gobindings/v2
+	github.com/smartcontractkit/chainlink-ccip-solana/deployment => ./deployment
 	github.com/ugorji/go/codec => github.com/ugorji/go/codec v1.2.12
 )
 
@@ -22,9 +23,9 @@ require (
 	github.com/mr-tron/base58 v1.3.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/smartcontractkit/anchor-go v1.0.0
-	github.com/smartcontractkit/chain-selectors v1.0.113
+	github.com/smartcontractkit/chain-selectors v1.0.113-0.20261008145209-9a0d5970fd1e
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 v2.0.0-00010101000000-000000000000
-	github.com/smartcontractkit/chainlink-ccv v0.24.0
+	github.com/smartcontractkit/chainlink-ccv v0.23.1-0.20261125210421-303b6d18e114
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d
 	github.com/smartcontractkit/chainlink-framework/metrics v0.0.0-20260814143946-b5a88c16af02
@@ -236,11 +237,10 @@ require (
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.27 // indirect
-	github.com/pion/dtls/v3 v3.1.16 // indirect
+	github.com/pion/dtls/v3 v3.1.4 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/stun/v3 v3.1.5 // indirect
 	github.com/pion/transport/v4 v4.0.2 // indirect
-	github.com/pion/transport/v5 v5.0.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20260916203055-22a1a467d9f0 // indirect
 	github.com/pressly/goose/v3 v3.27.1 // indirect
