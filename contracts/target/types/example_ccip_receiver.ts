@@ -8,7 +8,7 @@ export type ExampleCcipReceiver = {
   "address": "22441JJX6T5G5TiPGjfkFPEuUqdtfbMD77zSuzf8x5Di",
   "metadata": {
     "name": "exampleCcipReceiver",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "spec": "0.1.0",
     "description": "Created with Anchor"
   },
