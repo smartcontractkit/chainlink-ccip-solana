@@ -1167,22 +1167,22 @@
       "file": "programs/fee-quoter/src/instructions/v1/admin.rs",
       "check": "INV-LINT-EVENT",
       "lines": [
-        43,
-        53,
-        75,
-        95,
-        116,
-        131,
-        152,
-        155,
-        169,
-        179,
-        214,
-        227,
-        242,
-        254,
-        263,
-        294
+        44,
+        54,
+        76,
+        96,
+        117,
+        132,
+        153,
+        156,
+        170,
+        180,
+        215,
+        228,
+        243,
+        255,
+        264,
+        295
       ]
     },
     {
@@ -1205,8 +1205,8 @@
       "file": "programs/fee-quoter/src/instructions_v2/dest_chain.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        134,
-        162
+        136,
+        164
       ]
     },
     {
