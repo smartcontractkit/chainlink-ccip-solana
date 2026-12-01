@@ -93,6 +93,12 @@ func runEVMLoadTest(t *testing.T, cfg loadTestConfig) {
 	)
 	require.NoError(t, err)
 
+	defer func() {
+		if err := gun.ReleaseWETH(ctx); err != nil {
+			t.Logf("release WETH: %v", err)
+		}
+	}()
+
 	solChain, ok := env.impls[env.solSelector].(*soldevenv.Chain)
 	require.True(t, ok, "Solana chain impl not found for selector %d", env.solSelector)
 
