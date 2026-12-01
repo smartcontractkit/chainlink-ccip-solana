@@ -373,6 +373,7 @@ const (
 	ReceiverRegistryAccountMissing_CcipOfframpError
 	InvalidSourcePoolAddress_CcipOfframpError
 	InvalidLegacyAddressLength_CcipOfframpError
+	SenderAddressIncompatibleWithSourceChain_CcipOfframpError
 )
 
 func (value CcipOfframpError) String() string {
@@ -499,6 +500,8 @@ func (value CcipOfframpError) String() string {
 		return "InvalidSourcePoolAddress"
 	case InvalidLegacyAddressLength_CcipOfframpError:
 		return "InvalidLegacyAddressLength"
+	case SenderAddressIncompatibleWithSourceChain_CcipOfframpError:
+		return "SenderAddressIncompatibleWithSourceChain"
 	default:
 		return ""
 	}
