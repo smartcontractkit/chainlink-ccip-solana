@@ -226,7 +226,7 @@ func (t *SolanaContractTransmitter) ConvertAndWriteMessageToChain(ctx context.Co
 	//   2. Simulation succeeds but the fully resolved tx (with all accounts + LUTs) exceeds
 	//      1232 bytes. This covers borderline payloads that are small enough to simulate but
 	//      too large once all resolved accounts are included.
-	inlineTx, _, recent, err := t.buildInlineExecTx(ctx, execInputs)
+	inlineTx, _, recent, err := t.buildInlineExecTx(ctx, execInputs, report.Message.MustMessageID().String())
 	if err != nil {
 		// ResolveExecAccounts simulates the full inline execute_v2 tx. When exec inputs
 		// are large the RPC rejects the simulation before we can measure serialized size,
@@ -289,7 +289,7 @@ func (t *SolanaContractTransmitter) buildExecutionInputs(report protocol.Abstrac
 	return ccip.BuildExecutionInputsV2(encodedMsg, report.CCVS, report.CCVData)
 }
 
-func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execInputs ccip_offramp.ExecutionInputsV2) (*solana.Transaction, map[solana.PublicKey]solana.PublicKeySlice, *rpc.GetLatestBlockhashResult, error) {
+func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execInputs ccip_offramp.ExecutionInputsV2, msgID string) (*solana.Transaction, map[solana.PublicKey]solana.PublicKeySlice, *rpc.GetLatestBlockhashResult, error) {
 	resolved, err := ccip.ResolveExecAccounts(ctx, t.rpcClient, t.offrampProgramID, execInputs, t.feePayerPubKey, t.ccipLog)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("resolve execute accounts: %w", err)
@@ -313,6 +313,11 @@ func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execI
 	)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("new transaction: %w", err)
+	}
+
+	// The resolution sim never reaches the receiver; this one aborts deterministic receiver reverts.
+	if err := t.simulateExecutionTx(ctx, t.rpcClient, tx, msgID); err != nil {
+		return nil, nil, nil, err
 	}
 
 	return tx, lutMap, recent, nil
