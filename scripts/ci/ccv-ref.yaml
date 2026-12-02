@@ -10,7 +10,7 @@
 # When pinned becomes invalid (e.g., after upstream squash-merge),
 # the required CI check will fail. Repin with: make pin-ccv-all REF=<new-sha>
 
-pinned: 92ebcd83fee4bfbbf8c76197d32353e9b533bf3d
+pinned: 84be4f683f18aba0c6a35c6a4f5ca18f22fa0a63
 tracking: main
 module: github.com/smartcontractkit/chainlink-ccv
 submodules:

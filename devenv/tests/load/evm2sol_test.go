@@ -99,6 +99,9 @@ func runEVMLoadTest(t *testing.T, cfg loadTestConfig) {
 		}
 	}()
 
+	// The constructor does no pool I/O; fund-check and wrap the wallets here, before sending.
+	require.NoError(t, gun.PrepareSignerPools(ctx))
+
 	solChain, ok := env.impls[env.solSelector].(*soldevenv.Chain)
 	require.True(t, ok, "Solana chain impl not found for selector %d", env.solSelector)
 
