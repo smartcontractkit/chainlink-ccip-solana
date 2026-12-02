@@ -4,6 +4,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	chainsel "github.com/smartcontractkit/chain-selectors"
+	_ "github.com/smartcontractkit/chainlink-ccip/chains/solana/deployment/v1_0_0/adapters" // Register the shared fee resolver and address normalizer.
 	deployapi "github.com/smartcontractkit/chainlink-ccip/deployment/deploy"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/fastcurse"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/fees"
@@ -95,8 +96,6 @@ func init() {
 
 	// --- Tier 3: Family-keyed helpers (versionless) ---
 
-	fees.GetRegistry().RegisterFeeResolver(chainsel.FamilySolana, &SolanaFeeResolver{})
-	deployapi.GetAddressNormalizerRegistry().RegisterAddressNormalizer(chainsel.FamilySolana, &SolanaAddressNormalizer{})
 	tokensapi.GetTokenAdapterRegistry().RegisterTokenAdminRegistryManager(chainsel.FamilySolana, &SolanaAdminRegistryManager{})
 	tokensapi.GetTokenAdapterRegistry().RegisterTokenRefResolver(chainsel.FamilySolana, &solseq.SolanaAdapter{})
 }
