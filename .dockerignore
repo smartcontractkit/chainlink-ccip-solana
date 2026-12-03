@@ -6,3 +6,5 @@ integration-tests/
 .git/
 *.so
 _vendor/
+# ccv CLI binary from make ccv-bin
+/ccv
