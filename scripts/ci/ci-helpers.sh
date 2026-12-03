@@ -9,8 +9,9 @@
 #
 # Usage:
 #   ci-helpers.sh check-upstream
-#       Reads $PINNED, $MODULE, $TRACKING; resolves upstream tracking ref via git ls-remote.
-#       Emits: needs_bump, latest_sha, latest_short, compare_url
+#       Reads $VERSION, $MODULE; resolves the latest upstream root release tag (vX.Y.Z)
+#       via git ls-remote. Module tags (deployment/vX.Y.Z) and pre-releases are ignored.
+#       Emits: needs_bump, latest_tag, compare_url
 #
 #   ci-helpers.sh changelogs <repo> <from-sha> <to-sha> [output-key]
 #       Lists added changelog/* files in the upstream diff. Emits markdown bullets
@@ -34,27 +35,27 @@ BOT_EMAIL_SUFFIXES=(
 
 check_upstream() {
   local out="${GITHUB_OUTPUT:-/dev/stdout}"
-  : "${PINNED:?PINNED env required}"
+  : "${VERSION:?VERSION env required}"
   : "${MODULE:?MODULE env required}"
-  : "${TRACKING:?TRACKING env required}"
 
   local repo_url latest
   repo_url="https://github.com/${MODULE#*/}"
-  latest=$(git ls-remote "$repo_url" "$TRACKING" | awk '{print $1}')
+  latest=$(git ls-remote --tags --refs "$repo_url" 'v*' \
+    | awk '{sub("refs/tags/", "", $2); print $2}' \
+    | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n1)
   if [[ -z "$latest" ]]; then
-    echo "ERROR: could not resolve ${MODULE} ${TRACKING} HEAD" >&2
+    echo "ERROR: could not resolve the latest ${MODULE} release tag" >&2
     exit 1
   fi
 
   {
-    if [[ "$latest" == "$PINNED" ]]; then
+    if [[ "$latest" == "$VERSION" ]]; then
       echo "needs_bump=false"
     else
       echo "needs_bump=true"
     fi
-    echo "latest_sha=${latest}"
-    echo "latest_short=${latest:0:12}"
-    echo "compare_url=${repo_url}/compare/${PINNED}...${latest}"
+    echo "latest_tag=${latest}"
+    echo "compare_url=${repo_url}/compare/${VERSION}...${latest}"
   } >> "$out"
 }
 

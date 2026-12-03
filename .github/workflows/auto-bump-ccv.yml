@@ -1,7 +1,7 @@
 name: Auto-bump pinned ccv
 
 # Daily PR that bumps `scripts/ci/ccv-ref.yaml` (+ regenerated go.mod/go.sum)
-# whenever upstream `main` has moved past the currently-pinned SHA.
+# whenever upstream publishes a root release tag newer than the pinned version.
 #
 # See scripts/ci/README.md for detailed mechanics and architecture
 
@@ -29,14 +29,13 @@ jobs:
 
       - name: Read current CCV references
         id: refs
-        run: ./scripts/ci/ccv-ref.sh read pinned module tracking
+        run: ./scripts/ci/ccv-ref.sh read version pinned module
 
       - name: Check upstream for updates
         id: check
         env:
-          PINNED: ${{ steps.refs.outputs.pinned }}
+          VERSION: ${{ steps.refs.outputs.version }}
           MODULE: ${{ steps.refs.outputs.module }}
-          TRACKING: ${{ steps.refs.outputs.tracking }}
         run: ./scripts/ci/ci-helpers.sh check-upstream
 
       # ----- manual commit guard (early so we can skip the expensive repin) -----
@@ -93,8 +92,8 @@ jobs:
         id: pin
         continue-on-error: true # We push even on failure to surface breaking changes in the PR CI
         env:
-          REF: ${{ steps.check.outputs.latest_sha }}
-        run: make pin-ccv-all REF="$REF"
+          REF: ${{ steps.check.outputs.latest_tag }}
+        run: make pin-ccv REF="$REF"
 
       - name: Generate changelog fragments
         if: steps.decision.outputs.bump == 'true'
@@ -103,7 +102,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODULE: ${{ steps.refs.outputs.module }}
           PINNED: ${{ steps.refs.outputs.pinned }}
-          LATEST: ${{ steps.check.outputs.latest_sha }}
+          LATEST: ${{ steps.check.outputs.latest_tag }}
         run: ./scripts/ci/ci-helpers.sh changelogs "${MODULE#github.com/}" "$PINNED" "$LATEST" entries
 
       - name: Setup GATI token for PR push
@@ -126,14 +125,16 @@ jobs:
           base: main
           draft: true
           delete-branch: false
-          commit-message: "chore(deps): bump pinned chainlink-ccv to ${{ steps.check.outputs.latest_short }}"
+          commit-message: "chore(deps): bump chainlink-ccv to ${{ steps.check.outputs.latest_tag }}"
           author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           committer: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
-          title: "chore(deps): bump pinned chainlink-ccv to ${{ steps.check.outputs.latest_short }}"
+          title: "chore(deps): bump chainlink-ccv to ${{ steps.check.outputs.latest_tag }}"
           body: |
-            Auto-bump: upstream `main` moved past the currently-pinned SHA.
+            Auto-bump: upstream published a new chainlink-ccv release.
 
-            **CCV diff:** [`${{ steps.refs.outputs.pinned }}` → `${{ steps.check.outputs.latest_sha }}`](${{ steps.check.outputs.compare_url }})
+            **Release notes:** [`${{ steps.check.outputs.latest_tag }}`](https://github.com/smartcontractkit/chainlink-ccv/releases/tag/${{ steps.check.outputs.latest_tag }})
+
+            **CCV diff:** [`${{ steps.refs.outputs.version }}` → `${{ steps.check.outputs.latest_tag }}`](${{ steps.check.outputs.compare_url }})
 
             **New changelog fragments:**
             ${{ steps.changelog.outputs.entries }}
