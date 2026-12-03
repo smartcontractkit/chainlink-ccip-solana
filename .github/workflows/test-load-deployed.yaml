@@ -117,6 +117,7 @@ jobs:
           PRIVATE_KEY: ${{ secrets.E2E_EVM_PRIVATE_KEY }}
           SOLANA_PRIVATE_KEY: ${{ secrets.E2E_SOLANA_PRIVATE_KEY }}
           LOAD_TEST_EVM_SIGNER_KEYS: ${{ secrets.LOAD_TEST_EVM_SIGNER_KEYS || '' }}
+          EVM_TX_CONFIRM_TIMEOUT: ${{ vars.EVM_TX_CONFIRM_TIMEOUT || '2m' }}
         run: |
           set -eu
           # Expand the comma-separated secret into PRIVATE_KEY_1..N, devenv's extra
