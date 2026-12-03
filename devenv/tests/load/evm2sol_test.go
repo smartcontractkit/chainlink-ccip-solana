@@ -46,10 +46,6 @@ func runEVMLoadTest(t *testing.T, cfg loadTestConfig) {
 	require.NoError(t, err)
 
 	receiverProgramID := solana.PublicKeyFromBytes(solReceiver)
-	evmSender, err := env.impls[env.evmSelector].GetSenderAddress()
-	require.NoError(t, err)
-	arbExecutorArgs, err := devenvutils.BuildV2ReceiverExecutorArgs(env.evmSelector, evmSender, receiverProgramID)
-	require.NoError(t, err)
 
 	// EVMTXGun pays fees in WETH.
 	ccve2e.EnsureWETHBalanceAndApproval(ctx, t, env.logger, env.deployEnv, srcChain)
@@ -86,7 +82,7 @@ func runEVMLoadTest(t *testing.T, cfg loadTestConfig) {
 		},
 	}
 
-	opts := []ccve2e.EVMTXGunOption{ccve2e.WithExecutorArgsParams(arbExecutorArgs), ccve2e.WithFireAndForget()}
+	opts := []ccve2e.EVMTXGunOption{ccve2e.WithFireAndForget()}
 
 	gun, err := ccve2e.NewEVMTransactionGunFromTestConfig(
 		env.cfg, testProfile, messageProfiles, env.deployEnv, env.impls, opts...,
@@ -107,20 +103,19 @@ func runEVMLoadTest(t *testing.T, cfg loadTestConfig) {
 
 	// Pool senders need per-sender receiver args and an approved_sender PDA each;
 	// approval is security-managed, so verify and fail fast before sending.
-	if poolAddrs := gun.SignerPoolAddresses(); len(poolAddrs) > 0 {
-		perSenderArgs := make(map[common.Address]any, len(poolAddrs))
-		senders := make([][]byte, 0, len(poolAddrs))
-		for _, addr := range poolAddrs {
-			args, err := devenvutils.BuildV2ReceiverExecutorArgs(env.evmSelector, addr.Bytes(), receiverProgramID)
-			require.NoError(t, err)
-			perSenderArgs[addr] = args
-			senders = append(senders, addr.Bytes())
-		}
-		gun.SetExecutorArgsForSenders(perSenderArgs)
-		requireApprovedSenderPDAs(ctx, t, solChain.RPCClient(), receiverProgramID, env.evmSelector, senders...)
-	} else {
-		requireApprovedSenderPDAs(ctx, t, solChain.RPCClient(), receiverProgramID, env.evmSelector, evmSender)
+	// PrepareSignerPools always yields at least the deployer, so this covers every sender.
+	poolAddrs := gun.SignerPoolAddresses()
+	require.NotEmpty(t, poolAddrs)
+	perSenderArgs := make(map[common.Address]any, len(poolAddrs))
+	senders := make([][]byte, 0, len(poolAddrs))
+	for _, addr := range poolAddrs {
+		args, err := devenvutils.BuildV2ReceiverExecutorArgs(env.evmSelector, addr.Bytes(), receiverProgramID)
+		require.NoError(t, err)
+		perSenderArgs[addr] = args
+		senders = append(senders, addr.Bytes())
 	}
+	gun.SetExecutorArgsForSenders(perSenderArgs)
+	requireApprovedSenderPDAs(ctx, t, solChain.RPCClient(), receiverProgramID, env.evmSelector, senders...)
 
 	runLoadProfile(ctx, t, env.impls, gun, cfg,
 		withExecTimeout(60*time.Second),

@@ -12,6 +12,8 @@ name: Load Test (Deployed Env)
 #   - DEPLOYED_ENV_CONFIG_<ENV>: the environment manifest, the same one the deployed smoke tests use.
 #   - E2E_EVM_PRIVATE_KEY: funded EVM key (raw hex), shared by all environments
 #   - E2E_SOLANA_PRIVATE_KEY: funded Solana key (base58), shared by all environments
+#   - LOAD_TEST_EVM_SIGNER_KEYS: optional extra EVM wallets (raw hex, comma-separated)
+#     joining the load-test signer pool; must not include the deployer key
 # <ENV> is the target_environment value, for example PRIVATE_STAGING.
 
 on:
@@ -116,6 +118,20 @@ jobs:
           SOLANA_PRIVATE_KEY: ${{ secrets.E2E_SOLANA_PRIVATE_KEY }}
           LOAD_TEST_EVM_SIGNER_KEYS: ${{ secrets.LOAD_TEST_EVM_SIGNER_KEYS || '' }}
         run: |
+          set -eu
+          # Expand the comma-separated secret into PRIVATE_KEY_1..N, devenv's extra
+          # wallets; they join the deployer (PRIVATE_KEY above) in the signer pool.
+          # The secret must not contain the deployer key. No secret: deployer-only sending.
+          i=1
+          IFS=',' read -ra _pool_keys <<< "${LOAD_TEST_EVM_SIGNER_KEYS:-}"
+          for _k in "${_pool_keys[@]}"; do
+            _k="${_k//[[:space:]]/}"
+            _k="${_k#0x}"
+            [ -n "$_k" ] || continue
+            export "PRIVATE_KEY_$i=$_k"
+            i=$((i+1))
+          done
+          unset _pool_keys _k i
           run_one() {
             go test -v -timeout 0 -count=1 -run "$1" ./devenv/tests/load > "$RUNNER_TEMP/$1.log" 2>&1
           }
