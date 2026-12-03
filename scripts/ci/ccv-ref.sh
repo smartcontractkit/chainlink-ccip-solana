@@ -5,13 +5,16 @@
 # repo, and (optionally) a sibling ../chainlink-ccv checkout.
 #
 # Usage:
-#   ccv-ref.sh pin <commit-sha>      Pin root + every yaml submodule, then validate
+#   ccv-ref.sh pin <ref>             Pin root + every yaml submodule, then validate.
+#                                    <ref> is a root release tag (vX.Y.Z) or a commit SHA.
 #   ccv-ref.sh pin-submodules        Pin yaml submodules to the root pseudo-version
 #                                    already in go.mod. Standalone after manual
 #                                    `go get` of the root module.
 #   ccv-ref.sh pin-devenv            Deprecated alias for pin-submodules
-#   ccv-ref.sh validate              Cross-check yaml, every go.mod, and sibling checkout
-#   ccv-ref.sh read <key>...         Emit '<key>=<value>' lines for tracking|pinned|module
+#   ccv-ref.sh validate              Cross-check yaml, every go.mod, and sibling checkout.
+#                                    Fails if the root is not on a release tag, unless
+#                                    CCV_ALLOW_UNRELEASED=1.
+#   ccv-ref.sh read <key>...         Emit '<key>=<value>' lines for tracking|pinned|version|module
 #                                    to $GITHUB_OUTPUT (or stdout if unset).
 
 set -euo pipefail
@@ -104,14 +107,29 @@ tidy_touched_gomods() {
   done
 }
 
+# is_release_version: True for a plain vX.Y.Z tag, false for a pseudo-version or pre-release.
+is_release_version() {
+  [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
 # pin: The main entry point for updating the CCV version everywhere.
 pin() {
-  local sha="${1:?Usage: ccv-ref.sh pin <commit-sha>}"
-  echo "Pinning ccv to ${sha:0:12}"
+  local ref="${1:?Usage: ccv-ref.sh pin <vX.Y.Z|commit-sha>}"
+  local version sha
+  read -r version sha < <(cd "$REPO_DIR" && go list -m -f '{{.Version}} {{with .Origin}}{{.Hash}}{{end}}' "${MODULE}@${ref}") || true
+  if [[ -z "$version" || -z "$sha" ]]; then
+    echo "ERROR: could not resolve ${MODULE}@${ref}" >&2
+    exit 1
+  fi
+  if ! is_release_version "$version" && [[ "${CCV_ALLOW_UNRELEASED:-}" != "1" ]]; then
+    echo "ERROR: ${MODULE} ${version} is not a release tag. Use REF=<vX.Y.Z>, or set CCV_ALLOW_UNRELEASED=1." >&2
+    exit 1
+  fi
+  echo "Pinning ccv to ${version} (${sha:0:12})"
 
   # Update the source of truth yaml file
   echo "  Updating ccv-ref.yaml..."
-  yq e -i ".pinned = \"$sha\"" "$CCV_REF_FILE"
+  yq e -i ".pinned = \"$sha\" | .version = \"$version\"" "$CCV_REF_FILE"
 
   # Update the root module in every go.mod that uses it
   echo "  Updating go.mod files for ${MODULE}..."
@@ -186,20 +204,38 @@ validate() {
     exit 1
   fi
 
+  local version
+  version=$(yq -r '.version' "$CCV_REF_FILE")
+  if [[ -z "$version" || "$version" == "null" ]]; then
+    echo "ERROR: version not set in ccv-ref.yaml. Run: make pin-ccv REF=<vX.Y.Z>" >&2
+    exit 1
+  fi
+
   local short="${pinned:0:12}"
   local errors=0
   local warnings=0
-  local gomod sha sub module_path
+  local gomod sha sub module_path root_version sub_version
 
-  # Scan every go.mod for version mismatches
-  echo "Checking go.mod files against ccv-ref.yaml pinned ($short)..."
+  if ! is_release_version "$version"; then
+    if [[ "${CCV_ALLOW_UNRELEASED:-}" == "1" ]]; then
+      echo "WARNING: ${MODULE} ${version} is not a release tag (CCV_ALLOW_UNRELEASED=1)" >&2
+    else
+      echo "ERROR: ${MODULE} ${version} is not a release tag. Run: make pin-ccv REF=<vX.Y.Z>" >&2
+      errors=1
+    fi
+  fi
+
+  # Scan every go.mod for version mismatches. The root module is compared by
+  # version string, because a release tag carries no SHA. Submodules are
+  # compared by SHA, because they are pinned to the root commit.
+  echo "Checking go.mod files against ccv-ref.yaml ${version} ($short)..."
   while IFS= read -r gomod; do
     if has_module "$gomod" "$MODULE"; then
-      sha=$(module_short_sha "$gomod" "$MODULE")
-      if [[ -n "$sha" && "$sha" == "$short" ]]; then
+      root_version=$(module_require_versions "$gomod" "$MODULE" | head -n1)
+      if [[ "$root_version" == "$version" ]]; then
         echo "  OK: $gomod (${MODULE})"
-      elif [[ -n "$sha" ]]; then
-        echo "  MISMATCH: $gomod (${MODULE} $sha != $short)" >&2
+      else
+        echo "  MISMATCH: $gomod (${MODULE} $root_version != $version)" >&2
         errors=1
       fi
     fi
@@ -209,10 +245,16 @@ validate() {
       module_path="${MODULE}/${sub}"
       if has_module "$gomod" "$module_path"; then
         sha=$(module_short_sha "$gomod" "$module_path")
-        if [[ -n "$sha" && "$sha" == "$short" ]]; then
+        if [[ -z "$sha" ]]; then
+          # A tagged submodule version carries no SHA. Resolve the tag to its commit.
+          sub_version=$(module_require_versions "$gomod" "$module_path" | head -n1)
+          sha=$(cd "$REPO_DIR" && go list -m -f '{{with .Origin}}{{.Hash}}{{end}}' "${module_path}@${sub_version}" 2>/dev/null || true)
+          sha="${sha:0:12}"
+        fi
+        if [[ "$sha" == "$short" ]]; then
           echo "  OK: $gomod (${module_path})"
-        elif [[ -n "$sha" ]]; then
-          echo "  MISMATCH: $gomod (${module_path} $sha != $short)" >&2
+        else
+          echo "  MISMATCH: $gomod (${module_path} ${sha:-unresolved} != $short)" >&2
           errors=1
         fi
       fi
@@ -234,10 +276,10 @@ validate() {
 
   echo ""
   if [[ "$errors" -eq 1 ]]; then
-    echo "FAILED: go.mod files out of sync. Run: make pin-ccv-all REF=$pinned" >&2
+    echo "FAILED: ccv pin is invalid. Run: make pin-ccv REF=<vX.Y.Z>" >&2
     exit 1
   elif [[ "$warnings" -eq 1 ]]; then
-    echo "PASSED with warnings. Run: make pin-ccv-all REF=$pinned" >&2
+    echo "PASSED with warnings. Run: make pin-ccv REF=$version" >&2
   else
     echo "PASSED"
   fi
@@ -247,14 +289,14 @@ validate() {
 read_keys() {
   local out="${GITHUB_OUTPUT:-/dev/stdout}"
   if [[ "$#" -eq 0 ]]; then
-    echo "ERROR: read requires at least one key (tracking|pinned|module)" >&2
+    echo "ERROR: read requires at least one key (tracking|pinned|version|module)" >&2
     exit 1
   fi
   local key value
   for key in "$@"; do
     case "$key" in
-      tracking|pinned|module) ;;
-      *) echo "ERROR: unknown key '$key' (expected tracking|pinned|module)" >&2; exit 1 ;;
+      tracking|pinned|version|module) ;;
+      *) echo "ERROR: unknown key '$key' (expected tracking|pinned|version|module)" >&2; exit 1 ;;
     esac
     value=$(yq e -r ".${key}" "$CCV_REF_FILE")
     if [[ -z "$value" || "$value" == "null" ]]; then

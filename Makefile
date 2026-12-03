@@ -202,7 +202,7 @@ solana-build-tidy: clippy anchor-lint-strict anchor-go-gen format gomodtidy lint
 # same SHA as the root module. `pin-ccv` does both in one shot; the separate
 # targets exist for backward compatibility and for partial workflows.
 .PHONY: pin-ccv
-pin-ccv: ## Pin chainlink-ccv root + every yaml submodule. Usage: make pin-ccv REF=<commit>
+pin-ccv: ## Pin chainlink-ccv root + every yaml submodule. Usage: make pin-ccv REF=<vX.Y.Z>
 	./scripts/ci/ccv-ref.sh pin $(REF)
 
 .PHONY: pin-ccv-submodules
@@ -210,7 +210,7 @@ pin-ccv-submodules: ## Pin yaml submodules to the root pseudo-version already in
 	./scripts/ci/ccv-ref.sh pin-submodules
 
 .PHONY: pin-ccv-all
-pin-ccv-all: pin-ccv ## Pin chainlink-ccv root + submodules. Usage: make pin-ccv-all REF=<commit>
+pin-ccv-all: pin-ccv ## Pin chainlink-ccv root + submodules. Usage: make pin-ccv-all REF=<vX.Y.Z>
 
 .PHONY: validate-ccv
 validate-ccv: ## Check yaml + every go.mod (root and submodules) match the pinned ref

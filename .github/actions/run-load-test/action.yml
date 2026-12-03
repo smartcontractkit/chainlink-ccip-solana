@@ -100,6 +100,9 @@ runs:
     - name: Pin go.mod to checked-out ccv ref
       shell: bash
       working-directory: chainlink-ccip-solana
+      # The nightly tracking job pins an unreleased main commit.
+      env:
+        CCV_ALLOW_UNRELEASED: "1"
       run: |
         CCV_SHA=$(cd ../chainlink-ccv && git rev-parse HEAD)
         make pin-ccv-all REF="$CCV_SHA"
