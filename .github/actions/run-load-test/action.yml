@@ -85,7 +85,7 @@ runs:
       uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
       with:
         go-version-file: chainlink-ccip-solana/go.mod
-        go-cache-dep-path: chainlink-ccip-solana/go.sum
+        go-cache-dep-path: chainlink-ccip-solana/**/go.sum
         skip-cache-save: ${{ github.event_name != 'push' }}
 
     # Fail fast on ccv-ref drift before expensive Docker work.
@@ -110,14 +110,16 @@ runs:
     - name: Download Go dependencies
       shell: bash
       working-directory: chainlink-ccip-solana
-      run: go mod download
+      run: |
+        go mod download
+        go -C devenv mod download
 
     # go test ignores non-*_test.go sources; fail before Docker if the package has no test files.
     - name: Verify devenv load package has test sources
       shell: bash
       working-directory: chainlink-ccip-solana
       run: |
-        n="$(go list -f '{{len .TestGoFiles}}' ./devenv/tests/load)"
+        n="$(go -C devenv list -f '{{len .TestGoFiles}}' ./tests/load)"
         if [ "${n:-0}" -eq 0 ]; then
           echo '::error::devenv/tests/load has no TestGoFiles — Go tests must live in *_test.go'
           exit 1
@@ -172,7 +174,8 @@ runs:
       env:
         JD_IMAGE: ${{ inputs.jd_image }}
       run: |
-        go run devenv/cmd/ccv/main.go up devenv/env-phased.toml --env-mode phased
+        make ccv-bin
+        ./ccv up devenv/env-phased.toml --env-mode phased
 
     # 6. run both load directions concurrently on one devenv.
     - name: Run load tests (both directions in parallel)

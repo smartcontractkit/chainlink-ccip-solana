@@ -107,7 +107,7 @@ Programs must be built first with `make docker-build-contracts` (one-time after 
 
 2. **Side-effect imports** `_ deployment/v2_0_0/adapters` which triggers adapter `init()` registrations (committee verifier, executor config, aggregator config, indexer config, fee aggregator, fees, curse, token verifier, and deploy chain contracts adapters).
 
-Then `main()` calls `cli.RunCLI()` (CCV cobra CLI), which runs `go run devenv/cmd/ccv/main.go up devenv/env.toml`.
+Then `main()` calls `cli.RunCLI()` (CCV cobra CLI). Run it from the repo root with `make ccv-bin && ./ccv up devenv/env.toml`.
 
 ### 3. Phased Startup (`ccv up`)
 

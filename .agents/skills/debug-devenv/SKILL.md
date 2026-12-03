@@ -159,7 +159,7 @@ If a test name argument is provided (e.g. `TestEVM2Solana` or `TestSolana2EVM`):
 2. Run the test:
    ```bash
    cd <path-to>/chainlink-ccip-solana && \
-   go test -timeout 5m -v -count 1 ./devenv/tests/smoke/... -run <test-name> 2>&1
+   go -C devenv test -timeout 5m -v -count 1 ./tests/smoke/... -run <test-name> 2>&1
    ```
 3. If the test fails, capture the failure output, then run the debugging tiers above.
 4. Correlate the test failure (timeout location, assertion, error message) with container logs and DB state.

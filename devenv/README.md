@@ -91,7 +91,7 @@ The e2e tests expect the devenv to already be running. With the devenv up, run f
 
 ```sh
 SMOKE_TEST_CONFIG=../../env-phased-out.toml \
-  go test -timeout 30m -v -count 1 ./devenv/tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
+  go -C devenv test -timeout 30m -v -count 1 ./tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
 ```
 
 Requires `make start-devenv` (or equivalent) so contracts, aggregator, and executors are running. The e2e tests read `../../env-phased-out.toml` (the phased output) for connection details.
@@ -147,13 +147,13 @@ Sustained CCIP message load using [wasp](https://github.com/smartcontractkit/cha
 
 ```sh
 # Solana → EVM (~5 RPS × 30s)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestSolana2EVMLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestSolana2EVMLoad
 
 # EVM → Solana (~5 RPS × 30s; uses CCV EVMTXGun)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestEVM2SolanaLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestEVM2SolanaLoad
 
 # Both directions
-go test -timeout 15m -v -count=1 ./devenv/tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
+go -C devenv test -timeout 15m -v -count=1 ./tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
 ```
 
 Assertions: all sent messages reach `ConfirmExecOnDest` on the destination chain; P90 end-to-end latency ≤ 1m.

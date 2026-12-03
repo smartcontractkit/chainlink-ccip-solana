@@ -23,7 +23,7 @@ gomodtidy:
 	@# Cargo's target/ dir lives inside the root Go module and holds transient rustc
 	@# temp dirs that make `go mod tidy` fail. A nested go.mod makes Go skip it.
 	@mkdir -p ./contracts/target && printf 'module ignore\n' > ./contracts/target/go.mod
-	@for dir in ./contracts/gobindings/v2 ./deployment . ./integration-tests; do \
+	@for dir in ./contracts/gobindings/v2 ./deployment . ./devenv ./integration-tests; do \
 		echo "=== go mod tidy $$dir ==="; \
 		(cd $$dir && go mod tidy) || exit 1; \
 	done
@@ -287,16 +287,22 @@ build-solana-validator-image:
 .PHONY: start-devenv
 start-devenv: ensure-contract-deploy-dir sync-ccv-checkout build-ccv-images build-solana-verifier-image build-solana-token-verifier-image build-solana-executor-image build-solana-validator-image restart-devenv
 
+# devenv is a separate Go module. Build the ccv CLI from it and run the CLI
+# from the repo root, because env-phased.toml uses paths relative to the root.
+.PHONY: ccv-bin
+ccv-bin:
+	go -C devenv build -o ../ccv ./cmd/ccv
+
 # Tear-down & spin back up the devenv, without rebuilding images or doing other checks
 .PHONY: restart-devenv
-restart-devenv:
-	go run devenv/cmd/ccv/main.go down && \
-	go run devenv/cmd/ccv/main.go up devenv/env-phased.toml --env-mode phased
+restart-devenv: ccv-bin
+	./ccv down && \
+	./ccv up devenv/env-phased.toml --env-mode phased
 
 # Tear down
 .PHONY: stop-devenv
-stop-devenv:
-	go run devenv/cmd/ccv/main.go down
+stop-devenv: ccv-bin
+	./ccv down
 
 # sync CLD addresses to devenv .deployed.toml (for use in e2e tests)
 # Default path & environment options (can be overridden from CLI or env vars)
@@ -312,11 +318,11 @@ sync-addresses: ## Sync address_refs.json from chainlink-deployments into devenv
 		echo "Usage: make sync-addresses CLD_PATH=/path/to/cld ENV=staging_testnet_solana [TARGET_FILE=custom.toml]"; \
 		exit 1; \
 	fi
-	go run devenv/scripts/sync_addresses.go \
-		-cld-path="$(CLD_PATH)" \
+	go -C devenv run ./scripts/sync_addresses.go \
+		-cld-path="$(abspath $(CLD_PATH))" \
 		-env="$(ENV)" \
-		-devenv-path="$(DEVENV_PATH)" \
-		-target-file="$(TARGET_FILE)"
+		-devenv-path="$(abspath $(DEVENV_PATH))" \
+		-target-file="$(if $(findstring /,$(TARGET_FILE)),$(abspath $(TARGET_FILE)),$(TARGET_FILE))"
 
 # Run the devenv smoke cases. Env-agnostic: attaches to whatever SMOKE_TEST_CONFIG
 # points at (unset = local env-phased-out.toml; set it to a persistent attach file
@@ -330,7 +336,7 @@ sync-addresses: ## Sync address_refs.json from chainlink-deployments into devenv
 .PHONY: test-smoke
 test-smoke:
 	SMOKE_TEST_CONFIG="$${SMOKE_TEST_CONFIG:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 15m -run '$(CASES)' ./devenv/tests/smoke
+		go -C devenv test -v -count=1 -timeout 15m -run '$(CASES)' ./tests/smoke
 
 
 # Run the devenv chaos suite. Local devenv ONLY: the tests docker stop/start
@@ -342,7 +348,7 @@ test-smoke:
 .PHONY: test-chaos
 test-chaos:
 	SMOKE_TEST_CONFIG="$${SMOKE_TEST_CONFIG:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 15m -run '$(CASES)' ./devenv/tests/chaos
+		go -C devenv test -v -count=1 -timeout 15m -run '$(CASES)' ./tests/chaos
 
 
 # Run the devenv load tests. Env-agnostic: attaches to whatever LOAD_TEST_OUT_FILE
@@ -357,7 +363,7 @@ test-chaos:
 .PHONY: test-load
 test-load:
 	LOAD_TEST_OUT_FILE="$${LOAD_TEST_OUT_FILE:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 25m -run '$(CASES)' ./devenv/tests/load
+		go -C devenv test -v -count=1 -timeout 25m -run '$(CASES)' ./tests/load
 
 
 # Go - linting and formatting
