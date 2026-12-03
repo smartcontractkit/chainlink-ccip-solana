@@ -116,9 +116,13 @@ is_release_version() {
 pin() {
   local ref="${1:?Usage: ccv-ref.sh pin <vX.Y.Z|commit-sha>}"
   local version sha
-  read -r version sha < <(cd "$REPO_DIR" && go list -m -f '{{.Version}} {{with .Origin}}{{.Hash}}{{end}}' "${MODULE}@${ref}")
+  read -r version sha < <(cd "$REPO_DIR" && go list -m -f '{{.Version}} {{with .Origin}}{{.Hash}}{{end}}' "${MODULE}@${ref}") || true
   if [[ -z "$version" || -z "$sha" ]]; then
     echo "ERROR: could not resolve ${MODULE}@${ref}" >&2
+    exit 1
+  fi
+  if ! is_release_version "$version" && [[ "${CCV_ALLOW_UNRELEASED:-}" != "1" ]]; then
+    echo "ERROR: ${MODULE} ${version} is not a release tag. Use REF=<vX.Y.Z>, or set CCV_ALLOW_UNRELEASED=1." >&2
     exit 1
   fi
   echo "Pinning ccv to ${version} (${sha:0:12})"
