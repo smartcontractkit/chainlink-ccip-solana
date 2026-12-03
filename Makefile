@@ -216,26 +216,7 @@ pin-ccv-all: pin-ccv ## Pin chainlink-ccv root + submodules. Usage: make pin-ccv
 validate-ccv: ## Check yaml + every go.mod (root and submodules) match the pinned ref
 	./scripts/ci/ccv-ref.sh validate
 
-# Ensure ../chainlink-ccv is checked out at the pinned SHA from ccv-ref.yaml.
-# Automatically fetches + checks out the correct commit so devenv images match.
-.PHONY: sync-ccv-checkout
-sync-ccv-checkout:
-	@pinned=$$(yq -r '.pinned' scripts/ci/ccv-ref.yaml); \
-	if [ ! -d ../chainlink-ccv ]; then \
-		echo "ERROR: ../chainlink-ccv not found. Clone it first:"; \
-		echo "  git clone git@github.com:smartcontractkit/chainlink-ccv.git ../chainlink-ccv"; \
-		exit 1; \
-	fi; \
-	current=$$(cd ../chainlink-ccv && git rev-parse HEAD); \
-	if [ "$$current" = "$$pinned" ]; then \
-		echo "../chainlink-ccv already at pinned ref $${pinned:0:12}"; \
-	else \
-		echo "Syncing ../chainlink-ccv to pinned ref $${pinned:0:12} (was $${current:0:12})..."; \
-		(cd ../chainlink-ccv && git fetch origin && git checkout $$pinned) || \
-		{ echo "ERROR: could not checkout $$pinned in ../chainlink-ccv"; exit 1; }; \
-	fi
-
-# Devenv targets - assumes chainlink-ccv is checked out at ../chainlink-ccv
+# Devenv targets
 # CTF bind-mounts contracts/target/deploy (see devenv/env.toml).
 # Docker requires the path to exist.
 .PHONY: ensure-contract-deploy-dir
@@ -248,10 +229,23 @@ ensure-contract-deploy-dir:
 		exit 1; \
 	fi
 
-# Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags
+# Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags.
+# Builds from the chainlink-ccv Git repo at the pinned commit. Set CCV_SRC=<dir> to build from a local checkout.
 .PHONY: build-ccv-images
 build-ccv-images:
-	cd ../chainlink-ccv/build/devenv && just build-docker
+	./scripts/ci/build-ccv-images.sh
+
+# Build the job-distributor:local image once. The source repo is internal, so this needs GitHub SSH access.
+.PHONY: build-jd-image
+build-jd-image:
+	@if docker image inspect job-distributor:local >/dev/null 2>&1; then \
+		echo "job-distributor:local already exists"; \
+	else \
+		dir=$$(mktemp -d); \
+		git clone --depth 1 org-25111032@github.com:smartcontractkit/job-distributor.git "$$dir" && \
+		docker build -t job-distributor:local -f "$$dir/e2e/Dockerfile.e2e" "$$dir"; \
+		status=$$?; rm -rf "$$dir"; exit $$status; \
+	fi
 
 # Build the Solana-specific verifier Docker image
 .PHONY: build-solana-verifier-image
@@ -285,7 +279,7 @@ build-solana-validator-image:
 # Start unified devenv (1 EVM + 2 Solana chains) in standalone mode.
 # Supports S2S, EVM→Solana, and Solana→EVM directions.
 .PHONY: start-devenv
-start-devenv: ensure-contract-deploy-dir sync-ccv-checkout build-ccv-images build-solana-verifier-image build-solana-token-verifier-image build-solana-executor-image build-solana-validator-image restart-devenv
+start-devenv: ensure-contract-deploy-dir build-jd-image build-ccv-images build-solana-verifier-image build-solana-token-verifier-image build-solana-executor-image build-solana-validator-image restart-devenv
 
 # devenv is a separate Go module. Build the ccv CLI from it and run the CLI
 # from the repo root, because env-phased.toml uses paths relative to the root.

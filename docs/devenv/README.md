@@ -30,7 +30,7 @@ Three repositories participate in the devenv:
 | Repo                      | Role                                                                                                           | Location                         |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | **chainlink-ccip-solana** | Solana chain impl, contract bindings, deployment ops, devenv CLI entry point                                   | this repo                        |
-| **chainlink-ccv**         | CCV framework — devenv runtime, chain registry, test interfaces, aggregator/indexer/verifier/executor services | `../chainlink-ccv` (sibling dir) |
+| **chainlink-ccv**         | CCV framework — devenv runtime, chain registry, test interfaces, aggregator/indexer/verifier/executor services | Go module + images built from the pinned commit (`CCV_SRC` for a local checkout) |
 | **chainlink-ccip**        | EVM chain impl, shared deployment changesets, lane configuration                                               | Go module dependency             |
 
 ```mermaid
@@ -83,7 +83,7 @@ graph LR
 ```
 make start-devenv
   ├── ensure-contract-deploy-dir    # Verify contracts/target/deploy/*.so exist
-  ├── build-ccv-images              # cd ../chainlink-ccv/build/devenv && just build-docker
+  ├── build-ccv-images              # scripts/ci/build-ccv-images.sh (Git URL at the pinned commit)
   ├── build-solana-verifier-image   # docker build cmd/committeeverifier/Dockerfile → solana-verifier:latest
   └── build-solana-executor-image   # docker build cmd/executor/Dockerfile → solana-executor:latest
 ```
