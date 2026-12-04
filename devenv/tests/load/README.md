@@ -102,8 +102,8 @@ CCV owns aggregation — this repo does not implement custom metrics logic.
 ## Running locally
 
 ```sh
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestSolana2EVMLoad
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestEVM2SolanaLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestSolana2EVMLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestEVM2SolanaLoad
 ```
 
 Note: Restart the devenv if a prior run left Solana slots pruned.

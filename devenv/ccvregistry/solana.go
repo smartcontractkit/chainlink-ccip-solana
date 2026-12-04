@@ -227,20 +227,21 @@ func fetchGenesisHash(ctx context.Context, client *rpc.Client) (string, error) {
 	return hash.String(), nil
 }
 
-// findProjectRoot walks up from the current working directory to find the
-// nearest directory containing go.mod, which is the project root.
+// findProjectRoot walks up from the current working directory to the directory
+// that holds the root chainlink-ccip-solana go.mod.
 func findProjectRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+		if data, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil &&
+			bytes.Contains(data, []byte("module github.com/smartcontractkit/chainlink-ccip-solana\n")) {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("go.mod not found in any parent of %s", dir)
+			return "", fmt.Errorf("root chainlink-ccip-solana go.mod not found in any parent of %s", dir)
 		}
 		dir = parent
 	}

@@ -71,15 +71,17 @@ jobs:
         uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
         with:
           go-version-file: go.mod
-          go-cache-dep-path: go.sum
+          go-cache-dep-path: "**/go.sum"
           skip-cache-save: ${{ github.event_name != 'push' }}
 
       - name: Download Go dependencies
-        run: go mod download
+        run: |
+          go mod download
+          go -C devenv mod download
 
       - name: Build test binary
         # Vet runs elsewhere in CI; stripping debug symbols keeps the uploaded artifact smaller.
-        run: go test -c -vet=off -ldflags="-s -w" -o "$RUNNER_TEMP/smoke.test" ./devenv/tests/smoke
+        run: go -C devenv test -c -vet=off -ldflags="-s -w" -o "$RUNNER_TEMP/smoke.test" ./tests/smoke
 
       # TODO: Package and publish this binary as an OCI image to ECR for cross-repo staging verification.
       - name: Upload test binary

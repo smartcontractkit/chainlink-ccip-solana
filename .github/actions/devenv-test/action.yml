@@ -23,7 +23,7 @@ inputs:
     description: "go test -run regex (e.g. 'TestEVM2Solana|TestSolana2EVM' or 'TestChaos')"
     required: true
   package:
-    description: 'Test package to run (e.g. ./devenv/tests/smoke or ./devenv/tests/chaos)'
+    description: 'Test package in the devenv Go module (e.g. ./tests/smoke or ./tests/chaos)'
     required: true
   timeout:
     description: 'go test -timeout value (e.g. 10m)'
@@ -70,7 +70,7 @@ runs:
       uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
       with:
         go-version-file: chainlink-ccip-solana/go.mod
-        go-cache-dep-path: chainlink-ccip-solana/go.sum
+        go-cache-dep-path: chainlink-ccip-solana/**/go.sum
         cache-version: devenv
         skip-cache-save: ${{ github.event_name != 'push' }}
 
@@ -98,13 +98,14 @@ runs:
       working-directory: chainlink-ccip-solana
       run: |
         go mod download
+        go -C devenv mod download
 
     # go test ignores non-*_test.go sources; fail before Docker if the package has no test files.
     - name: Verify devenv test package has test sources
       shell: bash
       working-directory: chainlink-ccip-solana
       run: |
-        n="$(go list -f '{{len .TestGoFiles}}' ${{ inputs.package }})"
+        n="$(go -C devenv list -f '{{len .TestGoFiles}}' ${{ inputs.package }})"
         if [ "${n:-0}" -eq 0 ]; then
           echo "::error::${{ inputs.package }} has no TestGoFiles — Go tests must live in *_test.go"
           exit 1
@@ -168,7 +169,8 @@ runs:
       env:
         JD_IMAGE: ${{ inputs.jd_image }}
       run: |
-        go run devenv/cmd/ccv/main.go up devenv/env-phased.toml --env-mode phased
+        make ccv-bin
+        ./ccv up devenv/env-phased.toml --env-mode phased
 
     # 6. run the selected suite (the test binary's CWD is the package dir,
     # so ../../env-phased-out.toml resolves identically for e2e and chaos)
@@ -179,7 +181,7 @@ runs:
       continue-on-error: true
       run: |
         SMOKE_TEST_CONFIG=../../env-phased-out.toml \
-          go test -timeout ${{ inputs.timeout }} -v -count 1 \
+          go -C devenv test -timeout ${{ inputs.timeout }} -v -count 1 \
           -run '${{ inputs.test }}' ${{ inputs.package }}
 
     # 7. cleanup
