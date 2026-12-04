@@ -84,7 +84,7 @@ runs:
       working-directory: chainlink-ccip-solana
       run: make validate-ccv
 
-    # 3. pin go.mod to checked-out ccv ref then download deps
+    # 3. pin go.mod to the ccv ref then download deps
     - name: Pin go.mod to the ccv ref
       shell: bash
       working-directory: chainlink-ccip-solana
@@ -92,7 +92,7 @@ runs:
       env:
         CCV_ALLOW_UNRELEASED: "1"
         CCV_REF: ${{ inputs.ccv_ref }}
-      run: make pin-ccv-all REF="$CCV_REF"
+      run: make pin-ccv REF="$CCV_REF"
 
     - name: Download Go dependencies
       shell: bash

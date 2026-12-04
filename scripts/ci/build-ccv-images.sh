@@ -4,7 +4,6 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CCV_REF_FILE="$REPO_DIR/scripts/ci/ccv-ref.yaml"
-CCV_GIT_URL="${CCV_GIT_URL:-https://github.com/smartcontractkit/chainlink-ccv.git}"
 
 if [[ -n "${CCV_SRC:-}" ]]; then
   context="$CCV_SRC"
@@ -16,7 +15,7 @@ else
   file_prefix=""
   sha="$(yq -r '.pinned' "$CCV_REF_FILE")"
   version="$(yq -r '.version' "$CCV_REF_FILE")"
-  context="${CCV_GIT_URL}#${sha}"
+  context="https://github.com/smartcontractkit/chainlink-ccv.git#${sha}"
 fi
 
 echo "Building chainlink-ccv images from ${context} (${version})"

@@ -199,7 +199,7 @@ Smoke and chaos use `devenv-test` (smoke is required). Load uses `run-load-test`
 
 The daily auto-bump opens a PR for each new chainlink-ccv release. To repin by hand:
 
-1. Run `make pin-ccv REF=<vX.Y.Z>` (updates yaml, go.mod, and local ccv checkout)
+1. Run `make pin-ccv REF=<vX.Y.Z>` (updates yaml and go.mod)
 2. Commit the changes
 
 A red nightly tracking run shows a break on upstream `main` before it is released.

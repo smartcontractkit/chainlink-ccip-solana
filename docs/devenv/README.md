@@ -41,7 +41,7 @@ graph LR
         Deploy["deployment/"]
         Adapters["deployment/v2_0_0/adapters/"]
     end
-    subgraph "chainlink-ccv (sibling repo)"
+    subgraph "chainlink-ccv (external repo)"
         ChainReg["chainreg.Register()"]
         Runtime["environment_phased.go"]
         ImplCommon["implcommon.go"]
@@ -531,7 +531,7 @@ The pair inside `( , )` is always sorted alphabetically (see `poolPairQualifier`
 | `v2_0_0/sequences/`  | Orchestration (deploy chain contracts, configure lanes, tokens, transfer ownership)                                                                                     |
 | `v2_0_0/adapters/`   | CCV adapter registrations (committee verifier, executor config, aggregator config, indexer config, fee aggregator, fees, curse, token verifier, deploy chain contracts) |
 
-### chainlink-ccv (external — `../chainlink-ccv`)
+### chainlink-ccv (external repo, pinned in `scripts/ci/ccv-ref.yaml`)
 
 | File                                           | Purpose                                                                                                                                                                |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

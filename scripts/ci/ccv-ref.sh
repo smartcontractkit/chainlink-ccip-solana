@@ -6,11 +6,7 @@
 # Usage:
 #   ccv-ref.sh pin <ref>             Pin root + every yaml submodule, then validate.
 #                                    <ref> is a root release tag (vX.Y.Z) or a commit SHA.
-#   ccv-ref.sh pin-submodules        Pin yaml submodules to the root pseudo-version
-#                                    already in go.mod. Standalone after manual
-#                                    `go get` of the root module.
-#   ccv-ref.sh pin-devenv            Deprecated alias for pin-submodules
-#   ccv-ref.sh validate              Cross-check yaml, every go.mod, and sibling checkout.
+#   ccv-ref.sh validate              Cross-check yaml and every go.mod.
 #                                    Fails if the root is not on a release tag, unless
 #                                    CCV_ALLOW_UNRELEASED=1.
 #   ccv-ref.sh read <key>...         Emit '<key>=<value>' lines for tracking|pinned|version|module
@@ -39,7 +35,7 @@ done < <(yq e -r '.submodules[]?' "$CCV_REF_FILE" 2>/dev/null || true)
 # go.mod files pinned this run; tidied at the end (see tidy_touched_gomods).
 TOUCHED_GOMODS=()
 
-CMD="${1:?Usage: ccv-ref.sh <pin|pin-submodules|validate|read> [args]}"
+CMD="${1:?Usage: ccv-ref.sh <pin|validate|read> [args]}"
 shift
 
 # find_gomods: Locates all go.mod files in the repository.
@@ -198,10 +194,6 @@ validate() {
 
   local version
   version=$(yq -r '.version' "$CCV_REF_FILE")
-  if [[ -z "$version" || "$version" == "null" ]]; then
-    echo "ERROR: version not set in ccv-ref.yaml. Run: make pin-ccv REF=<vX.Y.Z>" >&2
-    exit 1
-  fi
 
   local short="${pinned:0:12}"
   local errors=0
@@ -285,8 +277,7 @@ read_keys() {
 
 case "$CMD" in
   pin)             pin "$@" ;;
-  pin-submodules)  pin_submodules && tidy_touched_gomods ;;
   validate)        validate ;;
   read)            read_keys "$@" ;;
-  *)               echo "Usage: ccv-ref.sh <pin|pin-submodules|validate|read>" >&2; exit 1 ;;
+  *)               echo "Usage: ccv-ref.sh <pin|validate|read>" >&2; exit 1 ;;
 esac

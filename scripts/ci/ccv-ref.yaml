@@ -2,7 +2,7 @@
 #
 # Upstream chainlink-ccv dependency tracking
 # - version:    root module release tag (vX.Y.Z). validate fails on a non-release version.
-# - pinned:     commit SHA of version. CI checks out ccv at this SHA and builds Docker images.
+# - pinned:     commit SHA of version. CI builds the ccv Docker images from this SHA.
 # - tracking:   branch name for informational E2E checks (nightly)
 # - module:     root Go module to pin/validate
 # - submodules: additional Go modules under <module>/<path> that must stay
