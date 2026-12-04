@@ -8,9 +8,12 @@ CCV_GIT_URL="${CCV_GIT_URL:-https://github.com/smartcontractkit/chainlink-ccv.gi
 
 if [[ -n "${CCV_SRC:-}" ]]; then
   context="$CCV_SRC"
+  # Local context: docker resolves -f from the working directory, not the context.
+  file_prefix="$CCV_SRC/"
   sha="$(git -C "$CCV_SRC" rev-parse HEAD)"
   version="local"
 else
+  file_prefix=""
   sha="$(yq -r '.pinned' "$CCV_REF_FILE")"
   version="$(yq -r '.version' "$CCV_REF_FILE")"
   context="${CCV_GIT_URL}#${sha}"
@@ -22,7 +25,7 @@ build() {
   local tag="$1" dockerfile="$2"
   shift 2
   docker build \
-    -f "$dockerfile" \
+    -f "${file_prefix}${dockerfile}" \
     --build-arg VERSION="$version" \
     --build-arg COMMIT_SHA="$sha" \
     "$@" \
