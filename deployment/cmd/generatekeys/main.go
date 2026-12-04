@@ -7,7 +7,7 @@ import (
 )
 
 func main() {
-	_, err := sequences.GenerateKeys(context.Background(), "contracts/target/deploy")
+	_, err := sequences.GenerateKeys(context.Background(), "../contracts/target/deploy")
 	if err != nil {
 		panic(err)
 	}

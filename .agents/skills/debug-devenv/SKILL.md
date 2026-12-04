@@ -51,21 +51,21 @@ Diagnose issues in the Solana CCIP devenv. The devenv runs multiple Docker conta
 
 ---
 
-## Key principle: keep local chainlink-ccv up to date
+## Key principle: know which chainlink-ccv the images came from
 
-The devenv Docker images (verifier, aggregator, indexer, executor) are built from the **local** `../chainlink-ccv` checkout. If your local branch is stale or missing recent fixes from `main`, you'll hit bugs that have already been resolved upstream. This is the single most common class of devenv failure.
+`make build-ccv-images` builds the devenv Docker images (verifier, aggregator, indexer, executor) from the chainlink-ccv Git repo at the `pinned` commit in `scripts/ci/ccv-ref.yaml`. With `CCV_SRC=<dir>`, it builds from that local checkout instead.
 
 **Always check first:**
 ```bash
-cd ../chainlink-ccv && git log --oneline main..HEAD | head -5  # what's on your branch but not main
-cd ../chainlink-ccv && git log --oneline HEAD..main | head -5  # what's on main but not your branch
+yq '.version, .pinned' scripts/ci/ccv-ref.yaml
+docker image inspect verifier:latest --format '{{.Created}}'  # rebuilt after the last pin?
 ```
 
-If `main` has commits your branch is missing, rebase or cherry-pick, rebuild images, and restart.
+A fix that is only on chainlink-ccv `main` is not in the pinned release. To test it, build with `CCV_SRC` from a checkout that has the fix.
 
 ### Version split between verifier images and other services
 
-The verifier Docker image may also be pinned via this repo's `go.mod`. If it diverges from the local `../chainlink-ccv` used to build aggregator/indexer/executor, wire format mismatches can occur (e.g. field type changes in `protocol/message_types.go`). Symptom: `no valid signers found` in aggregator with 0 verification records. Fix: align the versions.
+The verifier Docker image may also be pinned via this repo's `go.mod`. If it diverges from the chainlink-ccv commit used to build aggregator/indexer/executor, wire format mismatches can occur (e.g. field type changes in `protocol/message_types.go`). Symptom: `no valid signers found` in aggregator with 0 verification records. Fix: align the versions.
 
 ---
 
@@ -147,7 +147,7 @@ If NO errors at all, the verifier isn't finding events. Check for "Found CCIPMes
 
 3. **On-chain state:** Use `solana` CLI or RPC calls to inspect program accounts if errors point to on-chain issues (wrong PDA, missing accounts).
 
-4. **If the issue traces to chainlink-ccv code:** Identify the specific file/function, make changes in `../chainlink-ccv`, rebuild images, and retest.
+4. **If the issue traces to chainlink-ccv code:** Identify the specific file/function, make changes in `../chainlink-ccv`, rebuild with `CCV_SRC=../chainlink-ccv make build-ccv-images`, and retest.
 
 ---
 
@@ -159,7 +159,7 @@ If a test name argument is provided (e.g. `TestEVM2Solana` or `TestSolana2EVM`):
 2. Run the test:
    ```bash
    cd <path-to>/chainlink-ccip-solana && \
-   go test -timeout 5m -v -count 1 ./devenv/tests/smoke/... -run <test-name> 2>&1
+   go -C devenv test -timeout 5m -v -count 1 ./tests/smoke/... -run <test-name> 2>&1
    ```
 3. If the test fails, capture the failure output, then run the debugging tiers above.
 4. Correlate the test failure (timeout location, assertion, error message) with container logs and DB state.
@@ -170,7 +170,7 @@ If a test name argument is provided (e.g. `TestEVM2Solana` or `TestSolana2EVM`):
 
 | Symptom | Likely cause | Quick check |
 |---|---|---|
-| 0 verification_records + verifier ERROR with `validation failed` | Local chainlink-ccv branch missing a fix from `main` | `cd ../chainlink-ccv && git log --oneline HEAD..main -- verifier/` |
+| 0 verification_records + verifier ERROR with `validation failed` | Pinned chainlink-ccv release missing a fix from `main` | `git -C ../chainlink-ccv log --oneline <pinned>..main -- verifier/` |
 | `no valid signers found` in aggregator | Wire format mismatch between verifier and aggregator (different chainlink-ccv versions) | Align versions — rebase local chainlink-ccv or update go.mod pin |
 | `Block X cleaned up, does not exist on node` | Finality checker stuck on pruned Solana blocks | Restart devenv (short-term) |
 | `connection refused` on RPC | Blockchain container not ready or crashed | Check `blockchain-*` container logs |

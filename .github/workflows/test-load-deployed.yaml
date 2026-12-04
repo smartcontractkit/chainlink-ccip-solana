@@ -86,11 +86,13 @@ jobs:
         uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
         with:
           go-version-file: go.mod
-          go-cache-dep-path: go.sum
+          go-cache-dep-path: "**/go.sum"
           skip-cache-save: ${{ github.event_name != 'push' }}
 
       - name: Download Go dependencies
-        run: go mod download
+        run: |
+          go mod download
+          go -C devenv mod download
 
       - name: Materialize deployed environment config
         env:
@@ -134,7 +136,7 @@ jobs:
           done
           unset _pool_keys _k i
           run_one() {
-            go test -v -timeout 0 -count=1 -run "$1" ./devenv/tests/load > "$RUNNER_TEMP/$1.log" 2>&1
+            go -C devenv test -v -timeout 0 -count=1 -run "$1" ./tests/load > "$RUNNER_TEMP/$1.log" 2>&1
           }
           run_one TestEVM2SolanaLoad & pid_evm2sol=$!
           run_one TestSolana2EVMLoad & pid_sol2evm=$!

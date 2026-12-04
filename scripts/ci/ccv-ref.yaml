@@ -1,16 +1,17 @@
 # ccv-ref.yaml
 #
 # Upstream chainlink-ccv dependency tracking
-# - pinned:     commit SHA used by CI to checkout ccv and build Docker images
+# - version:    root module release tag (vX.Y.Z). validate fails on a non-release version.
+# - pinned:     commit SHA of version. CI builds the ccv Docker images from this SHA.
 # - tracking:   branch name for informational E2E checks (nightly)
 # - module:     root Go module to pin/validate
 # - submodules: additional Go modules under <module>/<path> that must stay
 #               on the same commit (pinned to root pseudo-version)
 #
-# When pinned becomes invalid (e.g., after upstream squash-merge),
-# the required CI check will fail. Repin with: make pin-ccv-all REF=<new-sha>
+# Do not edit by hand. Repin with: make pin-ccv REF=<vX.Y.Z>
 
-pinned: 7c8c239771387c29c2ccaf8e19af2379902f42f5
+version: v0.24.0
+pinned: 26b309aa94d1f19f8b2429dc1b882a59cb4a4de9
 tracking: main
 module: github.com/smartcontractkit/chainlink-ccv
 submodules:

@@ -6,8 +6,8 @@ Local development environment for Chainlink CCIP with Solana as both source and 
 
 - Docker
 - Go
-- [`just`](https://github.com/casey/just) (used by the CCV image build step)
-- `chainlink-ccv` checked out at `../chainlink-ccv` relative to this repo root
+- `yq`
+- GitHub SSH access to the internal `job-distributor` repo, only for the first build of `job-distributor:local`
 
 ## First-time setup
 
@@ -30,7 +30,7 @@ make start-devenv
 ```
 
 This will:
-1. Build the CCV Docker images (aggregator, indexer, verifier, etc.) from `../chainlink-ccv`
+1. Build `job-distributor:local` if it is missing, then build the CCV Docker images (aggregator, indexer, verifier, etc.) from the chainlink-ccv Git repo at the commit in `scripts/ci/ccv-ref.yaml`. To test a local chainlink-ccv change, set `CCV_SRC=../chainlink-ccv`.
 2. Build the Solana-specific verifier Docker image (`cmd/committeeverifier/Dockerfile` --> `solana-verifier:latest`)
 3. Build the Solana executor Docker image (`cmd/executor/Dockerfile` --> `solana-executor:latest`)
 4. Build the Solana validator Docker image (`devenv/images/solana-validator/Dockerfile` --> `solana-validator:agave-<version>`)
@@ -91,7 +91,7 @@ The e2e tests expect the devenv to already be running. With the devenv up, run f
 
 ```sh
 SMOKE_TEST_CONFIG=../../env-phased-out.toml \
-  go test -timeout 30m -v -count 1 ./devenv/tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
+  go -C devenv test -timeout 30m -v -count 1 ./tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
 ```
 
 Requires `make start-devenv` (or equivalent) so contracts, aggregator, and executors are running. The e2e tests read `../../env-phased-out.toml` (the phased output) for connection details.
@@ -147,13 +147,13 @@ Sustained CCIP message load using [wasp](https://github.com/smartcontractkit/cha
 
 ```sh
 # Solana → EVM (~5 RPS × 30s)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestSolana2EVMLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestSolana2EVMLoad
 
 # EVM → Solana (~5 RPS × 30s; uses CCV EVMTXGun)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestEVM2SolanaLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestEVM2SolanaLoad
 
 # Both directions
-go test -timeout 15m -v -count=1 ./devenv/tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
+go -C devenv test -timeout 15m -v -count=1 ./tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
 ```
 
 Assertions: all sent messages reach `ConfirmExecOnDest` on the destination chain; P90 end-to-end latency ≤ 1m.
@@ -182,8 +182,9 @@ The devenv then goes a step further: it initializes the router and offramp on-ch
 The ccv ref is managed via `scripts/ci/ccv-ref.yaml`:
 
 ```yaml
-pinned: e5f4463c...   # required to pass for merge
-tracking: main         # PR + nightly, informational
+version: v0.24.0      # root release tag, required to pass for merge
+pinned: 26b309aa...   # commit of version, used by CI to build images
+tracking: main        # nightly, informational
 ```
 
 | Workflow | When | Ref | Gates merge? |
@@ -196,10 +197,12 @@ Smoke and chaos use `devenv-test` (smoke is required). Load uses `run-load-test`
 
 ### Repinning
 
-When tracking goes red or the pinned SHA disappears (upstream squash-merge):
+The daily auto-bump opens a PR for each new chainlink-ccv release. To repin by hand:
 
-1. Run `make pin-ccv REF=<new-sha>` (updates yaml, go.mod, and local ccv checkout)
+1. Run `make pin-ccv REF=<vX.Y.Z>` (updates yaml and go.mod)
 2. Commit the changes
+
+A red nightly tracking run shows a break on upstream `main` before it is released.
 
 ## Inspecting the aggregator DB
 

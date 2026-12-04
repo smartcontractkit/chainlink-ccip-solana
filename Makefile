@@ -23,7 +23,7 @@ gomodtidy:
 	@# Cargo's target/ dir lives inside the root Go module and holds transient rustc
 	@# temp dirs that make `go mod tidy` fail. A nested go.mod makes Go skip it.
 	@mkdir -p ./contracts/target && printf 'module ignore\n' > ./contracts/target/go.mod
-	@for dir in ./contracts/gobindings/v2 ./deployment . ./integration-tests; do \
+	@for dir in ./contracts/gobindings/v2 ./deployment . ./devenv ./integration-tests; do \
 		echo "=== go mod tidy $$dir ==="; \
 		(cd $$dir && go mod tidy) || exit 1; \
 	done
@@ -197,45 +197,16 @@ solana-checks: clippy anchor-lint-diff anchor-go-gen format gomodtidy lint-go ru
 .PHONY: solana-build-tidy
 solana-build-tidy: clippy anchor-lint-strict anchor-go-gen format gomodtidy lint-go
 
-# CCV dependency management — see scripts/ci/ccv-ref.yaml for config.
-# Submodules listed in ccv-ref.yaml (e.g. build/devenv) are pinned to the
-# same SHA as the root module. `pin-ccv` does both in one shot; the separate
-# targets exist for backward compatibility and for partial workflows.
+# CCV dependency management, see scripts/ci/ccv-ref.yaml.
 .PHONY: pin-ccv
-pin-ccv: ## Pin chainlink-ccv root + every yaml submodule. Usage: make pin-ccv REF=<commit>
+pin-ccv: ## Pin chainlink-ccv root + every yaml submodule. Usage: make pin-ccv REF=<vX.Y.Z>
 	./scripts/ci/ccv-ref.sh pin $(REF)
-
-.PHONY: pin-ccv-submodules
-pin-ccv-submodules: ## Pin yaml submodules to the root pseudo-version already in go.mod
-	./scripts/ci/ccv-ref.sh pin-submodules
-
-.PHONY: pin-ccv-all
-pin-ccv-all: pin-ccv ## Pin chainlink-ccv root + submodules. Usage: make pin-ccv-all REF=<commit>
 
 .PHONY: validate-ccv
 validate-ccv: ## Check yaml + every go.mod (root and submodules) match the pinned ref
 	./scripts/ci/ccv-ref.sh validate
 
-# Ensure ../chainlink-ccv is checked out at the pinned SHA from ccv-ref.yaml.
-# Automatically fetches + checks out the correct commit so devenv images match.
-.PHONY: sync-ccv-checkout
-sync-ccv-checkout:
-	@pinned=$$(yq -r '.pinned' scripts/ci/ccv-ref.yaml); \
-	if [ ! -d ../chainlink-ccv ]; then \
-		echo "ERROR: ../chainlink-ccv not found. Clone it first:"; \
-		echo "  git clone git@github.com:smartcontractkit/chainlink-ccv.git ../chainlink-ccv"; \
-		exit 1; \
-	fi; \
-	current=$$(cd ../chainlink-ccv && git rev-parse HEAD); \
-	if [ "$$current" = "$$pinned" ]; then \
-		echo "../chainlink-ccv already at pinned ref $${pinned:0:12}"; \
-	else \
-		echo "Syncing ../chainlink-ccv to pinned ref $${pinned:0:12} (was $${current:0:12})..."; \
-		(cd ../chainlink-ccv && git fetch origin && git checkout $$pinned) || \
-		{ echo "ERROR: could not checkout $$pinned in ../chainlink-ccv"; exit 1; }; \
-	fi
-
-# Devenv targets - assumes chainlink-ccv is checked out at ../chainlink-ccv
+# Devenv targets
 # CTF bind-mounts contracts/target/deploy (see devenv/env.toml).
 # Docker requires the path to exist.
 .PHONY: ensure-contract-deploy-dir
@@ -248,10 +219,23 @@ ensure-contract-deploy-dir:
 		exit 1; \
 	fi
 
-# Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags
+# Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags.
+# Builds from the chainlink-ccv Git repo at the pinned commit. Set CCV_SRC=<dir> to build from a local checkout.
 .PHONY: build-ccv-images
 build-ccv-images:
-	cd ../chainlink-ccv/build/devenv && just build-docker
+	./scripts/ci/build-ccv-images.sh
+
+# Build the job-distributor:local image once. The source repo is internal, so this needs GitHub SSH access.
+.PHONY: build-jd-image
+build-jd-image:
+	@if docker image inspect job-distributor:local >/dev/null 2>&1; then \
+		echo "job-distributor:local already exists"; \
+	else \
+		dir=$$(mktemp -d); \
+		git clone --depth 1 org-25111032@github.com:smartcontractkit/job-distributor.git "$$dir" && \
+		docker build -t job-distributor:local -f "$$dir/e2e/Dockerfile.e2e" "$$dir"; \
+		status=$$?; rm -rf "$$dir"; exit $$status; \
+	fi
 
 # Build the Solana-specific verifier Docker image
 .PHONY: build-solana-verifier-image
@@ -285,18 +269,24 @@ build-solana-validator-image:
 # Start unified devenv (1 EVM + 2 Solana chains) in standalone mode.
 # Supports S2S, EVM→Solana, and Solana→EVM directions.
 .PHONY: start-devenv
-start-devenv: ensure-contract-deploy-dir sync-ccv-checkout build-ccv-images build-solana-verifier-image build-solana-token-verifier-image build-solana-executor-image build-solana-validator-image restart-devenv
+start-devenv: ensure-contract-deploy-dir build-jd-image build-ccv-images build-solana-verifier-image build-solana-token-verifier-image build-solana-executor-image build-solana-validator-image restart-devenv
+
+# devenv is a separate Go module. Build the ccv CLI from it and run the CLI
+# from the repo root, because env-phased.toml uses paths relative to the root.
+.PHONY: ccv-bin
+ccv-bin:
+	go -C devenv build -o ../ccv ./cmd/ccv
 
 # Tear-down & spin back up the devenv, without rebuilding images or doing other checks
 .PHONY: restart-devenv
-restart-devenv:
-	go run devenv/cmd/ccv/main.go down && \
-	go run devenv/cmd/ccv/main.go up devenv/env-phased.toml --env-mode phased
+restart-devenv: ccv-bin
+	./ccv down && \
+	./ccv up devenv/env-phased.toml --env-mode phased
 
 # Tear down
 .PHONY: stop-devenv
-stop-devenv:
-	go run devenv/cmd/ccv/main.go down
+stop-devenv: ccv-bin
+	./ccv down
 
 # sync CLD addresses to devenv .deployed.toml (for use in e2e tests)
 # Default path & environment options (can be overridden from CLI or env vars)
@@ -312,11 +302,11 @@ sync-addresses: ## Sync address_refs.json from chainlink-deployments into devenv
 		echo "Usage: make sync-addresses CLD_PATH=/path/to/cld ENV=staging_testnet_solana [TARGET_FILE=custom.toml]"; \
 		exit 1; \
 	fi
-	go run devenv/scripts/sync_addresses.go \
-		-cld-path="$(CLD_PATH)" \
+	go -C devenv run ./scripts/sync_addresses.go \
+		-cld-path="$(abspath $(CLD_PATH))" \
 		-env="$(ENV)" \
-		-devenv-path="$(DEVENV_PATH)" \
-		-target-file="$(TARGET_FILE)"
+		-devenv-path="$(abspath $(DEVENV_PATH))" \
+		-target-file="$(if $(findstring /,$(TARGET_FILE)),$(abspath $(TARGET_FILE)),$(TARGET_FILE))"
 
 # Run the devenv smoke cases. Env-agnostic: attaches to whatever SMOKE_TEST_CONFIG
 # points at (unset = local env-phased-out.toml; set it to a persistent attach file
@@ -330,7 +320,7 @@ sync-addresses: ## Sync address_refs.json from chainlink-deployments into devenv
 .PHONY: test-smoke
 test-smoke:
 	SMOKE_TEST_CONFIG="$${SMOKE_TEST_CONFIG:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 15m -run '$(CASES)' ./devenv/tests/smoke
+		go -C devenv test -v -count=1 -timeout 15m -run '$(CASES)' ./tests/smoke
 
 
 # Run the devenv chaos suite. Local devenv ONLY: the tests docker stop/start
@@ -342,7 +332,7 @@ test-smoke:
 .PHONY: test-chaos
 test-chaos:
 	SMOKE_TEST_CONFIG="$${SMOKE_TEST_CONFIG:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 15m -run '$(CASES)' ./devenv/tests/chaos
+		go -C devenv test -v -count=1 -timeout 15m -run '$(CASES)' ./tests/chaos
 
 
 # Run the devenv load tests. Env-agnostic: attaches to whatever LOAD_TEST_OUT_FILE
@@ -357,7 +347,7 @@ test-chaos:
 .PHONY: test-load
 test-load:
 	LOAD_TEST_OUT_FILE="$${LOAD_TEST_OUT_FILE:-../../env-phased-out.toml}" \
-		go test -v -count=1 -timeout 25m -run '$(CASES)' ./devenv/tests/load
+		go -C devenv test -v -count=1 -timeout 25m -run '$(CASES)' ./tests/load
 
 
 # Go - linting and formatting

@@ -77,7 +77,7 @@ The `devenv-test` composite action (`.github/actions/devenv-test/`) is shared by
 
 ## Devenv
 
-Local development environment for running CCIP across Solana (and optionally EVM) chains. Assumes `chainlink-ccv` is checked out at `../chainlink-ccv`.
+Local development environment for running CCIP across Solana (and optionally EVM) chains. Builds the chainlink-ccv images from the pinned commit; no local chainlink-ccv checkout is necessary.
 
 ```bash
 # Build CCV Docker images (verifier, aggregator, indexer, etc.) with :latest tags

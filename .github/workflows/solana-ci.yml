@@ -386,19 +386,19 @@ jobs:
           # added to one of these patterns; the nightly smoke row runs every case.
           - suite: smoke-messaging
             test: '^(TestEVM2Solana|TestSolana2EVM)$/^(ArbMessaging|ExampleSenderV1|ExampleSenderV2)$'
-            package: ./devenv/tests/smoke
+            package: ./tests/smoke
             timeout: 15m
           - suite: smoke-token-transfer
             test: '^(TestEVM2Solana|TestSolana2EVM)$/^TokenTransfer$'
-            package: ./devenv/tests/smoke
+            package: ./tests/smoke
             timeout: 15m
           - suite: smoke-ptt
             test: '^(TestEVM2Solana|TestSolana2EVM)$/^PTT$'
-            package: ./devenv/tests/smoke
+            package: ./tests/smoke
             timeout: 15m
           - suite: chaos
             test: 'TestChaos'
-            package: ./devenv/tests/chaos
+            package: ./tests/chaos
             timeout: 10m
     steps:
       - uses: actions/checkout@v5

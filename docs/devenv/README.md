@@ -30,7 +30,7 @@ Three repositories participate in the devenv:
 | Repo                      | Role                                                                                                           | Location                         |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | **chainlink-ccip-solana** | Solana chain impl, contract bindings, deployment ops, devenv CLI entry point                                   | this repo                        |
-| **chainlink-ccv**         | CCV framework — devenv runtime, chain registry, test interfaces, aggregator/indexer/verifier/executor services | `../chainlink-ccv` (sibling dir) |
+| **chainlink-ccv**         | CCV framework — devenv runtime, chain registry, test interfaces, aggregator/indexer/verifier/executor services | Go module + images built from the pinned commit (`CCV_SRC` for a local checkout) |
 | **chainlink-ccip**        | EVM chain impl, shared deployment changesets, lane configuration                                               | Go module dependency             |
 
 ```mermaid
@@ -41,7 +41,7 @@ graph LR
         Deploy["deployment/"]
         Adapters["deployment/v2_0_0/adapters/"]
     end
-    subgraph "chainlink-ccv (sibling repo)"
+    subgraph "chainlink-ccv (external repo)"
         ChainReg["chainreg.Register()"]
         Runtime["environment_phased.go"]
         ImplCommon["implcommon.go"]
@@ -83,7 +83,7 @@ graph LR
 ```
 make start-devenv
   ├── ensure-contract-deploy-dir    # Verify contracts/target/deploy/*.so exist
-  ├── build-ccv-images              # cd ../chainlink-ccv/build/devenv && just build-docker
+  ├── build-ccv-images              # scripts/ci/build-ccv-images.sh (Git URL at the pinned commit)
   ├── build-solana-verifier-image   # docker build cmd/committeeverifier/Dockerfile → solana-verifier:latest
   └── build-solana-executor-image   # docker build cmd/executor/Dockerfile → solana-executor:latest
 ```
@@ -107,7 +107,7 @@ Programs must be built first with `make docker-build-contracts` (one-time after 
 
 2. **Side-effect imports** `_ deployment/v2_0_0/adapters` which triggers adapter `init()` registrations (committee verifier, executor config, aggregator config, indexer config, fee aggregator, fees, curse, token verifier, and deploy chain contracts adapters).
 
-Then `main()` calls `cli.RunCLI()` (CCV cobra CLI), which runs `go run devenv/cmd/ccv/main.go up devenv/env.toml`.
+Then `main()` calls `cli.RunCLI()` (CCV cobra CLI). Run it from the repo root with `make ccv-bin && ./ccv up devenv/env.toml`.
 
 ### 3. Phased Startup (`ccv up`)
 
@@ -531,7 +531,7 @@ The pair inside `( , )` is always sorted alphabetically (see `poolPairQualifier`
 | `v2_0_0/sequences/`  | Orchestration (deploy chain contracts, configure lanes, tokens, transfer ownership)                                                                                     |
 | `v2_0_0/adapters/`   | CCV adapter registrations (committee verifier, executor config, aggregator config, indexer config, fee aggregator, fees, curse, token verifier, deploy chain contracts) |
 
-### chainlink-ccv (external — `../chainlink-ccv`)
+### chainlink-ccv (external repo, pinned in `scripts/ci/ccv-ref.yaml`)
 
 | File                                           | Purpose                                                                                                                                                                |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
