@@ -19,7 +19,7 @@ The source of truth for the pinned `chainlink-ccv` dependency. It stores:
 
 - `module`: The root Go module name.
 - `version`: The chainlink-ccv root release tag that this repository uses. It must be a `vX.Y.Z` tag.
-- `pinned`: The commit SHA of `version`. CI checks out chainlink-ccv at this SHA.
+- `pinned`: The commit SHA of `version`. CI builds the ccv images from this SHA.
 - `tracking`: The upstream branch for the informational nightly E2E run (e.g., `main`).
 - `submodules`: A list of internal packages within the module that must be pinned in sync.
 

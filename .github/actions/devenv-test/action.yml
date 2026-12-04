@@ -41,19 +41,9 @@ runs:
       with:
         path: chainlink-ccip-solana
 
-    - name: Check out chainlink-ccv
-      uses: actions/checkout@v5
-      with:
-        repository: smartcontractkit/chainlink-ccv
-        path: chainlink-ccv
-        ref: ${{ inputs.ccv_ref }}
-
     # 2. setup tooling
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
-
-    - name: Install Just
-      uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3.1.0
 
     - name: Authenticate to AWS ECR (JD)
       uses: ./chainlink-ccip-solana/.github/actions/aws-ecr-auth
@@ -80,18 +70,15 @@ runs:
       working-directory: chainlink-ccip-solana
       run: make validate-ccv
 
-    # 3. pin go.mod to checked-out ccv ref then download deps
-    # Docker build (solana-verifier) copies go.mod, so replace directives
-    # to ../chainlink-ccv won't work. go get resolves via module proxy.
-    - name: Pin go.mod to checked-out ccv ref
+    # 3. pin go.mod to the ccv ref then download deps
+    - name: Pin go.mod to the ccv ref
       shell: bash
       working-directory: chainlink-ccip-solana
       # The nightly tracking job pins an unreleased main commit.
       env:
         CCV_ALLOW_UNRELEASED: "1"
-      run: |
-        CCV_SHA=$(cd ../chainlink-ccv && git rev-parse HEAD)
-        make pin-ccv-all REF="$CCV_SHA"
+        CCV_REF: ${{ inputs.ccv_ref }}
+      run: make pin-ccv REF="$CCV_REF"
 
     - name: Download Go dependencies
       shell: bash
@@ -113,9 +100,8 @@ runs:
 
     - name: Build CCV Docker images
       shell: bash
-      working-directory: chainlink-ccv/build/devenv
-      run: |
-        just build-docker-ci
+      working-directory: chainlink-ccip-solana
+      run: make build-ccv-images
       env:
         DOCKER_BUILDKIT: 1
 

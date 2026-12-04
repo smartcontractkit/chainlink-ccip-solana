@@ -6,8 +6,8 @@ Local development environment for Chainlink CCIP with Solana as both source and 
 
 - Docker
 - Go
-- [`just`](https://github.com/casey/just) (used by the CCV image build step)
-- `chainlink-ccv` checked out at `../chainlink-ccv` relative to this repo root
+- `yq`
+- GitHub SSH access to the internal `job-distributor` repo, only for the first build of `job-distributor:local`
 
 ## First-time setup
 
@@ -30,7 +30,7 @@ make start-devenv
 ```
 
 This will:
-1. Build the CCV Docker images (aggregator, indexer, verifier, etc.) from `../chainlink-ccv`
+1. Build `job-distributor:local` if it is missing, then build the CCV Docker images (aggregator, indexer, verifier, etc.) from the chainlink-ccv Git repo at the commit in `scripts/ci/ccv-ref.yaml`. To test a local chainlink-ccv change, set `CCV_SRC=../chainlink-ccv`.
 2. Build the Solana-specific verifier Docker image (`cmd/committeeverifier/Dockerfile` --> `solana-verifier:latest`)
 3. Build the Solana executor Docker image (`cmd/executor/Dockerfile` --> `solana-executor:latest`)
 4. Build the Solana validator Docker image (`devenv/images/solana-validator/Dockerfile` --> `solana-validator:agave-<version>`)
@@ -199,7 +199,7 @@ Smoke and chaos use `devenv-test` (smoke is required). Load uses `run-load-test`
 
 The daily auto-bump opens a PR for each new chainlink-ccv release. To repin by hand:
 
-1. Run `make pin-ccv REF=<vX.Y.Z>` (updates yaml, go.mod, and local ccv checkout)
+1. Run `make pin-ccv REF=<vX.Y.Z>` (updates yaml and go.mod)
 2. Commit the changes
 
 A red nightly tracking run shows a break on upstream `main` before it is released.

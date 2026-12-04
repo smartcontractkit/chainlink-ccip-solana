@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 # scripts/ci/ccv-ref.sh
 #
-# Manages the chainlink-ccv dependency: ccv-ref.yaml, every go.mod in this
-# repo, and (optionally) a sibling ../chainlink-ccv checkout.
+# Manages the chainlink-ccv dependency: ccv-ref.yaml and every go.mod in this repo.
 #
 # Usage:
 #   ccv-ref.sh pin <ref>             Pin root + every yaml submodule, then validate.
 #                                    <ref> is a root release tag (vX.Y.Z) or a commit SHA.
-#   ccv-ref.sh pin-submodules        Pin yaml submodules to the root pseudo-version
-#                                    already in go.mod. Standalone after manual
-#                                    `go get` of the root module.
-#   ccv-ref.sh pin-devenv            Deprecated alias for pin-submodules
-#   ccv-ref.sh validate              Cross-check yaml, every go.mod, and sibling checkout.
+#   ccv-ref.sh validate              Cross-check yaml and every go.mod.
 #                                    Fails if the root is not on a release tag, unless
 #                                    CCV_ALLOW_UNRELEASED=1.
 #   ccv-ref.sh read <key>...         Emit '<key>=<value>' lines for tracking|pinned|version|module
@@ -22,7 +17,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CCV_REF_FILE="$SCRIPT_DIR/ccv-ref.yaml"
-CCV_DIR="$REPO_DIR/../chainlink-ccv"
 
 if [[ ! -f "$CCV_REF_FILE" ]]; then
   echo "ERROR: ccv-ref.yaml not found" >&2
@@ -41,7 +35,7 @@ done < <(yq e -r '.submodules[]?' "$CCV_REF_FILE" 2>/dev/null || true)
 # go.mod files pinned this run; tidied at the end (see tidy_touched_gomods).
 TOUCHED_GOMODS=()
 
-CMD="${1:?Usage: ccv-ref.sh <pin|pin-submodules|validate|read> [args]}"
+CMD="${1:?Usage: ccv-ref.sh <pin|validate|read> [args]}"
 shift
 
 # find_gomods: Locates all go.mod files in the repository.
@@ -141,12 +135,6 @@ pin() {
     fi
   done < <(find_gomods)
 
-  # Sync the sibling local checkout if it exists
-  if [[ -d "$CCV_DIR" ]]; then
-    echo "  Checking out ../chainlink-ccv at ${sha:0:12}..."
-    (cd "$CCV_DIR" && git fetch origin && git checkout "$sha" 2>/dev/null) \
-      || echo "  WARNING: could not checkout ../chainlink-ccv at $sha" >&2
-  fi
 
   # If submodules are defined, pin them to match the root module's pseudo-version
   if [[ "${#SUBMODULES[@]}" -gt 0 ]]; then
@@ -206,14 +194,9 @@ validate() {
 
   local version
   version=$(yq -r '.version' "$CCV_REF_FILE")
-  if [[ -z "$version" || "$version" == "null" ]]; then
-    echo "ERROR: version not set in ccv-ref.yaml. Run: make pin-ccv REF=<vX.Y.Z>" >&2
-    exit 1
-  fi
 
   local short="${pinned:0:12}"
   local errors=0
-  local warnings=0
   local gomod sha sub module_path root_version sub_version
 
   if ! is_release_version "$version"; then
@@ -261,25 +244,10 @@ validate() {
     done
   done < <(find_gomods)
 
-  # Check local dev checkout consistency
-  if [[ -d "$CCV_DIR" ]]; then
-    echo "Checking ../chainlink-ccv checkout..."
-    local ccv_sha
-    ccv_sha=$(cd "$CCV_DIR" && git rev-parse HEAD 2>/dev/null || true)
-    if [[ -n "$ccv_sha" && "$ccv_sha" == "$pinned" ]]; then
-      echo "  OK: ../chainlink-ccv at $short"
-    elif [[ -n "$ccv_sha" ]]; then
-      echo "  MISMATCH: ../chainlink-ccv at ${ccv_sha:0:12}, expected $short" >&2
-      warnings=1
-    fi
-  fi
-
   echo ""
   if [[ "$errors" -eq 1 ]]; then
     echo "FAILED: ccv pin is invalid. Run: make pin-ccv REF=<vX.Y.Z>" >&2
     exit 1
-  elif [[ "$warnings" -eq 1 ]]; then
-    echo "PASSED with warnings. Run: make pin-ccv REF=$version" >&2
   else
     echo "PASSED"
   fi
@@ -309,8 +277,7 @@ read_keys() {
 
 case "$CMD" in
   pin)             pin "$@" ;;
-  pin-submodules)  pin_submodules && tidy_touched_gomods ;;
   validate)        validate ;;
   read)            read_keys "$@" ;;
-  *)               echo "Usage: ccv-ref.sh <pin|pin-submodules|validate|read>" >&2; exit 1 ;;
+  *)               echo "Usage: ccv-ref.sh <pin|validate|read>" >&2; exit 1 ;;
 esac
