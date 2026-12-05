@@ -115,19 +115,25 @@ func removeRemotePool(
 		return sequences.OnChainOutput{}, err
 	}
 	if !found {
-		return sequences.OnChainOutput{}, fmt.Errorf("remote chain %d is not configured on pool %s for mint %s", input.RemoteSelector, input.TokenPool, input.TokenMint)
+		// A missing chain config means the pool was never configured for this remote chain, so
+		// there is nothing to remove (idempotent, like an absent pairing).
+		b.Logger.Warnf("skipping removal of remote pools %x for remote chain %d from pool %s on chain %d: remote chain not configured on this pool", input.RemotePoolAddresses, input.RemoteSelector, input.TokenPool, chain.Selector)
+		return sequences.OnChainOutput{}, nil
 	}
 	existing := current.Remote.PoolAddresses
-	for _, target := range input.RemotePoolAddresses {
-		if !slices.ContainsFunc(existing, func(addr burnmint_token_pool.RemoteAddress) bool { return bytes.Equal(addr.Address, target) }) {
-			return sequences.OnChainOutput{}, fmt.Errorf("remote pool %x is not configured for remote chain %d on pool %s", target, input.RemoteSelector, input.TokenPool)
-		}
-	}
 	retained := make([]burnmint_token_pool.RemoteAddress, 0, len(existing))
 	for _, addr := range existing {
 		if !slices.ContainsFunc(input.RemotePoolAddresses, func(target []byte) bool { return bytes.Equal(addr.Address, target) }) {
 			retained = append(retained, addr)
 		}
+	}
+	for _, target := range input.RemotePoolAddresses {
+		if !slices.ContainsFunc(existing, func(addr burnmint_token_pool.RemoteAddress) bool { return bytes.Equal(addr.Address, target) }) {
+			b.Logger.Warnf("skipping removal of remote pool %x for remote chain %d from pool %s on chain %d: pairing already absent", target, input.RemoteSelector, input.TokenPool, chain.Selector)
+		}
+	}
+	if len(retained) == len(existing) {
+		return sequences.OnChainOutput{}, nil
 	}
 
 	authority, err := getAuthority(b.GetContext(), chain, input.TokenPool, input.TokenMint)
