@@ -644,6 +644,23 @@ func (a *SolanaAdapter) SetTokenPoolRateLimits() *operations.Sequence[tokenapi.T
 		func(b operations.Bundle, chains cldf_chain.BlockChains, input tokenapi.TPRLRemotes) (sequences.OnChainOutput, error) {
 			chain := chains.SolanaChains()[input.ChainSelector]
 
+			// This adapter writes only the default bucket; fast-finality (ChainConfigOverride) rate
+			// limits are not written yet, so warn rather than drop one silently. Skip the lane when the
+			// caller did not provide a default bucket so an existing on-chain limit is not disabled.
+			_, hasFastFinality := input.GetBucketForFinality(true)
+			rl, ok := input.GetBucketForFinality(false)
+			if !ok {
+				if hasFastFinality {
+					b.Logger.Warnf("skipping rate limiter config for token pool (%s) on chain %d: no default bucket was provided, and fast-finality rate limits are not written by the Solana adapter yet", datastore_utils.SprintRef(input.TokenPoolRef), input.ChainSelector)
+				} else {
+					b.Logger.Warnf("skipping rate limiter config for token pool (%s) on chain %d since no default bucket was provided", datastore_utils.SprintRef(input.TokenPoolRef), input.ChainSelector)
+				}
+				return sequences.OnChainOutput{}, nil
+			}
+			if hasFastFinality {
+				b.Logger.Warnf("fast-finality rate limits are not written by the Solana adapter yet (pool %s, chain %d); the bucket is ignored", datastore_utils.SprintRef(input.TokenPoolRef), input.ChainSelector)
+			}
+
 			// The CCTP operation takes its own input type, so it is run separately below.
 			op := tokenpoolops.UpsertRateLimitsBurnMint
 			isCctp := false
@@ -670,8 +687,8 @@ func (a *SolanaAdapter) SetTokenPoolRateLimits() *operations.Sequence[tokenapi.T
 				TokenMint:                 tokenMint,
 				TokenProgramID:            tokenProgramID,
 				RemoteSelector:            input.RemoteChainSelector,
-				InboundRateLimiterConfig:  input.InboundRateLimiterConfig,
-				OutboundRateLimiterConfig: input.OutboundRateLimiterConfig,
+				InboundRateLimiterConfig:  rl.InboundRateLimiterConfig,
+				OutboundRateLimiterConfig: rl.OutboundRateLimiterConfig,
 			}
 			var rateLimitOut sequences.OnChainOutput
 			if isCctp {
