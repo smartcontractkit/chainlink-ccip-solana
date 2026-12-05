@@ -37,6 +37,20 @@ func NewFeesAdapter(solAdapter *solseq.SolanaAdapter) *FeesAdapter {
 	}
 }
 
+func (a *FeesAdapter) validateFeeRef(feeRef datastore.AddressRef, src uint64) error {
+	if feeRef.Type.String() != fqops.ContractType.String() {
+		return fmt.Errorf("unexpected contract type for FeeQuoter address ref: got %s, want %s", feeRef.Type.String(), fqops.ContractType)
+	}
+	if !solcommon.RefVersionMatches(feeRef.Version, fqops.Version) {
+		return fmt.Errorf("unexpected FeeQuoter contract version: got %s, want %s", feeRef.Version, fqops.Version)
+	}
+	if feeRef.ChainSelector != src {
+		return fmt.Errorf("FeeQuoter chain selector mismatch: got %d, want %d", feeRef.ChainSelector, src)
+	}
+
+	return nil
+}
+
 func (a *FeesAdapter) GetFeeContractRef(_ operations.Bundle, _ cldf_chain.BlockChains, ds datastore.DataStore, _ datastore.AddressRef, src uint64, _ uint64) (datastore.AddressRef, error) {
 	fqAddr, err := a.sol.GetFQAddress(ds, src)
 	if err != nil {
@@ -63,17 +77,26 @@ func (a *FeesAdapter) GetFeeContractRef(_ operations.Bundle, _ cldf_chain.BlockC
 }
 
 func (a *FeesAdapter) GetDefaultTokenTransferFeeConfig(src uint64, dst uint64) fees.TokenTransferFeeArgs {
+	// On Solana the Router is upgraded in place and serves v1 and v2 lanes from one program, and the
+	// per-token config PDA is shared. The FeeQuoter fee stacks with the v2 network fee and the 1.6 send
+	// path stays open, so the 1.x lane default applies to both lane types.
 	return fees.GetDefaultChainAgnosticTokenTransferFeeConfig(src, dst)
 }
 
 func (a *FeesAdapter) GetOnchainTokenTransferFeeConfig(b operations.Bundle, chains cldf_chain.BlockChains, fq datastore.AddressRef, src uint64, dst uint64, address string) (fees.TokenTransferFeeArgs, error) {
+	err := a.validateFeeRef(fq, src)
+	if err != nil {
+		return fees.TokenTransferFeeArgs{}, fmt.Errorf("invalid FeeQuoter address ref for src %d and dst %d: %w", src, dst, err)
+	}
+
 	chain, ok := chains.SolanaChains()[src]
 	if !ok {
 		return fees.TokenTransferFeeArgs{}, fmt.Errorf("solana chain not found for selector %d", src)
 	}
-
-	fqAddr := solana.MustPublicKeyFromBase58(fq.Address)
-
+	fqAddr, err := solana.PublicKeyFromBase58(fq.Address)
+	if err != nil {
+		return fees.TokenTransferFeeArgs{}, fmt.Errorf("failed to parse FeeQuoter address %q for chain selector %d: %w", fq.Address, src, err)
+	}
 	token, err := solana.PublicKeyFromBase58(address)
 	if err != nil {
 		return fees.TokenTransferFeeArgs{}, fmt.Errorf("invalid base58 token address: %s", address)
@@ -84,12 +107,14 @@ func (a *FeesAdapter) GetOnchainTokenTransferFeeConfig(b operations.Bundle, chai
 		return fees.TokenTransferFeeArgs{}, fmt.Errorf("failed to find remote billing token config pda (src = %d, dst = %d, token = %s): %w", src, dst, token, err)
 	}
 
+	// NOTE: ErrNotFound is expected if no config has been set on-chain yet - we return a zeroed config in that case
 	var cfg fee_quoter.PerChainPerTokenConfig
 	err = common.GetAccountDataBorshIntoAnchor(b.GetContext(), chain.Client, remoteBillingPDA, cldf_solana.SolDefaultCommitment, &cfg)
 	if err != nil && !errors.Is(err, rpc.ErrNotFound) {
 		return fees.TokenTransferFeeArgs{}, fmt.Errorf("failed to deserialize PerChainPerTokenConfig (src = %d, dst = %d, token = %s, pda = %s): %w", src, dst, token, remoteBillingPDA, err)
 	}
 
+	b.Logger.Infof("Fetched on-chain token transfer fee config for src %d, dst %d, token %s: %+v", src, dst, token, cfg)
 	return fees.TokenTransferFeeArgs{
 		DestBytesOverhead: cfg.TokenTransferConfig.DestBytesOverhead,
 		DestGasOverhead:   cfg.TokenTransferConfig.DestGasOverhead.V0,
@@ -185,21 +210,22 @@ func (a *FeesAdapter) ApplyDestChainConfigUpdates(ds datastore.DataStore, _ data
 	)
 }
 
-func (a *FeesAdapter) SetTokenTransferFee(ds datastore.DataStore, _ datastore.AddressRef) *operations.Sequence[fees.SetTokenTransferFeeSequenceInput, sequences.OnChainOutput, cldf_chain.BlockChains] {
+func (a *FeesAdapter) SetTokenTransferFee(_ datastore.DataStore, fq datastore.AddressRef) *operations.Sequence[fees.SetTokenTransferFeeSequenceInput, sequences.OnChainOutput, cldf_chain.BlockChains] {
 	return operations.NewSequence(
 		"SetTokenTransferFee",
 		semver.MustParse("2.0.0"),
 		"Sets token transfer fee configuration on CCIP 2.0.0 FeeQuoter contracts",
 		func(b operations.Bundle, chains cldf_chain.BlockChains, input fees.SetTokenTransferFeeSequenceInput) (sequences.OnChainOutput, error) {
-			var result sequences.OnChainOutput
 			src := input.Selector
 
-			fqRef, err := a.GetFeeContractRef(b, chains, ds, datastore.AddressRef{}, src, 0)
+			err := a.validateFeeRef(fq, src)
 			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("failed to get FeeQuoter address for chain selector %d: %w", src, err)
+				return sequences.OnChainOutput{}, fmt.Errorf("invalid FeeQuoter address ref: %w", err)
 			}
-
-			fqAddr := solana.MustPublicKeyFromBase58(fqRef.Address)
+			fqAddr, err := solana.PublicKeyFromBase58(fq.Address)
+			if err != nil {
+				return sequences.OnChainOutput{}, fmt.Errorf("failed to parse FeeQuoter address %q for chain selector %d: %w", fq.Address, src, err)
+			}
 
 			remoteChainConfigs := map[uint64]map[solana.PublicKey]fee_quoter.TokenTransferFeeConfig{}
 			for dst, dstCfg := range input.Settings {
@@ -210,7 +236,10 @@ func (a *FeesAdapter) SetTokenTransferFee(ds datastore.DataStore, _ datastore.Ad
 						return sequences.OnChainOutput{}, fmt.Errorf("invalid base58 token address for src %d and dst %d: %s", src, dst, rawTokenAddress)
 					}
 
-					if feeCfg == nil {
+					if feeCfg == nil || !feeCfg.IsEnabled {
+						// NOTE: the Solana FeeQuoter will always perform validation checks on the input
+						// config even if we are trying to disable it. As a result, we need to provide a
+						// proper set of values even though none of them will actually be used.
 						defaults := a.GetDefaultTokenTransferFeeConfig(src, dst)
 						remoteChainConfigs[dst][token] = fee_quoter.TokenTransferFeeConfig{
 							DestBytesOverhead: defaults.DestBytesOverhead,
@@ -234,14 +263,14 @@ func (a *FeesAdapter) SetTokenTransferFee(ds datastore.DataStore, _ datastore.Ad
 			}
 
 			if len(remoteChainConfigs) == 0 {
-				return result, nil
+				return sequences.OnChainOutput{}, nil
 			}
 
+			var result sequences.OnChainOutput
 			result, err = sequences.RunAndMergeSequence(b, chains,
 				solseq.SetTokenTransferFeeConfig,
 				solseq.FeeQuoterSetTokenTransferFeeConfigSequenceInput{
 					RemoteChainConfigs: remoteChainConfigs,
-					DataStore:          ds,
 					FeeQuoter:          fqAddr,
 					Selector:           input.Selector,
 				},
