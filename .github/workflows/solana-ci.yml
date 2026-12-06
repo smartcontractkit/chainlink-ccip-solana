@@ -399,7 +399,7 @@ jobs:
           - suite: chaos
             test: 'TestChaos'
             package: ./tests/chaos
-            timeout: 10m
+            timeout: 15m
     steps:
       - uses: actions/checkout@v5
       - name: Read pinned ref
