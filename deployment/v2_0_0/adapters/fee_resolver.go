@@ -21,29 +21,25 @@ func (a *SolanaFeeResolver) GetOnRampRef(_ cldf_ops.Bundle, chains cldf_chain.Bl
 		return datastore.AddressRef{}, fmt.Errorf("solana chain not found for selector %d", src)
 	}
 
-	routerRef, err := resolveRouterRef(ds, src)
-	if err != nil {
-		return datastore.AddressRef{}, fmt.Errorf("failed to get Router address ref for src %d and dst %d: %w", src, dst, err)
-	}
-
-	return routerRef, nil
-}
-
-func resolveRouterRef(ds datastore.DataStore, selector uint64) (datastore.AddressRef, error) {
 	refs := ds.Addresses().Filter(
-		datastore.AddressRefByChainSelector(selector),
+		datastore.AddressRefByChainSelector(src),
 		datastore.AddressRefByType(datastore.ContractType(routerops.ContractType)),
 	)
 	if len(refs) == 0 {
-		return datastore.AddressRef{}, fmt.Errorf("no Router ref for chain selector %d", selector)
+		return datastore.AddressRef{}, fmt.Errorf("failed to get Router address ref for src %d and dst %d: no Router ref for chain selector %d", src, dst, src)
 	}
 
 	// A Router upgrade keeps the program ID, so versions cannot disambiguate different programs.
 	for _, ref := range refs[1:] {
 		if ref.Address != refs[0].Address {
-			return datastore.AddressRef{}, fmt.Errorf("ambiguous Router refs for chain selector %d: distinct program IDs %s and %s", selector, refs[0].Address, ref.Address)
+			return datastore.AddressRef{}, fmt.Errorf("failed to get Router address ref for src %d and dst %d: ambiguous Router refs: distinct program IDs %s and %s", src, dst, refs[0].Address, ref.Address)
 		}
 	}
 
-	return datastore_utils.FindLatestVersionRef(refs)
+	routerRef, err := datastore_utils.FindLatestVersionRef(refs)
+	if err != nil {
+		return datastore.AddressRef{}, fmt.Errorf("failed to get Router address ref for src %d and dst %d: %w", src, dst, err)
+	}
+
+	return routerRef, nil
 }
