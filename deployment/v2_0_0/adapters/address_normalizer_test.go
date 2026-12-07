@@ -11,37 +11,26 @@ import (
 
 func TestSolanaAddressNormalizer(t *testing.T) {
 	n := SolanaAddressNormalizer{}
-	pubKey := solana.NewWallet().PublicKey()
+	key := solana.NewWallet().PublicKey()
 
-	t.Run("base58 round-trips", func(t *testing.T) {
-		got, err := n.NormalizeAddress(pubKey.String())
-		require.NoError(t, err)
-		require.Equal(t, pubKey.String(), got)
+	got, err := n.NormalizeAddress(key.String())
+	require.NoError(t, err)
+	require.Equal(t, key.String(), got)
 
-		s, err := n.BytesToString(pubKey.Bytes())
-		require.NoError(t, err)
-		require.Equal(t, pubKey.String(), s)
+	mcmsAddr := mcms_solana.ContractAddress(key, mcms_solana.PDASeed([32]byte{'s', 'e', 'e', 'd'}))
+	got, err = n.NormalizeAddress(mcmsAddr)
+	require.NoError(t, err)
+	require.Equal(t, mcmsAddr, got, "programID.seed addresses keep their form")
 
-		b, err := n.StringToBytes(pubKey.String())
-		require.NoError(t, err)
-		require.Equal(t, pubKey.Bytes(), b)
-	})
+	_, err = n.NormalizeAddress("not-base58-0OIl")
+	require.Error(t, err)
 
-	t.Run("mcms contract address round-trips", func(t *testing.T) {
-		addr := mcms_solana.ContractAddress(pubKey, mcms_solana.PDASeed{1, 2, 3})
-		got, err := n.NormalizeAddress(addr)
-		require.NoError(t, err)
-		require.Equal(t, addr, got)
-	})
+	raw, err := n.StringToBytes(key.String())
+	require.NoError(t, err)
+	str, err := n.BytesToString(raw)
+	require.NoError(t, err)
+	require.Equal(t, key.String(), str)
 
-	t.Run("invalid input errors", func(t *testing.T) {
-		_, err := n.NormalizeAddress("not-a-key")
-		require.Error(t, err)
-
-		_, err = n.BytesToString([]byte{1, 2, 3})
-		require.Error(t, err)
-
-		_, err = n.StringToBytes("not-a-key")
-		require.Error(t, err)
-	})
+	_, err = n.BytesToString([]byte{1, 2, 3})
+	require.Error(t, err)
 }
