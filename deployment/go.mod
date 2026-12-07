@@ -21,8 +21,7 @@ require (
 	github.com/smartcontractkit/chainlink-ccip-solana v0.0.0-00010101000000-000000000000
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 v2.0.0-00010101000000-000000000000
 	github.com/smartcontractkit/chainlink-ccip/chains/solana v0.0.0-20261111022900-00fb975f4acb
-	github.com/smartcontractkit/chainlink-ccip/chains/solana/deployment v0.0.0-20261206110851-2a192ffed1d5
-	github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261206110851-2a192ffed1d5
+	github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261207032943-62505884267c
 	github.com/smartcontractkit/chainlink-ccv v0.24.0
 	github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40

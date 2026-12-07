@@ -415,8 +415,8 @@ func (a *SolanaAdapter) ResolveTokenPoolRef(b operations.Bundle, chains cldf_cha
 	// Case 2: the `pubKey` is the pool config PDA - in this case, DeriveTokenAddress
 	// can use the PDA to get the associated mint for the pool
 	poolProgramID := acct.Value.Owner
-	if poolProgramID.IsZero() {
-		return datastore.AddressRef{}, fmt.Errorf("pool config %q has no owner (not a pool program PDA)", address)
+	if poolProgramID == solana.SystemProgramID {
+		return datastore.AddressRef{}, fmt.Errorf("account %q is owned by the System Program, so it is not a pool config PDA", address)
 	}
 	poolRef, err := latestRefByAddress(ds, chainSelector, poolProgramID.String())
 	if err != nil {
@@ -430,11 +430,10 @@ func (a *SolanaAdapter) ResolveTokenPoolRef(b operations.Bundle, chains cldf_cha
 	return poolRef, nil
 }
 
-// ResolveTokenRef accepts a token mint public key and resolves it to an AddressRef in the
-// datastore. It performs on-chain lookups to determine the token program and token symbol
-// (for qualifier) associated with the mint address. If the token ref can't be resolved or
-// if on-chain lookups fail, it returns an error. The qualifier is set to the token symbol
-// if it can be found on-chain, otherwise a sensible placeholder is used.
+// ResolveTokenRef accepts a token mint public key and builds an AddressRef from on-chain data. It
+// does not consult the datastore. It reads the mint's token program and, best effort, its Metaplex
+// symbol for the qualifier, falling back to "<mint>-<token program type>" when the symbol is
+// unavailable. It returns an error if the mint cannot be resolved on chain.
 func (a *SolanaAdapter) ResolveTokenRef(b operations.Bundle, chains cldf_chain.BlockChains, _ datastore.DataStore, chainSelector uint64, address string) (datastore.AddressRef, error) {
 	chain, ok := chains.SolanaChains()[chainSelector]
 	if !ok {
