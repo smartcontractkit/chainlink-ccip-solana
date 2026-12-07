@@ -71,13 +71,13 @@ session in this repo. Re-run the loop after cloning or when new skills are added
 Two workflows live under `.github/workflows/`:
 
 - `solana-ci.yml` — runs on every PR and push to main. `contracts-build` produces the `.so` cache, then five siblings fan out in parallel: `contracts-rust-tests`, `contracts-go-tests`, `verify-gobindings`, `integration-tests` (matrix), `devenv-pinned`. Per-job paths-filter gating skips work that doesn't apply to the change. The `ci-result` job aggregates all six and is the single required status check.
-- `solana-ci-nightly.yml` — runs on a cron against the `tracking` ccv ref (typically `main`). Informational only; never required for branch protection. Failure path exists for Slack notification + auto-bump PR (TODOs in the workflow).
+- `solana-ci-nightly.yml` — moves root and devenv to one chainlink-ccv `main` commit on a cron. Informational only; never required for branch protection. A failure posts a Slack notification.
 
-The `devenv-test` composite action (`.github/actions/devenv-test/`) is shared by both — validates `ccv-ref.yaml` vs go.mod, pins deps, builds images, spins up devenv, runs the e2e test.
+The `devenv-test` composite action (`.github/actions/devenv-test/`) is shared by both: it gets the ccv images, spins up devenv, and runs the e2e test.
 
 ## Devenv
 
-Local development environment for running CCIP across Solana (and optionally EVM) chains. Builds the chainlink-ccv images from the pinned commit; no local chainlink-ccv checkout is necessary.
+Local development environment for running CCIP across Solana (and optionally EVM) chains. Builds the chainlink-ccv images from the commit that `devenv/go.mod` selects; no local chainlink-ccv checkout is necessary.
 
 ```bash
 # Build CCV Docker images (verifier, aggregator, indexer, etc.) with :latest tags

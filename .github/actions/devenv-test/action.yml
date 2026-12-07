@@ -1,12 +1,13 @@
 name: 'CCIP E2E Test'
-description: 'Pin ccv dep, build images, start devenv, run the selected test suite'
+description: 'Build ccv images, start devenv, run the selected test suite'
 inputs:
   artifacts_cache_key:
     description: 'Exact contract artifact cache key, from the contracts build job output'
     required: true
   ccv_ref:
-    description: 'chainlink-ccv ref (commit SHA or branch name)'
-    required: true
+    description: 'chainlink-ccv ref to move root and devenv to before the test (empty: use the go.mod files)'
+    required: false
+    default: ''
   ccv_iam_role:
     description: 'IAM role for ECR auth'
     required: true
@@ -64,21 +65,21 @@ runs:
         cache-version: devenv
         skip-cache-save: ${{ github.event_name != 'push' }}
 
-    # Fail fast on ccv-ref drift before expensive Docker/e2e work.
-    - name: Validate ccv-ref consistency
+    # 3. move root and devenv to the requested ccv ref (nightly), then download deps
+    - name: Move root and devenv to the ccv ref
+      if: inputs.ccv_ref != ''
       shell: bash
       working-directory: chainlink-ccip-solana
-      run: make validate-ccv
-
-    # 3. pin go.mod to the ccv ref then download deps
-    - name: Pin go.mod to the ccv ref
-      shell: bash
-      working-directory: chainlink-ccip-solana
-      # The nightly tracking job pins an unreleased main commit.
       env:
-        CCV_ALLOW_UNRELEASED: "1"
+        CCV: github.com/smartcontractkit/chainlink-ccv
         CCV_REF: ${{ inputs.ccv_ref }}
-      run: make pin-ccv REF="$CCV_REF"
+      # Root too: the Solana verifier and executor images build from the root go.mod.
+      # integration/evm is explicit: the upstream local replace does not reach this module.
+      run: |
+        go get "$CCV@$CCV_REF"
+        go mod tidy
+        go -C devenv get "$CCV@$CCV_REF" "$CCV/deployment@$CCV_REF" "$CCV/build/devenv@$CCV_REF" "$CCV/integration/evm@$CCV_REF"
+        go -C devenv mod tidy
 
     - name: Download Go dependencies
       shell: bash
@@ -191,7 +192,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: ccip-devenv-logs-${{ inputs.ccv_ref }}-${{ inputs.suite }}
+        name: ccip-devenv-logs-${{ inputs.suite }}
         path: chainlink-ccip-solana/devenv/logs/docker-ccip-devenv-tests
         retention-days: 1
 

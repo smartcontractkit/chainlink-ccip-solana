@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build the devenv chainlink-ccv images (:latest) at the pinned commit. CCV_SRC=<dir> builds from a local checkout.
+# Build the devenv chainlink-ccv images (:latest) at the ccv commit that devenv/go.mod selects.
+# CCV_SRC=<dir> builds from a local checkout.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-CCV_REF_FILE="$REPO_DIR/scripts/ci/ccv-ref.yaml"
+CCV=github.com/smartcontractkit/chainlink-ccv
 
 if [[ -n "${CCV_SRC:-}" ]]; then
   context="$CCV_SRC"
@@ -13,8 +14,8 @@ if [[ -n "${CCV_SRC:-}" ]]; then
   version="local"
 else
   file_prefix=""
-  sha="$(yq -r '.pinned' "$CCV_REF_FILE")"
-  version="$(yq -r '.version' "$CCV_REF_FILE")"
+  version="$(go -C "$REPO_DIR/devenv" list -m -f '{{.Version}}' "$CCV")"
+  sha="$(go -C "$REPO_DIR/devenv" list -m -f '{{.Origin.Hash}}' "$CCV@$version")"
   context="https://github.com/smartcontractkit/chainlink-ccv.git#${sha}"
 fi
 

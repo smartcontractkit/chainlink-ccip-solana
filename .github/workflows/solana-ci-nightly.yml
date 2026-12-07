@@ -1,8 +1,7 @@
 name: Nightly CI
 
 # Informational only — never required for branch protection.
-# Runs devenv e2e against the chainlink-ccv `tracking` ref (typically `main`)
-# to catch upstream breakage early.
+# Moves root and devenv to one chainlink-ccv `main` commit and runs devenv e2e, to catch upstream breakage early.
 
 on:
   schedule:
@@ -23,11 +22,17 @@ jobs:
     outputs:
       tracking: ${{ steps.refs.outputs.tracking }}
       pinned: ${{ steps.refs.outputs.pinned }}
-      module: ${{ steps.refs.outputs.module }}
+      module: github.com/smartcontractkit/chainlink-ccv
     steps:
       - uses: actions/checkout@v5
+      # One main SHA for every suite, so root, devenv and the images use the same commit.
       - id: refs
-        run: ./scripts/ci/ccv-ref.sh read tracking pinned module
+        run: |
+          pinned="$(awk '$1 == "github.com/smartcontractkit/chainlink-ccv" {print $2}' go.mod)"
+          tracking="$(git ls-remote https://github.com/smartcontractkit/chainlink-ccv refs/heads/main | cut -f1)"
+          [[ -n "$pinned" && -n "$tracking" ]]
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "tracking=$tracking" >> "$GITHUB_OUTPUT"
 
   get_anchor_version:
     name: Get Anchor Version
@@ -154,7 +159,7 @@ jobs:
           package: ${{ matrix.package }}
           timeout: ${{ matrix.timeout }}
 
-  # Single aggregation gate so notify / auto-bump see one verdict instead of
+  # Single aggregation gate so notify sees one verdict instead of
   # each re-deriving it. Skipped counts as pass (matches solana-ci.yml's
   # ci-result); only failure/cancelled trips the gate. Without this, upstream
   # skips (e.g. resolve-ref failing before e2e runs) silently suppress the
@@ -201,6 +206,3 @@ jobs:
               "tracking": "${{ needs.resolve-ref.outputs.tracking }}",
               "compare_url": "${{ steps.compare.outputs.url }}"
             }
-
-  # Success-path auto-bump (open a PR when upstream HEAD moves past pinned) is
-  # owned by auto-bump-ccv.yml (cron + peter-evans/create-pull-request).

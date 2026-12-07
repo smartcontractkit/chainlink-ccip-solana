@@ -83,7 +83,7 @@ graph LR
 ```
 make start-devenv
   ├── ensure-contract-deploy-dir    # Verify contracts/target/deploy/*.so exist
-  ├── build-ccv-images              # scripts/ci/build-ccv-images.sh (Git URL at the pinned commit)
+  ├── build-ccv-images              # scripts/ci/build-ccv-images.sh (commit from devenv/go.mod)
   ├── build-solana-verifier-image   # docker build cmd/committeeverifier/Dockerfile → solana-verifier:latest
   └── build-solana-executor-image   # docker build cmd/executor/Dockerfile → solana-executor:latest
 ```
@@ -531,7 +531,7 @@ The pair inside `( , )` is always sorted alphabetically (see `poolPairQualifier`
 | `v2_0_0/sequences/`  | Orchestration (deploy chain contracts, configure lanes, tokens, transfer ownership)                                                                                     |
 | `v2_0_0/adapters/`   | CCV adapter registrations (committee verifier, executor config, aggregator config, indexer config, fee aggregator, fees, curse, token verifier, deploy chain contracts) |
 
-### chainlink-ccv (external repo, pinned in `scripts/ci/ccv-ref.yaml`)
+### chainlink-ccv (external repo, version in `devenv/go.mod`)
 
 | File                                           | Purpose                                                                                                                                                                |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
