@@ -81,7 +81,7 @@ runs:
       shell: bash
       working-directory: chainlink-ccip-solana
       run: |
-        version="$(go -C devenv list -m -f '{{.Version}}' github.com/smartcontractkit/chainlink-ccv)"
+        version="$(go list -m -f '{{.Version}}' github.com/smartcontractkit/chainlink-ccv)"
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Download Go dependencies

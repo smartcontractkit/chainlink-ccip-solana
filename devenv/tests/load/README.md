@@ -121,4 +121,4 @@ Workflow: `Load Test (Devenv)` (`.github/workflows/test-load-devenv.yaml`). Opti
 1. Open a PR that changes `contracts`, `pkg`, `devenv`, or `deployment`
 2. Add the label **`load-test:devenv`** to the PR (re-runs on push while the label remains)
 3. Results appear in the job summary and as an updatable PR comment (metrics table)
-4. On failure, download artifact `ccip-load-logs-<ccv version>` (the chainlink-ccv version in `devenv/go.mod`) (logs under `devenv/logs/docker-ccip-load-tests`)
+4. On failure, download artifact `ccip-load-logs-<ccv version>` (the chainlink-ccv version in the root `go.mod`) (logs under `devenv/logs/docker-ccip-load-tests`)

@@ -30,7 +30,7 @@ make start-devenv
 ```
 
 This will:
-1. Build `job-distributor:local` if it is missing, then build the CCV Docker images (aggregator, indexer, verifier, etc.) from the chainlink-ccv Git repo at the commit that `devenv/go.mod` selects. To test a local chainlink-ccv change, set `CCV_SRC=../chainlink-ccv`.
+1. Build `job-distributor:local` if it is missing, then build the CCV Docker images (aggregator, indexer, verifier, etc.) from the chainlink-ccv Git repo at the commit that the root `go.mod` selects. To test a local chainlink-ccv change, set `CCV_SRC=../chainlink-ccv`.
 2. Build the Solana-specific verifier Docker image (`cmd/committeeverifier/Dockerfile` --> `solana-verifier:latest`)
 3. Build the Solana executor Docker image (`cmd/executor/Dockerfile` --> `solana-executor:latest`)
 4. Build the Solana validator Docker image (`devenv/images/solana-validator/Dockerfile` --> `solana-validator:agave-<version>`)
@@ -179,30 +179,26 @@ The devenv then goes a step further: it initializes the router and offramp on-ch
 
 ## Upstream dependency tracking (chainlink-ccv)
 
-The `go.mod` files hold the chainlink-ccv versions. chainlink-ccv tests its modules (root, `deployment`, `build/devenv`, `integration/evm`) together at one commit, so each of our Go modules requires all of them at one commit. The shipped modules (`/`, `deployment`) use a root release tag, and `integration-tests` uses the same version as `/`. `devenv` can use any chainlink-ccv commit. CI builds the chainlink-ccv images at the commit that `devenv/go.mod` selects.
+The `go.mod` files hold the chainlink-ccv versions, and CI tests what they select. CI builds the chainlink-ccv images at the commit that the root `go.mod` selects, the same version that the shipped Solana images link.
 
 | Workflow | When | Ref | Gates merge? |
 | --- | --- | --- | --- |
-| `solana-ci.yml` → `devenv-pinned` job | PR / push to main | `devenv/go.mod` | yes |
-| `test-load-devenv.yaml` → `devenv-load-pinned` | PR label `load-test:devenv` | `devenv/go.mod` | no |
+| `solana-ci.yml` → `devenv-pinned` job | PR / push to main | root `go.mod` | yes |
+| `test-load-devenv.yaml` → `devenv-load-pinned` | PR label `load-test:devenv` | root `go.mod` | no |
 | `solana-ci-nightly.yml` → `devenv-tracking` job | nightly cron + manual | chainlink-ccv `main` | no (informational) |
 
 Smoke and chaos use `devenv-test` (smoke is required). Load uses `run-load-test` (both directions on one devenv, opt-in via `load-test:devenv` label; metrics in job summary + PR comment). See `devenv/tests/load/README.md`.
 
 ### Bumping
 
-Use `go get` with the chainlink-ccv modules that each `go.mod` requires, all at the same commit SHA, then `go mod tidy`. Require `integration/evm` explicitly in `devenv`: the upstream local replace does not reach this repo. Do not use a release tag as `REF`: the submodules have their own tag series, which do not follow the root release, so a root tag does not resolve for them. At a tagged commit, the root module still resolves to the release tag.
+Bump with `go get` and `go mod tidy`. Use a commit SHA as `REF`, not a release tag: the chainlink-ccv submodules have their own tag series, so a root tag does not resolve for them. At a tagged commit, the root module still resolves to the release tag.
 
 ```sh
 CCV=github.com/smartcontractkit/chainlink-ccv
 REF=<commit SHA>
 # For a release, get the SHA of the tag:
 REF=$(go list -m -f '{{.Origin.Hash}}' "$CCV@vX.Y.Z")
-```
 
-To move to a release, run all three blocks:
-
-```sh
 # . and integration-tests
 go get "$CCV@$REF" && go mod tidy
 go -C integration-tests get "$CCV@$REF" && go -C integration-tests mod tidy
@@ -210,12 +206,17 @@ go -C integration-tests get "$CCV@$REF" && go -C integration-tests mod tidy
 # deployment
 go -C deployment get "$CCV@$REF" "$CCV/deployment@$REF" && go -C deployment mod tidy
 
-# devenv
+# devenv (integration/evm is explicit: the upstream local replace does not reach this repo)
 go -C devenv get "$CCV@$REF" "$CCV/deployment@$REF" "$CCV/build/devenv@$REF" "$CCV/integration/evm@$REF"
 go -C devenv mod tidy
 ```
 
-To test a fix that is only on chainlink-ccv `main`, run only the `devenv` block, with the commit SHA of the fix as `REF`. The fix then reaches the chainlink-ccv images and the devenv Go code only. The `solana-verifier`, `solana-token-verifier` and `solana-executor` images build from the root `go.mod`, so they do not get the fix.
+Recommendations:
+
+- Move all chainlink-ccv modules to the same commit. chainlink-ccv tests its modules together only at one commit.
+- Merge the shipped modules (`/`, `deployment`) only on a release commit.
+- To test unreleased chainlink-ccv, run all the blocks with the commit SHA on a PR. CI then tests that commit end to end. Bump again to a release before you merge.
+- A bump of `devenv` only changes the test harness. The chainlink-ccv images still follow the root `go.mod`.
 
 A red nightly tracking run shows a break on upstream `main` before it is released.
 

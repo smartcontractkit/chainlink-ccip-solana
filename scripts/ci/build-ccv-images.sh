@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the devenv chainlink-ccv images (:latest) at the ccv commit that devenv/go.mod selects.
+# Build the devenv chainlink-ccv images (:latest) at the ccv commit that the root go.mod selects.
 # CCV_SRC=<dir> builds from a local checkout.
 set -euo pipefail
 
@@ -14,8 +14,8 @@ if [[ -n "${CCV_SRC:-}" ]]; then
   version="local"
 else
   file_prefix=""
-  version="$(go -C "$REPO_DIR/devenv" list -m -f '{{.Version}}' "$CCV")"
-  sha="$(go -C "$REPO_DIR/devenv" list -m -f '{{.Origin.Hash}}' "$CCV@$version")"
+  version="$(go -C "$REPO_DIR" list -m -f '{{.Version}}' "$CCV")"
+  sha="$(go -C "$REPO_DIR" list -m -f '{{.Origin.Hash}}' "$CCV@$version")"
   context="https://github.com/smartcontractkit/chainlink-ccv.git#${sha}"
 fi
 

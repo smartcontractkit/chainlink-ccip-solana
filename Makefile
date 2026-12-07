@@ -211,7 +211,7 @@ ensure-contract-deploy-dir:
 	fi
 
 # Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags.
-# Builds from the chainlink-ccv Git repo at the commit that devenv/go.mod selects. Set CCV_SRC=<dir> to build from a local checkout.
+# Builds from the chainlink-ccv Git repo at the commit that the root go.mod selects. Set CCV_SRC=<dir> to build from a local checkout.
 .PHONY: build-ccv-images
 build-ccv-images:
 	./scripts/ci/build-ccv-images.sh
