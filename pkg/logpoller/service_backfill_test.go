@@ -2,6 +2,7 @@ package logpoller_test
 
 import (
 	"context"
+	"encoding/binary"
 	"slices"
 	"sync"
 	"testing"
@@ -30,7 +31,7 @@ func newPagedRPC(newest uint64, pageSize int) *pagedRPC {
 	r := &pagedRPC{pageSize: pageSize}
 	for slot := newest; slot >= 1; slot-- {
 		var sig solana.Signature
-		sig[0], sig[1], sig[2] = byte(slot), byte(slot>>8), byte(slot>>16)
+		binary.LittleEndian.PutUint64(sig[:], slot)
 		r.sigs = append(r.sigs, &rpc.TransactionSignature{Slot: slot, Signature: sig})
 	}
 	return r
