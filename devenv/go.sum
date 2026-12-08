@@ -1414,8 +1414,8 @@ github.com/smartcontractkit/chainlink-protos/orchestrator v0.11.0 h1:NXKTdIESAiC
 github.com/smartcontractkit/chainlink-protos/orchestrator v0.11.0/go.mod h1:m/A3lqD7ms/RsQ9BT5P2uceYY0QX5mIt4KQxT2G6qEo=
 github.com/smartcontractkit/chainlink-protos/svr v1.3.0 h1:vOw+MbXtkPK8l/hA7uLASIgCwv05YzmuoIMuOXPa+g0=
 github.com/smartcontractkit/chainlink-protos/svr v1.3.0/go.mod h1:TcOliTQU6r59DwG4lo3U+mFM9WWyBHGuFkkxQpvSujo=
-github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261208124151-f44a0d4aecef h1:V//FD+GqFeYUhmKM7Hmq5qg5Z1eDiAIM16V1vVWmaQ0=
-github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261208124151-f44a0d4aecef/go.mod h1:gqQNlom6LYt1gCt6gKtaZO139lSuh3vbRYPajSzekFs=
+github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261208175719-c73e3c55e658 h1:0QyeXu1xv33A89a7F8RRYpqTckOQIx+okYw/3GNnO+w=
+github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261208175719-c73e3c55e658/go.mod h1:gqQNlom6LYt1gCt6gKtaZO139lSuh3vbRYPajSzekFs=
 github.com/smartcontractkit/chainlink-stellar/bindings v0.0.0-20260921193419-5f9a9d3b335a h1:sW9z+TXnoujVBtjaYLdQz6Gj7KItptIBsVALoqViDZQ=
 github.com/smartcontractkit/chainlink-stellar/bindings v0.0.0-20260921193419-5f9a9d3b335a/go.mod h1:fYWA2unezrM6+9LvEtHHMpdvwIZS7vY0gCk6iyWxSbU=
 github.com/smartcontractkit/chainlink-sui v0.0.0-20260630144638-b69f16bdddd8 h1:3exBy63KSpPPrJok93HmDzECh/iMtNv0cWyPPH8u1aw=
