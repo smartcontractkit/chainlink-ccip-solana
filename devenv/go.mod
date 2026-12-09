@@ -31,7 +31,7 @@ require (
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40
 	github.com/smartcontractkit/chainlink-deployments-framework v0.128.0
 	github.com/smartcontractkit/chainlink-evm/gethwrappers v0.0.0-20261002202636-d1ee27b0b587
-	github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261119150854-853ba654e093
+	github.com/smartcontractkit/chainlink-solana v1.3.1-0.20261208175719-c73e3c55e658
 	github.com/smartcontractkit/chainlink-testing-framework/framework v0.17.0
 	github.com/smartcontractkit/chainlink-testing-framework/wasp v1.53.0
 	github.com/stretchr/testify v1.12.1
