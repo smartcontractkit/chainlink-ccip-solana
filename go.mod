@@ -4,6 +4,7 @@ go 1.27.1
 
 replace (
 	github.com/fbsobreira/gotron-sdk => github.com/smartcontractkit/chainlink-tron/relayer/gotron-sdk v0.0.5-0.20251014124537-af6b1684fe15
+	github.com/gagliardetto/solana-go => github.com/archseer/solana-go v1.0.3-0.20261209064253-0085900620a5
 	github.com/hashicorp/memberlist => github.com/grafana/memberlist v0.3.1-0.20251126142931-6f9f62ab6f86
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 => ./contracts/gobindings/v2
 	github.com/ugorji/go/codec => github.com/ugorji/go/codec v1.2.12
