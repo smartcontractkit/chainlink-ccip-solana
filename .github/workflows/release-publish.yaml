@@ -95,3 +95,22 @@ jobs:
     secrets:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID_SDLC }}
       AWS_ROLE_PUBLISH_ARN: ${{ secrets.CCV_IAM_ROLE_SDLC }}
+
+  dispatch:
+    name: Dispatch release fan-out
+    needs: [build, build-public]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Dispatch release fan-out
+        uses: smartcontractkit/.github/actions/dispatch-release-fanout@dispatch-release-fanout/v1
+        with:
+          hub-repo: smartcontractkit/deploy-dispatcher
+          audience: deploy-dispatcher-fanout
+          gati-profile: presets/deploy-dispatcher-fanout
+          images: |
+            committee-verifier=${{ github.ref_name }}
+            executor=${{ github.ref_name }}
+            token-verifier=${{ github.ref_name }}
