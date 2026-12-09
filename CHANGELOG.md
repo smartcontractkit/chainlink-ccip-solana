@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+
+### Features
+
+* **deployment:** Add changeset to migrate token pool to v2 ([#32](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/32)) ([02de195](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/02de195edeff325dfdce9aebf1ad7800b5500107))
+* **deployment:** implement CommitteeVerifierChainDiscovery for Solana ([#36](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/36)) ([3e5a26d](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/3e5a26d322bdbbb0d3d329749278af8207ba43f1))
+* **deployment:** support a remote (KMS) Solana signer ([#16](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/16)) ([e9329c3](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/e9329c33a0fea19bc7ba4529a457056d5c0bff78))
+
+
+### Bug Fixes
+
+* **logpoller:** bump chainlink-solana to keep backfill upper bound ([#57](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/57)) ([0414500](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/0414500670015b97375f2cfa407bd65160b60515))
+* skipping executor retry for failed honest attempt ([#43](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/43)) ([84c776b](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/84c776bba178ea98e0981a914e357b229eef7ca9))
+
+
+### Performance Improvements
+
+* **deps:** use solana-go fork with faster base58 decoding ([#59](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/59)) ([8b3782e](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/8b3782e0bc08f4c39ccaaf82ea8346789db43b83))
+
 ## [0.3.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.2.0...v0.3.0) (2026-11-23)
 
 
