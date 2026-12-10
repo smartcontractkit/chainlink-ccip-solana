@@ -12,6 +12,8 @@ name: Load Test (Deployed Env)
 #   - DEPLOYED_ENV_CONFIG_<ENV>: the environment manifest, the same one the deployed smoke tests use.
 #   - E2E_EVM_PRIVATE_KEY: funded EVM key (raw hex), shared by all environments
 #   - E2E_SOLANA_PRIVATE_KEY: funded Solana key (base58), shared by all environments
+#   - LOAD_TEST_EVM_SIGNER_KEYS: optional extra EVM wallets (raw hex, comma-separated)
+#     joining the load-test signer pool; must not include the deployer key
 # <ENV> is the target_environment value, for example PRIVATE_STAGING.
 
 on:
@@ -44,18 +46,8 @@ on:
         type: string
         required: false
         default: ""
-      LOAD_TEST_FIRE_AND_FORGET:
-        description: "EVM->Solana: submit txs without waiting for confirmation, true/false (default: true)"
-        type: string
-        required: false
-        default: ""
       LOAD_TEST_SEND_INTERVAL:
         description: "Fixed interval between sends, e.g. 30s; overrides RPS when set (default: disabled)"
-        type: string
-        required: false
-        default: ""
-      LOAD_TEST_TIMEOUT_MINUTES:
-        description: "Job timeout in minutes — the only timeout ceiling (go test panic timeout is disabled); both directions run in parallel (default: 30, GitHub-hosted cap: 360)"
         type: string
         required: false
         default: ""
@@ -75,7 +67,7 @@ jobs:
        !github.event.pull_request.head.repo.fork)
     name: load-test (${{ matrix.target_environment }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(inputs.LOAD_TEST_TIMEOUT_MINUTES || vars.LOAD_TEST_TIMEOUT_MINUTES || '25') }}
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -124,10 +116,25 @@ jobs:
           LOAD_TEST_POOL_SIZE: ${{ inputs.LOAD_TEST_POOL_SIZE || vars.LOAD_TEST_POOL_SIZE }}
           LOAD_TEST_SEND_INTERVAL: ${{ inputs.LOAD_TEST_SEND_INTERVAL || vars.LOAD_TEST_SEND_INTERVAL }}
           LOAD_TEST_MSG_SIZE: ${{ inputs.LOAD_TEST_MSG_SIZE || vars.LOAD_TEST_MSG_SIZE }}
-          LOAD_TEST_FIRE_AND_FORGET: ${{ inputs.LOAD_TEST_FIRE_AND_FORGET || vars.LOAD_TEST_FIRE_AND_FORGET }}
           PRIVATE_KEY: ${{ secrets.E2E_EVM_PRIVATE_KEY }}
           SOLANA_PRIVATE_KEY: ${{ secrets.E2E_SOLANA_PRIVATE_KEY }}
+          LOAD_TEST_EVM_SIGNER_KEYS: ${{ secrets.LOAD_TEST_EVM_SIGNER_KEYS || '' }}
+          EVM_TX_CONFIRM_TIMEOUT: ${{ vars.EVM_TX_CONFIRM_TIMEOUT || '2m' }}
         run: |
+          set -eu
+          # Expand the comma-separated secret into PRIVATE_KEY_1..N, devenv's extra
+          # wallets; they join the deployer (PRIVATE_KEY above) in the signer pool.
+          # The secret must not contain the deployer key. No secret: deployer-only sending.
+          i=1
+          IFS=',' read -ra _pool_keys <<< "${LOAD_TEST_EVM_SIGNER_KEYS:-}"
+          for _k in "${_pool_keys[@]}"; do
+            _k="${_k//[[:space:]]/}"
+            _k="${_k#0x}"
+            [ -n "$_k" ] || continue
+            export "PRIVATE_KEY_$i=$_k"
+            i=$((i+1))
+          done
+          unset _pool_keys _k i
           run_one() {
             go -C devenv test -v -timeout 0 -count=1 -run "$1" ./tests/load > "$RUNNER_TEMP/$1.log" 2>&1
           }

@@ -1364,6 +1364,8 @@ github.com/smartcontractkit/chainlink-ccv v0.24.0 h1:wW/L7G1CA/q0mmfbLlRO2V0Jm2o
 github.com/smartcontractkit/chainlink-ccv v0.24.0/go.mod h1:BxgwDF3x9w2CoVbUSitkjMJ/9NHPoKpJ1nLfUvr1IPo=
 github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261130174830-26b309aa94d1 h1:sy7wBpMmNk4OM4OlLKayn8cOXmCIZqHOd0TvjJAvtss=
 github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261130174830-26b309aa94d1/go.mod h1:r78FsQCVdjtS5BDo8JZRocl3DtxcP5ckK3LQSviBOYo=
+github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261204144120-4e8a763ebd64 h1:i8gvPLY9qk4nIoBJnryron9QHivZy8vQLt/70sRrJtA=
+github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261204144120-4e8a763ebd64/go.mod h1:r78FsQCVdjtS5BDo8JZRocl3DtxcP5ckK3LQSviBOYo=
 github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1 h1:wm1dTFn0P74U/WK9rB6CvDTsTpDwwOFIHTpaFmFsSYk=
 github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1/go.mod h1:suI4racEgrGOECL6M67DlBdwdH/AIg09HhMbzXLehlI=
 github.com/smartcontractkit/chainlink-ccv/integration/evm v0.0.2-0.20261130174830-26b309aa94d1 h1:R2RIrVCy5fvr8nC5nJ8M2PyQZqD3Gvau2SeILn9RI6I=
