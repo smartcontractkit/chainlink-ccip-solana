@@ -15,6 +15,8 @@ import type { Idl as LegacyIdl } from '@coral-xyz/anchor'
 
 import type { TestCcipReceiver } from '../../../contracts/target/types/test_ccip_receiver.ts'
 import testCcipReceiverIdl from '../../../contracts/target/idl/test_ccip_receiver.json' with { type: 'json' }
+import type { ExampleCcipReceiver } from '../../../contracts/target/types/example_ccip_receiver.ts'
+import exampleCcipReceiverIdl from '../../../contracts/target/idl/example_ccip_receiver.json' with { type: 'json' }
 import type { CcipRouter } from '../../../contracts/target/types/ccip_router.ts'
 import routerIdl from '../../../contracts/target/idl/ccip_router.json' with { type: 'json' }
 import type { BurnmintTokenPool } from '../../../contracts/target/types/burnmint_token_pool.ts'
@@ -112,6 +114,7 @@ export type CcipVersion = '1.6' | '2.0'
 
 type IdlTypeMap = {
   receiver: TestCcipReceiver
+  exampleReceiver: ExampleCcipReceiver
   router: CcipRouter
   testPool: BurnmintTokenPool
   feeQuoter: FeeQuoter
@@ -124,6 +127,7 @@ type IdlTypeMap = {
 
 const IDL_MAP_2_0: { [Property in keyof IdlTypeMap]: any } = {
   receiver: testCcipReceiverIdl,
+  exampleReceiver: exampleCcipReceiverIdl,
   router: routerIdl,
   testPool: burnmintIdl,
   feeQuoter: feeQuoterIdl,
@@ -211,6 +215,10 @@ export default async function setup(cmd: Command, processEnv: boolean = true): P
     }
 
     programs.receiver = new Program<TestCcipReceiver>(testCcipReceiverIdl as TestCcipReceiver, provider)
+    programs.exampleReceiver = new Program<ExampleCcipReceiver>(
+      exampleCcipReceiverIdl as ExampleCcipReceiver,
+      provider
+    )
     programs.router = new Program<CcipRouter>(routerIdl as CcipRouter, provider)
     programs.testPool = new Program<BurnmintTokenPool>(burnmintIdl as BurnmintTokenPool, provider)
     programs.feeQuoter = new Program<FeeQuoter>(feeQuoterIdl as FeeQuoter, provider)
