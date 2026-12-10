@@ -4,9 +4,6 @@ inputs:
   artifacts_cache_key:
     description: "Exact contract artifact cache key, from the contracts build job output"
     required: true
-  ccv_ref:
-    description: "chainlink-ccv ref (commit SHA or branch name)"
-    required: true
   ccv_iam_role:
     description: "IAM role for ECR auth"
     required: true
@@ -78,21 +75,14 @@ runs:
         go-cache-dep-path: chainlink-ccip-solana/**/go.sum
         skip-cache-save: ${{ github.event_name != 'push' }}
 
-    # Fail fast on ccv-ref drift before expensive Docker work.
-    - name: Validate ccv-ref consistency
+    # 3. read the ccv version that devenv uses, then download deps
+    - name: Read ccv version
+      id: ccv
       shell: bash
       working-directory: chainlink-ccip-solana
-      run: make validate-ccv
-
-    # 3. pin go.mod to the ccv ref then download deps
-    - name: Pin go.mod to the ccv ref
-      shell: bash
-      working-directory: chainlink-ccip-solana
-      # The nightly tracking job pins an unreleased main commit.
-      env:
-        CCV_ALLOW_UNRELEASED: "1"
-        CCV_REF: ${{ inputs.ccv_ref }}
-      run: make pin-ccv REF="$CCV_REF"
+      run: |
+        version="$(go list -m -f '{{.Version}}' github.com/smartcontractkit/chainlink-ccv)"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Download Go dependencies
       shell: bash
@@ -198,7 +188,7 @@ runs:
         chmod +x chainlink-ccip-solana/.github/scripts/render-load-metrics.sh
         chainlink-ccip-solana/.github/scripts/render-load-metrics.sh \
           chainlink-ccip-solana/devenv \
-          "${{ inputs.ccv_ref }}" \
+          "${{ steps.ccv.outputs.version }}" \
           "$RUN_URL" \
           "devenv" >> "$GITHUB_STEP_SUMMARY"
 
@@ -206,7 +196,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: ccip-load-metrics-${{ inputs.ccv_ref }}
+        name: ccip-load-metrics-${{ steps.ccv.outputs.version }}
         path: chainlink-ccip-solana/devenv/load-metrics-*.json
         retention-days: 7
         if-no-files-found: ignore
@@ -229,7 +219,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: ccip-load-logs-${{ inputs.ccv_ref }}
+        name: ccip-load-logs-${{ steps.ccv.outputs.version }}
         path: chainlink-ccip-solana/devenv/logs/docker-ccip-load-tests
         retention-days: 1
 
@@ -241,13 +231,13 @@ runs:
         chmod +x chainlink-ccip-solana/.github/scripts/render-load-metrics.sh
         chainlink-ccip-solana/.github/scripts/render-load-metrics.sh \
           chainlink-ccip-solana/devenv \
-          "${{ inputs.ccv_ref }}" \
+          "${{ steps.ccv.outputs.version }}" \
           "$RUN_URL" \
           "devenv" > load-results-comment.md
         if [[ "${{ steps.load_tests.outputs.evm2sol_outcome }}" == "failure" || "${{ steps.load_tests.outputs.sol2evm_outcome }}" == "failure" ]]; then
           {
             echo
-            echo "Logs: download artifact \`ccip-load-logs-${{ inputs.ccv_ref }}\`"
+            echo "Logs: download artifact \`ccip-load-logs-${{ steps.ccv.outputs.version }}\`"
           } >> load-results-comment.md
         fi
 

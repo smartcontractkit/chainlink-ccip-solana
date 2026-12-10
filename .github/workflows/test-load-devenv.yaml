@@ -45,7 +45,7 @@ jobs:
               - 'Makefile'
             devenv:
               - 'devenv/**'
-              - 'scripts/ci/ccv-ref.yaml'
+              - 'scripts/ci/build-ccv-images.sh'
               - '.github/actions/devenv-test/**'
               - '.github/actions/run-load-test/**'
               - '.github/workflows/test-load-devenv.yaml'
@@ -133,13 +133,9 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v5
-      - name: Read pinned ref
-        id: refs
-        run: ./scripts/ci/ccv-ref.sh read pinned
       - uses: ./.github/actions/run-load-test
         with:
           artifacts_cache_key: ${{ needs.contracts-build.outputs.cache_key }}
-          ccv_ref: ${{ steps.refs.outputs.pinned }}
           ccv_iam_role: ${{ secrets.CCV_IAM_ROLE }}
           jd_registry: ${{ secrets.JD_REGISTRY }}
           jd_image: ${{ secrets.JD_IMAGE }}

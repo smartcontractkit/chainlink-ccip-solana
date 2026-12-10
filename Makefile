@@ -197,15 +197,6 @@ solana-checks: clippy anchor-lint-diff anchor-go-gen format gomodtidy lint-go ru
 .PHONY: solana-build-tidy
 solana-build-tidy: clippy anchor-lint-strict anchor-go-gen format gomodtidy lint-go
 
-# CCV dependency management, see scripts/ci/ccv-ref.yaml.
-.PHONY: pin-ccv
-pin-ccv: ## Pin chainlink-ccv root + every yaml submodule. Usage: make pin-ccv REF=<vX.Y.Z>
-	./scripts/ci/ccv-ref.sh pin $(REF)
-
-.PHONY: validate-ccv
-validate-ccv: ## Check yaml + every go.mod (root and submodules) match the pinned ref
-	./scripts/ci/ccv-ref.sh validate
-
 # Devenv targets
 # CTF bind-mounts contracts/target/deploy (see devenv/env.toml).
 # Docker requires the path to exist.
@@ -220,7 +211,7 @@ ensure-contract-deploy-dir:
 	fi
 
 # Build CCV Docker images (verifier, aggregator, indexer, etc) with :latest tags.
-# Builds from the chainlink-ccv Git repo at the pinned commit. Set CCV_SRC=<dir> to build from a local checkout.
+# Builds from the chainlink-ccv Git repo at the commit that the root go.mod selects. Set CCV_SRC=<dir> to build from a local checkout.
 .PHONY: build-ccv-images
 build-ccv-images:
 	./scripts/ci/build-ccv-images.sh

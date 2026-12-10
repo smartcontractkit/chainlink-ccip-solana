@@ -53,15 +53,15 @@ Diagnose issues in the Solana CCIP devenv. The devenv runs multiple Docker conta
 
 ## Key principle: know which chainlink-ccv the images came from
 
-`make build-ccv-images` builds the devenv Docker images (verifier, aggregator, indexer, executor) from the chainlink-ccv Git repo at the `pinned` commit in `scripts/ci/ccv-ref.yaml`. With `CCV_SRC=<dir>`, it builds from that local checkout instead.
+`make build-ccv-images` builds the devenv Docker images (verifier, aggregator, indexer, executor) from the chainlink-ccv Git repo at the commit that the root `go.mod` selects. With `CCV_SRC=<dir>`, it builds from that local checkout instead.
 
 **Always check first:**
 ```bash
-yq '.version, .pinned' scripts/ci/ccv-ref.yaml
-docker image inspect verifier:latest --format '{{.Created}}'  # rebuilt after the last pin?
+go list -m github.com/smartcontractkit/chainlink-ccv
+docker image inspect verifier:latest --format '{{.Created}}'  # rebuilt after the last bump?
 ```
 
-A fix that is only on chainlink-ccv `main` is not in the pinned release. To test it, build with `CCV_SRC` from a checkout that has the fix.
+A fix that is only on chainlink-ccv `main` is not in the release. To test it, bump all modules to that commit (see "Bumping" in `devenv/README.md`), or build with `CCV_SRC` from a checkout that has the fix.
 
 ### Version split between verifier images and other services
 
