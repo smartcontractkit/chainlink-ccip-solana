@@ -51,6 +51,11 @@ on:
         type: string
         required: false
         default: ""
+      LOAD_TEST_TIMEOUT_MINUTES:
+        description: "Job timeout in minutes — the only timeout ceiling (go test panic timeout is disabled); both directions run in parallel (default: 25, GitHub-hosted cap: 360)"
+        type: string
+        required: false
+        default: ""
   pull_request:
     types: [opened, reopened, labeled, synchronize]
 
@@ -67,7 +72,7 @@ jobs:
        !github.event.pull_request.head.repo.fork)
     name: load-test (${{ matrix.target_environment }})
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: ${{ fromJSON(inputs.LOAD_TEST_TIMEOUT_MINUTES || vars.LOAD_TEST_TIMEOUT_MINUTES || '25') }}
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +136,8 @@ jobs:
             _k="${_k//[[:space:]]/}"
             _k="${_k#0x}"
             [ -n "$_k" ] || continue
+            # Split values are no longer secrets to the runner; mask each explicitly.
+            echo "::add-mask::$_k"
             export "PRIVATE_KEY_$i=$_k"
             i=$((i+1))
           done
