@@ -195,8 +195,8 @@ func configureChainForLanes(
 			DefaultExecutor:                 executorPubkey,
 			DefaultCcvs:                     defaultOutboundCCVs,
 			LaneMandatedCcvs:                laneMandatedOutboundCCVs,
-			MessageNetworkFeeUSDCents:       remoteConfig.MessageNetworkFeeUSDCents,
-			TokenTransferNetworkFeeUSDCents: remoteConfig.TokenNetworkFeeUSDCents,
+			MessageNetworkFeeUSDCents:       uint32(remoteConfig.MessageNetworkFeeUSDCents),
+			TokenTransferNetworkFeeUSDCents: uint32(remoteConfig.TokenNetworkFeeUSDCents),
 			BaseExecutionGasCost:            remoteConfig.BaseExecutionGasCost,
 			MaxFeePerMessageUSDCents:        DefaultMaxFeePerMessageUSDCents,
 			TokenReceiverAllowed:            remoteConfig.TokenReceiverAllowed != nil && *remoteConfig.TokenReceiverAllowed,
@@ -218,7 +218,7 @@ func configureChainForLanes(
 					LocalChainSelector:  solChain.Selector,
 					Executor:            executorPubkey,
 					RemoteChainSelector: remoteSelector,
-					UsdCentsFee:         remoteConfig.ExecutorDestChainConfig.USDCentsFee,
+					UsdCentsFee:         uint32(remoteConfig.ExecutorDestChainConfig.USDCentsFee),
 					Enabled:             remoteConfig.ExecutorDestChainConfig.Enabled,
 				},
 			)
@@ -256,7 +256,7 @@ func configureChainForLanes(
 				LocalChainSelector:  solChain.Selector,
 				RemoteChainSelector: remoteSelector,
 				RouterSigner:        ccvSignerPDA,
-				FeeUSDCents:         remote.FeeUSDCents,
+				FeeUSDCents:         uint32(remote.FeeUSDCents),
 				GasForVerification:  remote.GasForVerification,
 				PayloadSizeBytes:    uint32(remote.PayloadSizeBytes),
 			}, &result.BatchOps); err != nil {
