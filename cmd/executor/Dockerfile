@@ -12,9 +12,15 @@ RUN --mount=type=cache,target=/go/pkg/mod,id=ccv-go-mod \
 
 COPY . .
 
+# Version and commit of this repository (not chainlink-ccv) for the version_total metric; CI sets them.
+ARG VERSION=unset
+ARG COMMIT_SHA=unset
+
 RUN --mount=type=cache,target=/root/.cache/go-build,id=ccv-go-build \
     --mount=type=cache,target=/go/pkg/mod,id=ccv-go-mod \
-    CGO_ENABLED=0 go build -ldflags='-s -w' -o /bin/executor ./cmd/executor
+    CGO_ENABLED=0 go build \
+    -ldflags="-s -w -X github.com/smartcontractkit/chainlink-ccv/common/static.Version=${VERSION} -X github.com/smartcontractkit/chainlink-ccv/common/static.Sha=${COMMIT_SHA}" \
+    -o /bin/executor ./cmd/executor
 
 FROM alpine:latest
 RUN apk --no-cache add ca-certificates

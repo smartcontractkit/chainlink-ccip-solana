@@ -9,8 +9,37 @@ permissions:
   contents: read
 
 jobs:
+  compute-build-identity:
+    name: Compute build identity
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      args: ${{ steps.out.outputs.args }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install Go
+        uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
+        with:
+          go-version-file: go.mod
+          go-cache-dep-path: "**/go.sum"
+
+      - name: Derive VERSION and COMMIT_SHA
+        id: out
+        run: |
+          {
+            echo "args<<EOF"
+            go run github.com/smartcontractkit/chainlink-ccv/tools/buildargs --kv
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: Build & publish (${{ matrix.image.name }})
+    needs: [compute-build-identity]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -55,6 +84,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.image.dockerfile }}
+          build-args: ${{ needs.compute-build-identity.outputs.args }}
           push: true
           tags: |
             ${{ secrets.ECR_REGISTRY_PRIMARY }}/${{ matrix.image.repository }}:${{ github.ref_name }}
@@ -62,6 +92,7 @@ jobs:
 
   build-public:
     name: Build, sign & publish public ${{ matrix.module }} image
+    needs: [compute-build-identity]
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +116,7 @@ jobs:
       build-arm64-image: 'true'
       dockerfile: ${{ matrix.dockerfile }}
       docker-build-context: .
+      docker-build-args: ${{ needs.compute-build-identity.outputs.args }}
       docker-manifest-sign: 'true'
       docker-registry-url-override: public.ecr.aws/chainlink
       git-sha: ${{ github.sha }}
