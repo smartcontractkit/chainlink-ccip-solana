@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.4.0...v0.4.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **tooling:** change some types to match onchain + update some defaults ([#61](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/61)) ([11093f1](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/11093f1ccd2cec07639a2e11bb78bf6391966f48))
+
 ## [0.4.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
