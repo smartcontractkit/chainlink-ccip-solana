@@ -161,9 +161,11 @@ func (a *SolanaAdapter) GetDefaultFeeQuoterDestChainConfig(_, _ uint64, chainFam
 // This needs to be deprecated. use GetDefaultFeeQuoterDestChainConfig instead
 func (a *SolanaAdapter) GetFeeQuoterDestChainConfigForLanes() lanes.FeeQuoterDestChainConfig {
 	return lanes.FeeQuoterDestChainConfig{
-		IsEnabled:                   true,
-		MaxDataBytes:                DefaultMaxDataBytes,
-		MaxPerMsgGasLimit:           3_000_000,
+		IsEnabled:    true,
+		MaxDataBytes: DefaultMaxDataBytes,
+		// Solana limits the CUs to 1.4M, but we leave a little bit of headroom because each component declares
+		// a worst-case upper bound on gas overhead that, when summed up, might go slightly beyond 1.4M
+		MaxPerMsgGasLimit:           1_800_000,
 		DestGasOverhead:             300_000,
 		DestGasPerPayloadByteBase:   16,
 		ChainFamilySelector:         binary.BigEndian.Uint32(solcommon.SVMChainFamilySelector[:]),
@@ -182,8 +184,8 @@ func (a *SolanaAdapter) GetFeeQuoterDestChainConfigForLanes() lanes.FeeQuoterDes
 // package wires (the per-lane equivalent of EVM's global maxFeeJuelsPerMsg). The upstream
 // RemoteChainConfig has no field for it yet, so it can't be overridden per lane and
 // ConfigureChainForLanesSequence applies this value to all of them; a lane left at zero would
-// reject every send. $10.00 is well above any fee the 2.0 lanes currently quote.
-const DefaultMaxFeePerMessageUSDCents = uint16(1000)
+// reject every send. $10_000.00 is well above any fee the 2.0 lanes currently quote.
+const DefaultMaxFeePerMessageUSDCents = uint32(1_000_000)
 
 func (a *SolanaAdapter) GetDefaultRemoteChainConfig(_, _ uint64) ccvadapters.RemoteChainDefaults {
 	return ccvadapters.RemoteChainDefaults{
@@ -200,7 +202,7 @@ func (a *SolanaAdapter) GetDefaultCommitteeVerifierRemoteChainConfig() ccvadapte
 	return ccvadapters.CommitteeVerifierRemoteChainDefaults{
 		AllowlistEnabled:   false,
 		FeeUSDCents:        0,
-		GasForVerification: 500_000,
+		GasForVerification: 300_000,
 		PayloadSizeBytes:   390,
 	}
 }

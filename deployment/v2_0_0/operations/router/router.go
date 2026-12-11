@@ -53,13 +53,13 @@ type ConnectChainsParams struct {
 	// Fee accounting fields of the lane. The network fee is charged per message (message vs
 	// token-transfer rate), and the base execution gas cost is added to the executor receipt's
 	// gas accounting on every send.
-	MessageNetworkFeeUSDCents       uint16
-	TokenTransferNetworkFeeUSDCents uint16
+	MessageNetworkFeeUSDCents       uint32
+	TokenTransferNetworkFeeUSDCents uint32
 	BaseExecutionGasCost            uint32
 	// Per-message fee cap of the lane (the per-lane equivalent of EVM's global
 	// maxFeeJuelsPerMsg). The router rejects any message whose summed receipt fees exceed it, so
 	// a lane left at zero rejects every send.
-	MaxFeePerMessageUSDCents uint16
+	MaxFeePerMessageUSDCents uint32
 }
 
 var Deploy = operations.NewOperation(
@@ -197,10 +197,10 @@ var ConnectChains = operations.NewOperation(
 			DefaultCcvs:             input.DefaultCcvs,
 			LaneMandatedCcvs:        input.LaneMandatedCcvs,
 			AddressBytesLength:      input.RemoteAddressBytesLength,
-			MessageNetworkFee:       ccip_router.UsdCents{V0: uint32(input.MessageNetworkFeeUSDCents)},
-			TokenTransferNetworkFee: ccip_router.UsdCents{V0: uint32(input.TokenTransferNetworkFeeUSDCents)},
+			MessageNetworkFee:       ccip_router.UsdCents{V0: input.MessageNetworkFeeUSDCents},
+			TokenTransferNetworkFee: ccip_router.UsdCents{V0: input.TokenTransferNetworkFeeUSDCents},
 			BaseExecutionGasCost:    ccip_router.CrossChainGas{V0: input.BaseExecutionGasCost},
-			MaxFeePerMessage:        ccip_router.UsdCents{V0: uint32(input.MaxFeePerMessageUSDCents)},
+			MaxFeePerMessage:        ccip_router.UsdCents{V0: input.MaxFeePerMessageUSDCents},
 			TokenReceiverAllowed:    input.TokenReceiverAllowed,
 		}
 		var ixn solana.Instruction
