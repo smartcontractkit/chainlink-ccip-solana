@@ -133,12 +133,24 @@ func (f poolFixture) programAccounts() map[solana.PublicKey]stubAccount {
 
 func encodeAccount(t *testing.T, discriminator [8]byte, account interface {
 	MarshalWithEncoder(*bin.Encoder) error
-}) []byte {
+},
+) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	buf.Write(discriminator[:])
 	require.NoError(t, account.MarshalWithEncoder(bin.NewBorshEncoder(&buf)))
 	return buf.Bytes()
+}
+
+func burnMintChainConfig(t *testing.T, pools ...[]byte) []byte {
+	t.Helper()
+	addrs := make([]burnmint_token_pool.RemoteAddress, 0, len(pools))
+	for _, p := range pools {
+		addrs = append(addrs, burnmint_token_pool.RemoteAddress{Address: p})
+	}
+	return encodeAccount(t, burnmint_token_pool.Account_ChainConfig, burnmint_token_pool.ChainConfig{
+		Base: burnmint_token_pool.BaseChain{Remote: burnmint_token_pool.RemoteConfig{PoolAddresses: addrs}},
+	})
 }
 
 func burnMintState(t *testing.T, owner, rateLimitAdmin solana.PublicKey) []byte {
