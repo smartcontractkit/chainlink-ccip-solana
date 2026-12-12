@@ -76,6 +76,58 @@ func TestFindCompatibleRef(t *testing.T) {
 		_, err := GetDataStoreAddress(ds, datastore.NewAddressRefKey(sel, typ, semver.MustParse("2.0.0"), ""))
 		require.NoError(t, err)
 	})
+
+	// An address in the query must actually narrow the lookup: two pools of the same type and version
+	// at different addresses are otherwise ambiguous.
+	t.Run("an address in the query filters by address", func(t *testing.T) {
+		a, b := ref("2.0.0", "a"), ref("2.0.0", "b")
+		a.Qualifier, b.Qualifier = "qa", "qb"
+		ds := build(a, b)
+
+		_, err := FindCompatibleRef(ds, query, sel)
+		require.ErrorContains(t, err, "ambiguous", "without an address the two pools cannot be told apart")
+
+		got, err := FindCompatibleRef(ds, datastore.AddressRef{Address: "b"}, sel)
+		require.NoError(t, err)
+		require.Equal(t, "b", got.Address)
+	})
+
+	// A partial ref from a user only carries an address, so an empty type must match any type.
+	t.Run("an address-only query resolves and recovers the type", func(t *testing.T) {
+		got, err := FindCompatibleRef(build(ref("2.0.0", "a")), datastore.AddressRef{Address: "a"}, sel)
+		require.NoError(t, err)
+		require.Equal(t, typ, got.Type)
+		require.Equal(t, "2.0.0", got.Version.String())
+	})
+
+	t.Run("an address and qualifier resolve to the pool, not the token", func(t *testing.T) {
+		pool, mint := ref("1.6.0", "a"), ref("2.0.0", "b")
+		pool.Qualifier, mint.Qualifier = "USDX", "USDX"
+		mint.Type = "SPLTokens"
+		got, err := FindCompatibleRef(build(pool, mint), datastore.AddressRef{Address: "a", Qualifier: "USDX"}, sel)
+		require.NoError(t, err)
+		require.Equal(t, typ, got.Type, "the address rules out the token mint")
+		require.Equal(t, "a", got.Address)
+	})
+
+	t.Run("a qualifier-only query matches nothing", func(t *testing.T) {
+		// The qualifier is shared by a token and its pool instance, so it cannot pin the contract kind.
+		pool, mint := ref("1.6.0", "a"), ref("2.0.0", "b")
+		pool.Qualifier, mint.Qualifier = "USDX", "USDX"
+		mint.Type = "SPLTokens"
+		_, err := FindCompatibleRef(build(pool, mint), datastore.AddressRef{Qualifier: "USDX"}, sel)
+		require.ErrorIs(t, err, ErrAddressRefNotFound)
+	})
+
+	t.Run("a type in the query is still enforced", func(t *testing.T) {
+		_, err := FindCompatibleRef(build(ref("2.0.0", "a")), datastore.AddressRef{Address: "a", Type: "Other"}, sel)
+		require.ErrorIs(t, err, ErrAddressRefNotFound)
+	})
+
+	t.Run("a query with no type, address or qualifier matches nothing", func(t *testing.T) {
+		_, err := FindCompatibleRef(build(ref("2.0.0", "a")), datastore.AddressRef{}, sel)
+		require.ErrorIs(t, err, ErrAddressRefNotFound)
+	})
 }
 
 func TestPoolRefByQualifierAcrossVersions(t *testing.T) {

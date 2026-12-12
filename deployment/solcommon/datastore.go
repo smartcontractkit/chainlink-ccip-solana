@@ -376,17 +376,31 @@ func RefVersionMatches(have, want *semver.Version) bool {
 	return have.Major() == want.Major()
 }
 
-// FindCompatibleRef returns the highest-version ref on chainSelector that matches ref's type and
-// qualifier and is on ref.Version's major. Several matches at that version must share an address.
+// FindCompatibleRef returns the highest-version ref on chainSelector that is on ref.Version's major and
+// matches the fields ref sets: a non-empty address or qualifier must match, and so must a non-empty
+// type. An empty type matches any type, but only when an address is set, since a qualifier alone is
+// shared by a token and its pool instance. A ref with no type and no address matches nothing. Several
+// matches at that version must share an address.
 func FindCompatibleRef(ds datastore.DataStore, ref datastore.AddressRef, chainSelector uint64) (datastore.AddressRef, error) {
 	return FindCompatibleRefInRefs(ds.Addresses().Filter(), chainSelector, ref)
 }
 
 // FindCompatibleRefInRefs is FindCompatibleRef over a slice of refs. An empty qualifier matches any.
+// Without a type, only an address pins the contract kind, so a ref with no type and no address matches
+// nothing rather than everything: a qualifier is shared by a token and its pool instance.
 func FindCompatibleRefInRefs(refs []datastore.AddressRef, chainSelector uint64, ref datastore.AddressRef) (datastore.AddressRef, error) {
 	var matches []datastore.AddressRef
 	for _, r := range refs {
-		if r.ChainSelector != chainSelector || r.Type != ref.Type {
+		if r.ChainSelector != chainSelector {
+			continue
+		}
+		if ref.Address != "" && r.Address != ref.Address {
+			continue
+		}
+		if ref.Type != "" && r.Type != ref.Type {
+			continue
+		}
+		if ref.Type == "" && ref.Address == "" {
 			continue
 		}
 		if ref.Qualifier != "" && r.Qualifier != ref.Qualifier {
