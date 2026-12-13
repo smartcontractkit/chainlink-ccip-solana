@@ -58,7 +58,8 @@ func (c *Chain) GetTokenExpansionConfigs(
 		return nil, fmt.Errorf("solana chain not found for selector %d", selector)
 	}
 
-	preMint := tokenscore.ScaleTokenAmount(big.NewInt(solanaPreMintTokens), SolanaDefaultDecimals).Uint64()
+	// DeployToken scales PreMint by the mint's decimals, so pass whole tokens here.
+	preMint := uint64(solanaPreMintTokens)
 
 	seen := make(map[string]bool)
 	var configs []tokenscore.TokenExpansionInputPerChain
