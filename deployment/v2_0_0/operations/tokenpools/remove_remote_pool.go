@@ -110,6 +110,22 @@ func removeRemotePool(
 	getAuthority func(context.Context, cldf_solana.Chain, solana.PublicKey, solana.PublicKey) (solana.PublicKey, error),
 	buildEditIx func(cfg burnmint_token_pool.RemoteConfig, poolConfigPDA, remoteChainConfigPDA, authority solana.PublicKey) (solana.Instruction, error),
 ) (sequences.OnChainOutput, error) {
+	// A PDA can exist without being a chain config: anyone can send lamports to the address, which
+	// leaves a System-owned account with no data. Decoding that fails, so check owner and
+	// discriminator first and treat "not a chain config" as the same idempotent no-op as "absent".
+	remoteChainConfigPDA, _, pdaErr := tokens.TokenPoolChainConfigPDA(input.RemoteSelector, input.TokenMint, input.TokenPool)
+	if pdaErr != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive remote chain config PDA: %w", pdaErr)
+	}
+	initialized, err := common.IsAccountInitialized(b.GetContext(), chain.Client, remoteChainConfigPDA, input.TokenPool, cldf_solana.SolDefaultCommitment, burnmint_token_pool.Account_ChainConfig)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to read remote chain config PDA %s on chain %d for remote %d: %w", remoteChainConfigPDA, chain.Selector, input.RemoteSelector, err)
+	}
+	if !initialized {
+		b.Logger.Warnf("skipping removal of remote pools %x for remote chain %d from pool %s on chain %d: remote chain not configured on this pool", input.RemotePoolAddresses, input.RemoteSelector, input.TokenPool, chain.Selector)
+		return sequences.OnChainOutput{}, nil
+	}
+
 	current, found, err := GetRemoteChainConfig(b, chain, poolType, input.TokenPool, input.TokenMint, input.RemoteSelector)
 	if err != nil {
 		return sequences.OnChainOutput{}, err
@@ -143,10 +159,6 @@ func removeRemotePool(
 	poolConfigPDA, err := tokens.TokenPoolConfigAddress(input.TokenMint, input.TokenPool)
 	if err != nil {
 		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive token pool config address: %w", err)
-	}
-	remoteChainConfigPDA, _, err := tokens.TokenPoolChainConfigPDA(input.RemoteSelector, input.TokenMint, input.TokenPool)
-	if err != nil {
-		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive remote chain config PDA: %w", err)
 	}
 	ixn, err := buildEditIx(burnmint_token_pool.RemoteConfig{
 		PoolAddresses: retained,
