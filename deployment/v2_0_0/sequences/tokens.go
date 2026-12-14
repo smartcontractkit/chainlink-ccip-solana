@@ -173,39 +173,50 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 			}
 			mergeOnChainOutput(&result, spOut.Output)
 
-			// Set interface_version=2 for v2 pools so the offramp uses the v2 CPI path;
-			// otherwise the token defaults to v1 (legacy release/mint, no remote chain selector).
-			// The gate keys on the pool being configured, by address: a qualifier lookup can resolve a
-			// different pool program (the token symbol also qualifies the token's mint and any legacy
-			// pool it was registered under), and a shared program carries several refs per address.
-			poolRef, err := solcommon.FindAndFormatCompatibleRef(input.ExistingDataStore, datastore.AddressRef{
-				Address: input.TokenPoolAddress,
-				Type:    datastore.ContractType(input.PoolType),
-			}, input.ChainSelector, datastore_utils.FullRef)
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("resolve pool ref for address %q: %w", input.TokenPoolAddress, err)
-			}
-			if poolRef.Version.Compare(solcommon.Version2_0_0) >= 0 {
-				// WithoutExtendedLookupTable: 2.0 lanes skip the lookup table's additional entries and rely on the
-				// pool's resolver alone, while 1.6 lanes, which only read whether resolution is enabled, keep them.
-				// ManualRegistration appends a multisig mint authority to the table, and only 1.6 lanes need it
-				// there: on 2.0 the burn/mint resolver returns it, and a table entry would arrive ahead of the
-				// accounts the pool resolves and shift them. With no additional entries this is the same as Standard.
-				spiOut, spiErr := operations.ExecuteOperation(b, routerops.SetPoolInterfaceImplementation, chain, routerops.SetPoolInterfaceImplParams{
-					Router:                      solana.PublicKeyFromBytes(routerAddr),
-					TokenMint:                   solana.MustPublicKeyFromBase58(tokenAddr.Address),
-					InterfaceVersion:            2,
-					ImplementsAccountResolution: uint8(ccip_router.ResolutionType_WithoutExtendedLookupTable),
-				})
-				if spiErr != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("failed to set pool interface implementation: %w", spiErr)
+			// Set interface_version=2 for v2 pools so the offramp uses the v2 CPI path; otherwise the
+			// token stays on v1 (legacy release/mint, no remote chain selector).
+			//
+			// The gate uses the version this call was resolved for. A Solana pool program is shared by
+			// every mint and upgraded in place, so its address does not identify an instance version:
+			// both a 1.x and a 2.x instance can sit under one program, and the datastore's latest ref at
+			// that address is the program's, not the instance's. Callers that don't supply the version
+			// fall back to the pool ref at the configured address.
+			// Reverse propagation only adds a remote pool on this chain, so it must not write the
+			// registry at all; that includes the per-mint interface version below.
+			if !input.SkipTokenAdminRegistrySetup {
+				poolVersion := input.TokenPoolVersion
+				if poolVersion == nil {
+					poolRef, refErr := solcommon.FindAndFormatCompatibleRef(input.ExistingDataStore, datastore.AddressRef{
+						Address: input.TokenPoolAddress,
+						Type:    datastore.ContractType(input.PoolType),
+					}, input.ChainSelector, datastore_utils.FullRef)
+					if refErr != nil {
+						return sequences.OnChainOutput{}, fmt.Errorf("resolve pool ref for address %q: %w", input.TokenPoolAddress, refErr)
+					}
+					poolVersion = poolRef.Version
 				}
-				mergeOnChainOutput(&result, spiOut.Output)
-				// A pool initialized before 2.0 lacks the token accounts 2.0 transfers use.
-				if input.PoolType == common_utils.BurnMintTokenPool.String() || input.PoolType == common_utils.LockReleaseTokenPool.String() {
-					if err = ensurePoolTokenAccounts(b, chain, input.ExistingDataStore.Addresses().Filter(),
-						tpAddr, solana.MustPublicKeyFromBase58(tokenAddr.Address), tokenProgramID); err != nil {
-						return sequences.OnChainOutput{}, err
+				if poolVersion.Compare(solcommon.Version2_0_0) >= 0 {
+					// WithoutExtendedLookupTable: 2.0 lanes skip the lookup table's additional entries and rely on the
+					// pool's resolver alone, while 1.6 lanes, which only read whether resolution is enabled, keep them.
+					// ManualRegistration appends a multisig mint authority to the table, and only 1.6 lanes need it
+					// there: on 2.0 the burn/mint resolver returns it, and a table entry would arrive ahead of the
+					// accounts the pool resolves and shift them. With no additional entries this is the same as Standard.
+					spiOut, spiErr := operations.ExecuteOperation(b, routerops.SetPoolInterfaceImplementation, chain, routerops.SetPoolInterfaceImplParams{
+						Router:                      solana.PublicKeyFromBytes(routerAddr),
+						TokenMint:                   solana.MustPublicKeyFromBase58(tokenAddr.Address),
+						InterfaceVersion:            2,
+						ImplementsAccountResolution: uint8(ccip_router.ResolutionType_WithoutExtendedLookupTable),
+					})
+					if spiErr != nil {
+						return sequences.OnChainOutput{}, fmt.Errorf("failed to set pool interface implementation: %w", spiErr)
+					}
+					mergeOnChainOutput(&result, spiOut.Output)
+					// A pool initialized before 2.0 lacks the token accounts 2.0 transfers use.
+					if input.PoolType == common_utils.BurnMintTokenPool.String() || input.PoolType == common_utils.LockReleaseTokenPool.String() {
+						if err = ensurePoolTokenAccounts(b, chain, input.ExistingDataStore.Addresses().Filter(),
+							tpAddr, solana.MustPublicKeyFromBase58(tokenAddr.Address), tokenProgramID); err != nil {
+							return sequences.OnChainOutput{}, err
+						}
 					}
 				}
 			}
