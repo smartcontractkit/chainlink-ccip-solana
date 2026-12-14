@@ -101,7 +101,13 @@ func GetRemoteChainConfigOverride(b operations.Bundle, chain cldf_solana.Chain, 
 // removeRemotePool rewrites the remote chain config without the target pools. The rewrite replaces
 // the whole pool list, so all removals for one remote chain must go through a single call: under
 // MCMS each call reads the state before the proposal executes, and a second call would restore the
-// addresses the first one removed. Targets that are not configured are rejected.
+// addresses the first one removed.
+//
+// Absent pairings are not an error, so re-running is idempotent: a lane this pool was never
+// configured for is skipped with a warning, and a chain config that is absent or that is not a chain
+// config (a pre-funded PDA) counts as nothing to remove. A target pool missing from the stored list
+// is likewise simply not rewritten into it. Only a genuine read or decode failure of an existing
+// config is returned as an error.
 func removeRemotePool(
 	b operations.Bundle,
 	chain cldf_solana.Chain,
