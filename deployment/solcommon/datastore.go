@@ -9,6 +9,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/gagliardetto/solana-go"
 
+	common_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils"
 	datastore_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils/datastore"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
 	"github.com/smartcontractkit/chainlink-deployments-framework/datastore"
@@ -413,6 +414,57 @@ func FindCompatibleRefInRefs(refs []datastore.AddressRef, chainSelector uint64, 
 	}
 	ref.ChainSelector = chainSelector
 	return latestRef(matches, ref)
+}
+
+// lombardTokenPool is LombardTokenPool, which cannot be imported here without closing a cycle (the pool
+// operations import solcommon). TestSolcommonKnowsEveryPoolType guards the two against drift: if they
+// diverge, address-only Lombard pool refs stop resolving.
+const lombardTokenPool datastore.ContractType = "LombardTokenPool"
+
+// IsTokenPoolContractType reports whether a ref type denotes a token pool instance, as opposed to a token,
+// a pool program, a verifier or an ancillary contract.
+func IsTokenPoolContractType(contractType datastore.ContractType) bool {
+	switch contractType {
+	case datastore.ContractType(common_utils.BurnMintTokenPool.String()),
+		datastore.ContractType(common_utils.LockReleaseTokenPool.String()),
+		datastore.ContractType(common_utils.CCTPTokenPool.String()),
+		lombardTokenPool:
+		return true
+	default:
+		return false
+	}
+}
+
+// FindCompatiblePoolRef is FindCompatibleRef for token pool refs. An address alone does not identify a pool:
+// one program is registered under several types (the CCTP pool program is also a CCTPVerifier on testnet),
+// so an address-only lookup could return the verifier and select the wrong adapter. Matches are restricted
+// to token pool types before the latest is chosen. A ref that names its type is resolved unchanged.
+func FindCompatiblePoolRef(ds datastore.DataStore, ref datastore.AddressRef, chainSelector uint64) (datastore.AddressRef, error) {
+	if ref.Type != "" {
+		return FindCompatibleRef(ds, ref, chainSelector)
+	}
+	var poolRefs []datastore.AddressRef
+	for _, r := range ds.Addresses().Filter() {
+		if IsTokenPoolContractType(r.Type) {
+			poolRefs = append(poolRefs, r)
+		}
+	}
+	return FindCompatibleRefInRefs(poolRefs, chainSelector, ref)
+}
+
+// FindAndFormatCompatiblePoolRef is FindCompatiblePoolRef followed by format.
+func FindAndFormatCompatiblePoolRef[T any](
+	ds datastore.DataStore,
+	ref datastore.AddressRef,
+	chainSelector uint64,
+	format datastore_utils.FormatFn[T],
+) (T, error) {
+	full, err := FindCompatiblePoolRef(ds, ref, chainSelector)
+	if err != nil {
+		var empty T
+		return empty, err
+	}
+	return format(full)
 }
 
 // FindAndFormatCompatibleRef is FindCompatibleRef followed by format.

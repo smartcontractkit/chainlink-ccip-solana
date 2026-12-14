@@ -348,7 +348,7 @@ func (a *SolanaAdapter) GetOnchainRateLimits(
 	if err != nil {
 		return tokenapi.OnchainRateLimits{}, err
 	}
-	fullPoolRef, err := solcommon.FindAndFormatCompatibleRef(ds, poolRef, chainSelector, datastore_utils.FullRef)
+	fullPoolRef, err := solcommon.FindAndFormatCompatiblePoolRef(ds, poolRef, chainSelector, datastore_utils.FullRef)
 	if err != nil {
 		return tokenapi.OnchainRateLimits{}, fmt.Errorf("failed to resolve pool ref (%s): %w", datastore_utils.SprintRef(poolRef), err)
 	}
@@ -539,18 +539,25 @@ func (a *SolanaAdapter) resolveTokenRefWithFallback(b operations.Bundle, chains 
 	return a.ResolveTokenRef(b, chains, ds, chainSelector, tokenRef.Address)
 }
 
-// latestRefByAddress returns the datastore ref for address. A pool program can be registered under
-// several versions; the highest one wins.
+// latestRefByAddress returns the token pool ref for address. A pool program can be registered under
+// several versions; the highest one wins. Matches are restricted to token pool types: an address can also
+// carry a ref of another type (the CCTP pool program is a CCTPVerifier on testnet), and first-wins on a
+// version tie would return it, so every caller here would read the wrong pool type.
 func latestRefByAddress(ds datastore.DataStore, chainSelector uint64, address string) (datastore.AddressRef, error) {
-	refs := ds.Addresses().Filter(
+	var poolRefs []datastore.AddressRef
+	for _, ref := range ds.Addresses().Filter(
 		datastore.AddressRefByChainSelector(chainSelector),
 		datastore.AddressRefByAddress(address),
-	)
-	if len(refs) == 0 {
-		return datastore.AddressRef{}, fmt.Errorf("no ref found for address %s on chain %d", address, chainSelector)
+	) {
+		if solcommon.IsTokenPoolContractType(ref.Type) {
+			poolRefs = append(poolRefs, ref)
+		}
 	}
-	best := refs[0]
-	for _, ref := range refs[1:] {
+	if len(poolRefs) == 0 {
+		return datastore.AddressRef{}, fmt.Errorf("no token pool ref found for address %s on chain %d", address, chainSelector)
+	}
+	best := poolRefs[0]
+	for _, ref := range poolRefs[1:] {
 		if ref.Version != nil && (best.Version == nil || ref.Version.GreaterThan(best.Version)) {
 			best = ref
 		}
