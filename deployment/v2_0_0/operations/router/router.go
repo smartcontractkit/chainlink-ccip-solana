@@ -333,6 +333,7 @@ var AddOffRamp = operations.NewOperation(
 		}
 		if allowed {
 			b.Logger.Infof("OffRamp %s is already allowed on Router %s for remote chain %d", input.OffRamp, input.Router, input.RemoteChainSelector)
+			upgradeLegacyAllowedOfframp(b, chain, input.Router, AllowedOfframpSeeds{SourceChainSelector: input.RemoteChainSelector, OffRamp: input.OffRamp})
 			return sequences.OnChainOutput{}, nil
 		}
 		ixn, err := ccip_router.NewAddOfframpInstruction(

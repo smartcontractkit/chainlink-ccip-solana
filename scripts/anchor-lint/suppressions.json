@@ -416,27 +416,19 @@
         178,
         215,
         240,
-        256,
-        264,
-        285,
-        292,
-        448,
-        456,
-        513
+        265,
+        295,
+        302,
+        458,
+        466,
+        523
       ]
     },
     {
       "file": "programs/ccip-router/src/context.rs",
       "check": "INV-LINT-PDA",
       "lines": [
-        280
-      ]
-    },
-    {
-      "file": "programs/ccip-router/src/context.rs",
-      "check": "INV-LINT-PDA-SEEDS",
-      "lines": [
-        280
+        282
       ]
     },
     {
@@ -446,7 +438,8 @@
         145,
         211,
         235,
-        279
+        279,
+        347
       ]
     },
     {
@@ -454,6 +447,13 @@
       "check": "INV-LINT-REALLOC",
       "lines": [
         203
+      ]
+    },
+    {
+      "file": "programs/ccip-router/src/instructions/admin/processor.rs",
+      "check": "INV-LINT-ASSERT",
+      "lines": [
+        299
       ]
     },
     {
@@ -625,9 +625,9 @@
         157,
         175,
         195,
-        210,
-        223,
-        239
+        216,
+        234,
+        250
       ]
     },
     {

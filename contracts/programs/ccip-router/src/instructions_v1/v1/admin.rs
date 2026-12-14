@@ -9,7 +9,7 @@ use crate::{
     TransferOwnership, UpdateConfigCCIPRouter, UpdateDestChainSelectorConfig, WithdrawBilledFunds,
     MAX_CHAINSTATE_V,
 };
-use crate::{AddOfframp, RemoveOfframp};
+use crate::{AddOfframp, AllowedOfframp, RemoveOfframp};
 
 use super::super::interfaces::Admin;
 use super::fees::do_billing_transfer;
@@ -203,10 +203,16 @@ impl Admin for Impl {
 
     fn add_offramp(
         &self,
-        _ctx: Context<AddOfframp>,
+        ctx: Context<AddOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()> {
+        // Stored so that clients can list offramps.
+        ctx.accounts.allowed_offramp.set_inner(AllowedOfframp {
+            source_chain_selector,
+            offramp,
+        });
+
         emit!(events::OfframpAdded {
             source_chain_selector,
             offramp,
@@ -216,10 +222,15 @@ impl Admin for Impl {
 
     fn remove_offramp(
         &self,
-        _ctx: Context<RemoveOfframp>,
+        ctx: Context<RemoveOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()> {
+        close_account(
+            &ctx.accounts.allowed_offramp.to_account_info(),
+            &ctx.accounts.authority.to_account_info(),
+        )?;
+
         emit!(events::OfframpRemoved {
             source_chain_selector,
             offramp,
@@ -305,6 +316,14 @@ fn validate_dest_chain_config(dest_chain_selector: u64, _config: &DestChainConfi
         CcipRouterError::InvalidInputsChainSelector
     );
     Ok(())
+}
+
+/// Anchor's `close` constraint, which only applies to typed accounts.
+fn close_account<'info>(info: &AccountInfo<'info>, destination: &AccountInfo<'info>) -> Result<()> {
+    destination.add_lamports(info.lamports())?;
+    **info.try_borrow_mut_lamports()? = 0;
+    info.assign(&anchor_lang::system_program::ID);
+    info.resize(0).map_err(Into::into)
 }
 
 /// On upgrade, the message number is reset to 0 and the previous message number is saved for a future rollback.

@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use anchor_lang::prelude::*;
+use anchor_lang::{prelude::*, system_program, Discriminator};
 use ccip_common::seed;
 
 use crate::{
-    context::{valid_version, ANCHOR_DISCRIMINATOR, MAX_CONFIG_V},
+    context::{valid_version, AllowedOfframp, ANCHOR_DISCRIMINATOR, MAX_CONFIG_V},
     error::CcipRouterError,
     event::events::{self},
     state::{
@@ -285,5 +285,84 @@ pub struct UpdateReferenceAddresses<'info> {
 
     #[account(mut, address = config.owner @ CcipRouterError::Unauthorized)]
     pub authority: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Permissionless: the values written are the PDA's own seeds.
+pub fn upgrade_allowed_offramp(
+    ctx: Context<UpgradeAllowedOfframp>,
+    source_chain_selector: u64,
+    offramp: Pubkey,
+) -> Result<()> {
+    let acc_info = ctx.accounts.allowed_offramp.to_account_info();
+
+    require!(
+        acc_info.try_borrow_data()?[..] == *AllowedOfframp::DISCRIMINATOR,
+        CcipRouterError::InvalidInputsAllowedOfframpAccount
+    );
+
+    let required_space = ANCHOR_DISCRIMINATOR + AllowedOfframp::INIT_SPACE;
+    let minimum_balance = Rent::get()?.minimum_balance(required_space);
+    let current_lamports = acc_info.lamports();
+    if current_lamports < minimum_balance {
+        system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                system_program::Transfer {
+                    from: ctx.accounts.authority.to_account_info(),
+                    to: acc_info.clone(),
+                },
+            ),
+            minimum_balance - current_lamports,
+        )?;
+    }
+    acc_info.resize(required_space)?;
+
+    AllowedOfframp {
+        source_chain_selector,
+        offramp,
+    }
+    .try_serialize(&mut &mut acc_info.try_borrow_mut_data()?[..])?;
+
+    emit_cpi!(events::PdaUpgraded {
+        address: acc_info.key(),
+        old_version: 0, // the legacy layout has no version
+        new_version: 1,
+        name: "AllowedOfframp".to_string(),
+        seeds: [
+            seed::ALLOWED_OFFRAMP,
+            source_chain_selector.to_le_bytes().as_ref(),
+            offramp.as_ref(),
+        ]
+        .concat(),
+    });
+
+    Ok(())
+}
+
+#[event_cpi]
+#[derive(Accounts)]
+#[instruction(source_chain_selector: u64, offramp: Pubkey)]
+pub struct UpgradeAllowedOfframp<'info> {
+    #[account(
+        seeds = [seed::CONFIG],
+        bump,
+        constraint = valid_version(config.version, MAX_CONFIG_V) @ CcipRouterError::InvalidVersion,
+    )]
+    pub config: Account<'info, Config>,
+
+    /// CHECK: a legacy account doesn't deserialize; the handler checks the discriminator.
+    #[account(
+        mut,
+        seeds = [seed::ALLOWED_OFFRAMP, source_chain_selector.to_le_bytes().as_ref(), offramp.as_ref()],
+        bump,
+        owner = crate::ID, // this checks it was initialized
+        constraint = allowed_offramp.data_len() == AllowedOfframp::LEGACY_SIZE @ CcipRouterError::InvalidInputsAllowedOfframpAccount,
+    )]
+    pub allowed_offramp: UncheckedAccount<'info>,
+
+    #[account(mut)] // permissionless
+    pub authority: Signer<'info>,
+
     pub system_program: Program<'info, System>,
 }

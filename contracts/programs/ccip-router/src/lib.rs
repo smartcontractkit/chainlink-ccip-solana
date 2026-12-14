@@ -395,6 +395,22 @@ pub mod ccip_router {
         )
     }
 
+    /// Fills in the fields of a discriminator-only `AllowedOfframp`. Permissionless, as the values
+    /// written are the account's seeds; the caller pays the extra rent.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx` - The context containing the accounts required for the upgrade.
+    /// * `source_chain_selector` - The source chain for the offramp's lane.
+    /// * `offramp` - The offramp's address.
+    pub fn upgrade_allowed_offramp(
+        ctx: Context<UpgradeAllowedOfframp>,
+        source_chain_selector: u64,
+        offramp: Pubkey,
+    ) -> Result<()> {
+        admin::upgrade_allowed_offramp(ctx, source_chain_selector, offramp)
+    }
+
     /// Updates the SVM chain selector in the router configuration.
     ///
     /// This method should only be used if there was an error with the initial configuration or if the solana chain selector changes.
