@@ -20,7 +20,9 @@ import (
 	"github.com/smartcontractkit/chainlink-deployments-framework/deployment"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/burnmint_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_router"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
@@ -459,9 +461,28 @@ func (a *SolanaAdapter) IsPoolExternallyOwned(e deployment.Environment, chainSel
 	if err != nil {
 		return false, err
 	}
-	owner, err := getAuthority(e.GetContext(), chain, tokenPool, tokenMint)
+	// The per-mint pool state only exists once the pool is initialized, and skipIfMissingPermissions runs
+	// before deploy/init, so an absent state is expected rather than an error: the program's upgrade
+	// authority owns the pool until initialization sets the owner.
+	poolConfigPDA, err := tokens.TokenPoolConfigAddress(tokenMint, tokenPool)
 	if err != nil {
-		return false, fmt.Errorf("failed to get owner of token pool %s for mint %s on chain %d: %w", tokenPool, tokenMint, chainSelector, err)
+		return false, fmt.Errorf("failed to derive token pool config address for mint %s on chain %d: %w", tokenMint, chainSelector, err)
+	}
+	initialized, err := common.IsAccountInitialized(e.GetContext(), chain.Client, poolConfigPDA, tokenPool, cldf_solana.SolDefaultCommitment, burnmint_token_pool.Account_State)
+	if err != nil {
+		return false, fmt.Errorf("failed to read token pool state of %s for mint %s on chain %d: %w", tokenPool, tokenMint, chainSelector, err)
+	}
+	var owner solana.PublicKey
+	if initialized {
+		owner, err = getAuthority(e.GetContext(), chain, tokenPool, tokenMint)
+		if err != nil {
+			return false, fmt.Errorf("failed to get owner of token pool %s for mint %s on chain %d: %w", tokenPool, tokenMint, chainSelector, err)
+		}
+	} else {
+		owner, err = solcommon.GetUpgradeAuthority(chain.Client, tokenPool)
+		if err != nil {
+			return false, fmt.Errorf("failed to get upgrade authority of uninitialized token pool program %s on chain %d: %w", tokenPool, chainSelector, err)
+		}
 	}
 	externallyOwned := !owner.Equals(chain.Deployer().PublicKey())
 	if hasTimelock && owner.Equals(timelockSigner) {
@@ -1022,6 +1043,15 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 
 			tokenMint := solana.MustPublicKeyFromBase58(tokenAddr.Address)
 
+			// Resolve the default rate limit admin before the pool is initialized. Both the lookup and the
+			// handover below can fail, and a failure after init would leave the pool initialized but unref'd:
+			// a retry then sees no fresh pool, skips the handover, and silently keeps the program's initial
+			// admin. The lookup only reads the datastore, so it can run up front.
+			timelockSigner, hasTimelock, err := solcommon.FindTimelockSignerPDA(input.ExistingDataStore.Addresses().Filter(), chain.Selector, common_utils.CLLQualifier)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+
 			// Validate an explicit rate limit admin before the pool is initialized: rejecting it afterwards
 			// would leave a deployed pool with no output ref, and a retry — which no longer sees a freshly
 			// created pool — would silently keep the program's initial admin.
@@ -1053,17 +1083,32 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 			// same YAML must not take the admin back from whoever holds it now (a Solana pool always has a
 			// non-zero admin, and the program rejects a zero key in set_rate_limit_admin, so unlike EVM
 			// there is no "reset" semantic here).
-			if rlAdmin.IsZero() && !deployOut.Output.Initializer.IsZero() {
-				// The pool was just created and no admin was requested. A chain without MCMS (the devenv)
-				// has no timelock, so leave the program's initial admin (the owner) in place.
-				timelockSigner, hasTimelock, signerErr := solcommon.FindTimelockSignerPDA(input.ExistingDataStore.Addresses().Filter(), chain.Selector, common_utils.CLLQualifier)
-				if signerErr != nil {
-					return sequences.OnChainOutput{}, signerErr
-				}
-				if hasTimelock {
-					rlAdmin = timelockSigner
-				} else {
+			if rlAdmin.IsZero() {
+				// No admin was requested: default to the timelock when the pool is ours to hand over. A pool
+				// created by this tooling has the deployer as rate limit admin, so that state also covers a
+				// retry after a failed handover — which otherwise skips the default and leaves the deployer in
+				// place. An operator's own admin never matches the deployer key, so re-runs stay safe.
+				switch {
+				case !hasTimelock:
+					// A chain without MCMS (the devenv) has no timelock, so leave the program's initial admin
+					// (the owner) in place.
 					b.Logger.Warnf("no timelock signer found for chain %d; leaving the rate limit admin of pool %s unchanged", chain.Selector, tokenPool)
+				case !deployOut.Output.Initializer.IsZero():
+					rlAdmin = timelockSigner
+				default:
+					// Not a fresh pool: hand over only if the admin is still the deployer, i.e. the pool was
+					// created by this tooling and the handover never completed. An operator's own admin never
+					// matches the deployer key, so re-runs stay safe.
+					current, curErr := tokenpoolops.GetRateLimitAdmin(b.GetContext(), chain, input.PoolType, tokenPool, tokenMint)
+					if curErr != nil {
+						// Failing is safe: the pool is already initialized, so nothing is half-applied and the
+						// next run retries the handover. Warning instead would return success with the deployer
+						// still holding rate limit administration, which is the state this branch exists for.
+						return sequences.OnChainOutput{}, fmt.Errorf("failed to read the rate limit admin of pool %s on chain %d: %w", tokenPool, chain.Selector, curErr)
+					}
+					if current.Equals(chain.Deployer().PublicKey()) {
+						rlAdmin = timelockSigner
+					}
 				}
 			}
 			if !rlAdmin.IsZero() {

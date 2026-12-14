@@ -8,11 +8,13 @@ import (
 	"github.com/gagliardetto/solana-go"
 
 	token_deployments "github.com/smartcontractkit/chainlink-ccip/deployment/tokens"
+	common_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/burnmint_token_pool"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/lockrelease_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
@@ -153,6 +155,38 @@ func poolAuthority(ctx context.Context, chain cldf_solana.Chain, program, tokenM
 		return solana.PublicKey{}, err
 	}
 	return authorityFromPoolState(chain, program, state)
+}
+
+// GetRateLimitAdmin returns the pool's current rate limit admin for a BurnMint or LockRelease pool. Only
+// the types DeployTokenPoolForToken accepts are handled; it rejects every other pool type before reaching
+// here. The state layout itself is shared, so this could cover them too if that changes.
+func GetRateLimitAdmin(ctx context.Context, chain cldf_solana.Chain, poolType string, program, tokenMint solana.PublicKey) (solana.PublicKey, error) {
+	poolConfigPDA, err := tokens.TokenPoolConfigAddress(tokenMint, program)
+	if err != nil {
+		return solana.PublicKey{}, fmt.Errorf("failed to derive token pool config address: %w", err)
+	}
+	switch poolType {
+	case common_utils.BurnMintTokenPool.String():
+		state, err := common.GetInitializedAccount(ctx, chain.Client, poolConfigPDA, program, cldf_solana.SolDefaultCommitment, burnmint_token_pool.ParseAccount_State)
+		if err != nil {
+			return solana.PublicKey{}, fmt.Errorf("failed to read pool state of %s for mint %s: %w", program, tokenMint, err)
+		}
+		if state == nil {
+			return solana.PublicKey{}, fmt.Errorf("pool %s for mint %s is not initialized", program, tokenMint)
+		}
+		return state.Config.RateLimitAdmin, nil
+	case common_utils.LockReleaseTokenPool.String():
+		state, err := common.GetInitializedAccount(ctx, chain.Client, poolConfigPDA, program, cldf_solana.SolDefaultCommitment, lockrelease_token_pool.ParseAccount_State)
+		if err != nil {
+			return solana.PublicKey{}, fmt.Errorf("failed to read pool state of %s for mint %s: %w", program, tokenMint, err)
+		}
+		if state == nil {
+			return solana.PublicKey{}, fmt.Errorf("pool %s for mint %s is not initialized", program, tokenMint)
+		}
+		return state.Config.RateLimitAdmin, nil
+	default:
+		return solana.PublicKey{}, fmt.Errorf("rate limit admin is not readable for pool type %q", poolType)
+	}
 }
 
 // authorityFromPoolState is poolAuthority for a state already read with readPoolState.
