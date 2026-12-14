@@ -891,8 +891,7 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 				return TokenAdminRegistryOut{}, fmt.Errorf("failed to execute or create batch: %w", batchErr)
 			}
 			return TokenAdminRegistryOut{
-				PendingSigner:        pendingSigner,
-				ProposalInstructions: []solana.Instruction{ixn},
+				PendingSigner: pendingSigner,
 				OnChainOutput: sequences.OnChainOutput{
 					BatchOps: []types.BatchOperation{batches},
 				},
@@ -1085,13 +1084,7 @@ var TransferTokenAdminRegistry = operations.NewOperation(
 		if err != nil {
 			return TokenAdminRegistryOut{}, err
 		}
-		// Expose the instruction when it was queued rather than executed, so the caller can bundle
-		// Accept into the same MCMS batch op.
-		out := TokenAdminRegistryOut{PendingSigner: input.Admin, OnChainOutput: output}
-		if len(output.BatchOps) > 0 {
-			out.ProposalInstructions = []solana.Instruction{ixn}
-		}
-		return out, nil
+		return TokenAdminRegistryOut{PendingSigner: input.Admin, OnChainOutput: output}, nil
 	},
 )
 
@@ -1156,11 +1149,6 @@ type SetPoolInterfaceImplParams struct {
 
 type TokenAdminRegistryOut struct {
 	sequences.OnChainOutput
-
-	// ProposalInstructions holds the register/transfer Solana instructions that were wrapped into
-	// BatchOps, so callers can combine them with Accept in a single MCMS batch op (same transaction
-	// order as queued onchain effects).
-	ProposalInstructions []solana.Instruction `json:"-" yaml:"-"`
 
 	// PendingSigner is the key that needs to sign the accept instruction on-chain or via MCMS to
 	// complete the registration/transfer. It is zero when nothing was proposed (the registry already

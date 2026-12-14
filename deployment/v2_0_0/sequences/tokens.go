@@ -62,6 +62,47 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 			}
 			tpAddr := solana.MustPublicKeyFromBase58(input.TokenPoolAddress)
 
+			// Resolve the per-pool-type operations once. The pool type is an input and is identical for
+			// every lane, so an unsupported one must be rejected before any write, not on the first lane.
+			upsertOp := tokenpoolops.UpsertRemoteChainConfigBurnMint
+			upsertRateLimitsOp := tokenpoolops.UpsertRateLimitsBurnMint
+			switch input.PoolType {
+			case common_utils.BurnMintTokenPool.String():
+			case common_utils.LockReleaseTokenPool.String():
+				upsertOp = tokenpoolops.UpsertRemoteChainConfigLockRelease
+				upsertRateLimitsOp = tokenpoolops.UpsertRateLimitsLockRelease
+			default:
+				return sequences.OnChainOutput{}, unsupportedTokenPoolTypeError(input.PoolType)
+			}
+
+			// Validate every remote config before the first write: Register, SetPool and
+			// init_chain_remote_config below all mutate on-chain state, so a payload that can be
+			// rejected must not leave a lane partially configured. Remote pool addresses are normalized
+			// here too, for the same reason: a malformed address on a later lane must not be discovered
+			// after the earlier lanes were initialized.
+			normalizedRemotePools := make(map[uint64][]byte, len(input.RemoteChains))
+			for remoteChainSelector, remoteChainConfig := range input.RemoteChains {
+				if cfgErr := remoteChainConfig.Validate(); cfgErr != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("remote chain config for chain selector %d is invalid: %w", remoteChainSelector, cfgErr)
+				}
+				_, outboundOK := remoteChainConfig.GetOutboundRateLimitBuckets().DefaultBucket()
+				_, inboundOK := remoteChainConfig.GetInboundRateLimitBuckets().DefaultBucket()
+				if outboundOK != inboundOK {
+					return sequences.OnChainOutput{}, fmt.Errorf("default outbound and inbound rate limits must both be specified together or both omitted for remote chain %d", remoteChainSelector)
+				}
+				// Store the remote pool address in the width the OffRamp passes to pools: it
+				// trims the 32-byte padded message value back to 20 bytes for EVM remotes.
+				remoteAddrLen, lenErr := remoteAddressBytesLength(remoteChainSelector)
+				if lenErr != nil {
+					return sequences.OnChainOutput{}, lenErr
+				}
+				remotePool, normErr := solcommon.NormalizeAddressSliceLength(remoteChainConfig.RemotePool, remoteAddrLen)
+				if normErr != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("normalize remote pool address for chain %d: %w", remoteChainSelector, normErr)
+				}
+				normalizedRemotePools[remoteChainSelector] = remotePool
+			}
+
 			// if no token admin provided, ccip admin becomes the admin
 			var tokenAdmin solana.PublicKey
 			if input.ExternalAdmin != "" {
@@ -98,9 +139,18 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 				// two operations must be ordered carefully: MCMS batch ops do not execute immediately, so an
 				// Accept that reads live TAR state after a queued Register would see an incomplete snapshot.
 				// The switch below covers both the queued (batch) and the already-confirmed cases.
-				hasMCMSProposal := len(rtarOut.Output.ProposalInstructions) > 0 && len(rtarOut.Output.BatchOps) > 0
+				// Register only produces batch ops when it had to be queued, so the durable output alone
+				// tells us whether it is still unexecuted.
+				hasMCMSProposal := len(rtarOut.Output.BatchOps) > 0
 				isTimelockPendingAdmin := hasTimelock && pendingSigner == timelockSigner
 				isDeployerPendingAdmin := pendingSigner == deployerPK
+				// A queued registration with the deployer as proposed admin cannot be completed by this
+				// proposal: SetPool below requires the caller to be the registry administrator, and the
+				// timelock that executes the proposal cannot accept on the deployer's behalf. Refuse
+				// rather than emit a proposal that reverts and blocks the chain's MCMS queue.
+				if hasMCMSProposal && isDeployerPendingAdmin {
+					return sequences.OnChainOutput{}, fmt.Errorf("mint %s registers through MCMS but the proposed admin is the deployer key %s, which the timelock cannot accept on its behalf; use the timelock as the proposed admin", tokenMintPDA, deployerPK)
+				}
 				switch {
 				case !hasMCMSProposal && (isTimelockPendingAdmin || isDeployerPendingAdmin):
 					// Register is confirmed on-chain, so Accept can run and read settled state.
@@ -125,14 +175,14 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 					if buildErr != nil {
 						return sequences.OnChainOutput{}, fmt.Errorf("failed to build accept token admin registry instruction: %w", buildErr)
 					}
-					batchIxn := make([]solana.Instruction, 0, len(rtarOut.Output.ProposalInstructions)+1)
-					batchIxn = append(batchIxn, rtarOut.Output.ProposalInstructions...)
-					batchIxn = append(batchIxn, atarIxn)
-					batchOps, batchErr := solcommon.BuildMCMSBatchOperation(chain.Selector, batchIxn, routerPK.String(), routerops.ContractType.String())
+					acceptOp, batchErr := solcommon.BuildMCMSBatchOperation(chain.Selector, []solana.Instruction{atarIxn}, routerPK.String(), routerops.ContractType.String())
 					if batchErr != nil {
-						return sequences.OnChainOutput{}, fmt.Errorf("failed to build combined MCMS batch for token admin register+accept: %w", batchErr)
+						return sequences.OnChainOutput{}, fmt.Errorf("failed to build MCMS batch for token admin accept: %w", batchErr)
 					}
-					result.BatchOps = append(result.BatchOps, batchOps)
+					for _, op := range rtarOut.Output.BatchOps {
+						op.Transactions = append(op.Transactions, acceptOp.Transactions...)
+						result.BatchOps = append(result.BatchOps, op)
+					}
 
 				default:
 					// Register is queued (or already settled for a third-party admin): keep its batch ops.
@@ -158,20 +208,26 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 			if tokenSymbol == "" {
 				tokenSymbol = tokenAddr.Address
 			}
-			spOut, err := operations.ExecuteOperation(b, routerops.SetPool, chain, routerops.PoolParams{
-				ExistingAddresses: input.ExistingDataStore.Addresses().Filter(),
-				Router:            solana.PublicKeyFromBytes(routerAddr),
-				FeeQuoter:         solana.PublicKeyFromBytes(fqAddr),
-				TokenMint:         solana.MustPublicKeyFromBase58(tokenAddr.Address),
-				TokenPool:         tpAddr,
-				TokenProgramID:    tokenProgramID,
-				TokenPoolType:     input.PoolType,
-				TokenSymbol:       tokenSymbol,
-			})
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("failed to set token pool: %w", err)
+			// SetPool writes the peer registry, so it is covered by the skip flag too: a reverse
+			// propagation must extend this pool's connectivity without rewriting a registry that is
+			// already settled. It also requires the caller to be the registry administrator, which a
+			// propagation does not satisfy once the admin has been handed over.
+			if !input.SkipTokenAdminRegistrySetup {
+				spOut, spErr := operations.ExecuteOperation(b, routerops.SetPool, chain, routerops.PoolParams{
+					ExistingAddresses: input.ExistingDataStore.Addresses().Filter(),
+					Router:            solana.PublicKeyFromBytes(routerAddr),
+					FeeQuoter:         solana.PublicKeyFromBytes(fqAddr),
+					TokenMint:         solana.MustPublicKeyFromBase58(tokenAddr.Address),
+					TokenPool:         tpAddr,
+					TokenProgramID:    tokenProgramID,
+					TokenPoolType:     input.PoolType,
+					TokenSymbol:       tokenSymbol,
+				})
+				if spErr != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("failed to set token pool: %w", spErr)
+				}
+				mergeOnChainOutput(&result, spOut.Output)
 			}
-			mergeOnChainOutput(&result, spOut.Output)
 
 			// Set interface_version=2 for v2 pools so the offramp uses the v2 CPI path; otherwise the
 			// token stays on v1 (legacy release/mint, no remote chain selector).
@@ -223,31 +279,8 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 
 			tokenMint := solana.MustPublicKeyFromBase58(tokenAddr.Address)
 			for remoteChainSelector, remoteChainConfig := range input.RemoteChains {
-				if err := remoteChainConfig.Validate(); err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("remote chain config for chain selector %d is invalid: %w", remoteChainSelector, err)
-				}
-
-				op := tokenpoolops.UpsertRemoteChainConfigBurnMint
-				tprl := tokenpoolops.UpsertRateLimitsBurnMint
-				switch input.PoolType {
-				case common_utils.BurnMintTokenPool.String():
-				case common_utils.LockReleaseTokenPool.String():
-					op = tokenpoolops.UpsertRemoteChainConfigLockRelease
-					tprl = tokenpoolops.UpsertRateLimitsLockRelease
-				default:
-					return sequences.OnChainOutput{}, unsupportedTokenPoolTypeError(input.PoolType)
-				}
-				// Store the remote pool address in the width the OffRamp passes to pools: it
-				// trims the 32-byte padded message value back to 20 bytes for EVM remotes.
-				remoteAddrLen, err := remoteAddressBytesLength(remoteChainSelector)
-				if err != nil {
-					return sequences.OnChainOutput{}, err
-				}
-				remotePool, err := solcommon.NormalizeAddressSliceLength(remoteChainConfig.RemotePool, remoteAddrLen)
-				if err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("normalize remote pool address for chain %d: %w", remoteChainSelector, err)
-				}
-				upsertOut, err := operations.ExecuteOperation(b, op, chain,
+				remotePool := normalizedRemotePools[remoteChainSelector]
+				upsertOut, err := operations.ExecuteOperation(b, upsertOp, chain,
 					tokenpoolops.RemoteChainConfig{
 						TokenPool:          tpAddr,
 						TokenMint:          tokenMint,
@@ -281,7 +314,7 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 						solcommon.Version2_0_0,
 						input.PoolType,
 					)
-					rateLimitOut, err := operations.ExecuteOperation(b, tprl, chain,
+					rateLimitOut, err := operations.ExecuteOperation(b, upsertRateLimitsOp, chain,
 						tokenpoolops.RemoteChainConfig{
 							TokenPool:                 tpAddr,
 							TokenMint:                 tokenMint,
@@ -303,6 +336,7 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 						b.Logger.Warnf("ConfigureTokenForTransfers: skipping rate limit upsert for remote chain %d since no default bucket was provided", remoteChainSelector)
 					}
 				default:
+					// Unreachable: the pairing is validated before any write.
 					return sequences.OnChainOutput{}, fmt.Errorf("default outbound and inbound rate limits must both be specified together or both omitted for remote chain %d", remoteChainSelector)
 				}
 			}
@@ -988,6 +1022,20 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 
 			tokenMint := solana.MustPublicKeyFromBase58(tokenAddr.Address)
 
+			// Validate an explicit rate limit admin before the pool is initialized: rejecting it afterwards
+			// would leave a deployed pool with no output ref, and a retry — which no longer sees a freshly
+			// created pool — would silently keep the program's initial admin.
+			var rlAdmin solana.PublicKey
+			if input.RateLimitAdmin != "" {
+				rlAdmin, err = solana.PublicKeyFromBase58(input.RateLimitAdmin)
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("rate limit admin address %q is not a valid base58 pubkey: %w", input.RateLimitAdmin, err)
+				}
+				if rlAdmin.IsZero() {
+					return sequences.OnChainOutput{}, errors.New("rate limit admin cannot be the zero pubkey")
+				}
+			}
+
 			deployOut, err := operations.ExecuteOperation(b, op, chain, tokenpoolops.Params{
 				TokenPool:      tokenPool,
 				TokenMint:      tokenMint,
@@ -1005,19 +1053,9 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 			// same YAML must not take the admin back from whoever holds it now (a Solana pool always has a
 			// non-zero admin, and the program rejects a zero key in set_rate_limit_admin, so unlike EVM
 			// there is no "reset" semantic here).
-			var rlAdmin solana.PublicKey
-			switch {
-			case input.RateLimitAdmin != "":
-				rlAdmin, err = solana.PublicKeyFromBase58(input.RateLimitAdmin)
-				if err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("rate limit admin address %q is not a valid base58 pubkey: %w", input.RateLimitAdmin, err)
-				}
-				if rlAdmin.IsZero() {
-					return sequences.OnChainOutput{}, errors.New("rate limit admin cannot be the zero pubkey")
-				}
-			case !deployOut.Output.Initializer.IsZero():
-				// The pool was just created. A chain without MCMS (the devenv) has no timelock, so leave
-				// the program's initial admin (the owner) in place.
+			if rlAdmin.IsZero() && !deployOut.Output.Initializer.IsZero() {
+				// The pool was just created and no admin was requested. A chain without MCMS (the devenv)
+				// has no timelock, so leave the program's initial admin (the owner) in place.
 				timelockSigner, hasTimelock, signerErr := solcommon.FindTimelockSignerPDA(input.ExistingDataStore.Addresses().Filter(), chain.Selector, common_utils.CLLQualifier)
 				if signerErr != nil {
 					return sequences.OnChainOutput{}, signerErr
