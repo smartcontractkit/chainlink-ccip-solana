@@ -3,9 +3,12 @@ package sequences
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
+	"strings"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/gagliardetto/solana-go"
 
 	chainsel "github.com/smartcontractkit/chain-selectors"
@@ -40,6 +43,40 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 		"Configure a token for cross-chain transfers across multiple chains",
 		func(b operations.Bundle, chains cldf_chain.BlockChains, input tokenapi.ConfigureTokenForTransfersInput) (sequences.OnChainOutput, error) {
 			var result sequences.OnChainOutput
+
+			// Resolve the pool version before the first write. The gate below needs the version this call was
+			// resolved for: a pool program is shared by every mint and upgraded in place, so its address does
+			// not identify an instance version, and taking the datastore's latest ref at that address would
+			// set interface_version=2 on a legacy pool. When no version is passed, accept the datastore's only
+			// version for this pool type at this address and refuse an ambiguous one — deciding here means an
+			// ambiguous input cannot leave the token registered with no lanes configured.
+			poolVersion := input.TokenPoolVersion
+			if !input.SkipTokenAdminRegistrySetup && poolVersion == nil {
+				poolRefs := input.ExistingDataStore.Addresses().Filter(
+					datastore.AddressRefByChainSelector(input.ChainSelector),
+					datastore.AddressRefByAddress(input.TokenPoolAddress),
+					datastore.AddressRefByType(datastore.ContractType(input.PoolType)),
+				)
+				versions := make(map[string]*semver.Version, len(poolRefs))
+				for _, ref := range poolRefs {
+					if ref.Version == nil {
+						continue
+					}
+					versions[ref.Version.String()] = ref.Version
+				}
+				switch len(versions) {
+				case 0:
+					return sequences.OnChainOutput{}, fmt.Errorf("no %s pool ref with a version found for address %q on chain %d", input.PoolType, input.TokenPoolAddress, input.ChainSelector)
+				case 1:
+					for _, version := range versions {
+						poolVersion = version
+					}
+					b.Logger.Infof("no TokenPoolVersion supplied; using the only %s pool version registered for address %s on chain %d: %s", input.PoolType, input.TokenPoolAddress, input.ChainSelector, poolVersion)
+				default:
+					return sequences.OnChainOutput{}, fmt.Errorf("address %q on chain %d has %d %s pool refs with different versions (%s), so it does not identify the pool instance; set TokenPoolVersion for this token", input.TokenPoolAddress, input.ChainSelector, len(versions), input.PoolType, strings.Join(slices.Sorted(maps.Keys(versions)), ", "))
+				}
+			}
+
 			chain, ok := chains.SolanaChains()[input.ChainSelector]
 			if !ok {
 				return sequences.OnChainOutput{}, fmt.Errorf("chain with selector %d not defined", input.ChainSelector)
@@ -111,9 +148,10 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 				tokenAdmin = solana.MustPublicKeyFromBase58(input.ExternalAdmin)
 			}
 
-			// SkipTokenAdminRegistrySetup suppresses the registration and the admin role handover for this
-			// chain: an earlier changeset in the same MCMS batch already emitted them, and a duplicate
-			// proposeAdministrator reverts at execution, blocking every later op on the chain.
+			// SkipTokenAdminRegistrySetup suppresses every registry write for this chain: the registration,
+			// the admin role handover, SetPool below and the per-mint interface version. An earlier changeset
+			// in the same MCMS batch already emitted them, and a duplicate proposeAdministrator reverts at
+			// execution, blocking every later op on the chain.
 			if !input.SkipTokenAdminRegistrySetup {
 				rtarOut, regErr := operations.ExecuteOperation(b, routerops.RegisterTokenAdminRegistry, chain, routerops.TokenAdminRegistryParams{
 					Router:            solana.PublicKeyFromBytes(routerAddr),
@@ -232,27 +270,11 @@ func (a *SolanaAdapter) ConfigureTokenForTransfersSequence() *operations.Sequenc
 			}
 
 			// Set interface_version=2 for v2 pools so the offramp uses the v2 CPI path; otherwise the
-			// token stays on v1 (legacy release/mint, no remote chain selector).
-			//
-			// The gate uses the version this call was resolved for. A Solana pool program is shared by
-			// every mint and upgraded in place, so its address does not identify an instance version:
-			// both a 1.x and a 2.x instance can sit under one program, and the datastore's latest ref at
-			// that address is the program's, not the instance's. Callers that don't supply the version
-			// fall back to the pool ref at the configured address.
+			// token stays on v1 (legacy release/mint, no remote chain selector). Uses the poolVersion
+			// resolved at the top of this sequence.
 			// Reverse propagation only adds a remote pool on this chain, so it must not write the
 			// registry at all; that includes the per-mint interface version below.
 			if !input.SkipTokenAdminRegistrySetup {
-				poolVersion := input.TokenPoolVersion
-				if poolVersion == nil {
-					poolRef, refErr := solcommon.FindAndFormatCompatibleRef(input.ExistingDataStore, datastore.AddressRef{
-						Address: input.TokenPoolAddress,
-						Type:    datastore.ContractType(input.PoolType),
-					}, input.ChainSelector, datastore_utils.FullRef)
-					if refErr != nil {
-						return sequences.OnChainOutput{}, fmt.Errorf("resolve pool ref for address %q: %w", input.TokenPoolAddress, refErr)
-					}
-					poolVersion = poolRef.Version
-				}
 				if poolVersion.Compare(solcommon.Version2_0_0) >= 0 {
 					// WithoutExtendedLookupTable: 2.0 lanes skip the lookup table's additional entries and rely on the
 					// pool's resolver alone, while 1.6 lanes, which only read whether resolution is enabled, keep them.
@@ -1079,10 +1101,10 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 			mergeOnChainOutput(&result, deployOut.Output.OnChainOutput)
 
 			// Set the pool's rate limit admin. An explicit input is a deliberate request and is applied on
-			// every run. Without one, only a freshly created pool defaults to the timelock: re-running the
-			// same YAML must not take the admin back from whoever holds it now (a Solana pool always has a
-			// non-zero admin, and the program rejects a zero key in set_rate_limit_admin, so unlike EVM
-			// there is no "reset" semantic here).
+			// every run. Without one, the timelock becomes the admin only for a freshly created pool or one
+			// whose admin is still the deployer, so re-running the same YAML never takes the admin back from
+			// whoever holds it now (a Solana pool always has a non-zero admin, and the program rejects a
+			// zero key in set_rate_limit_admin, so unlike EVM there is no "reset" semantic here).
 			if rlAdmin.IsZero() {
 				// No admin was requested: default to the timelock when the pool is ours to hand over. A pool
 				// created by this tooling has the deployer as rate limit admin, so that state also covers a
