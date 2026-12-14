@@ -430,7 +430,7 @@ func (a *SolanaAdapter) IsPoolExternallyOwned(e deployment.Environment, chainSel
 	if err != nil {
 		return false, fmt.Errorf("failed to resolve token mint for ref (%s): %w", datastore_utils.SprintRef(tokenRef), err)
 	}
-	fullPoolRef, err := solcommon.FindAndFormatCompatibleRef(e.DataStore, poolRef, chainSelector, datastore_utils.FullRef)
+	fullPoolRef, err := solcommon.FindAndFormatCompatiblePoolRef(e.DataStore, poolRef, chainSelector, datastore_utils.FullRef)
 	if err != nil {
 		return false, fmt.Errorf("failed to resolve pool ref (%s): %w", datastore_utils.SprintRef(poolRef), err)
 	}
