@@ -74,15 +74,13 @@ func TestNewUpgradeAllowedOfframpInstruction(t *testing.T) {
 	require.NoError(t, err)
 	allowedOfframpPDA, err := state.FindAllowedOfframpPDA(seeds.SourceChainSelector, seeds.OffRamp, router)
 	require.NoError(t, err)
-	eventAuthority, _, err := state.FindEventAuthorityPDA(router)
-	require.NoError(t, err)
 
 	accounts := ix.Accounts()
 	keys := make([]solana.PublicKey, 0, len(accounts))
 	for _, a := range accounts {
 		keys = append(keys, a.PublicKey)
 	}
-	require.Equal(t, []solana.PublicKey{configPDA, allowedOfframpPDA, authority, solana.SystemProgramID, eventAuthority, router}, keys)
+	require.Equal(t, []solana.PublicKey{configPDA, allowedOfframpPDA, authority, solana.SystemProgramID}, keys)
 	require.True(t, accounts[1].IsWritable)
 	require.True(t, accounts[2].IsSigner)
 	require.True(t, accounts[2].IsWritable)

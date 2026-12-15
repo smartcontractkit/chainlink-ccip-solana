@@ -99,10 +99,6 @@ func NewUpgradeAllowedOfframpInstruction(router, authority solana.PublicKey, see
 	if err != nil {
 		return nil, fmt.Errorf("failed to derive allowed offramp PDA: %w", err)
 	}
-	eventAuthority, _, err := state.FindEventAuthorityPDA(router)
-	if err != nil {
-		return nil, fmt.Errorf("failed to derive router event authority PDA: %w", err)
-	}
 	raw, err := ccip_router.NewUpgradeAllowedOfframpInstruction(
 		seeds.SourceChainSelector,
 		seeds.OffRamp,
@@ -110,8 +106,6 @@ func NewUpgradeAllowedOfframpInstruction(router, authority solana.PublicKey, see
 		allowedOfframpPDA,
 		authority,
 		solana.SystemProgramID,
-		eventAuthority,
-		router,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build upgrade allowed offramp instruction: %w", err)

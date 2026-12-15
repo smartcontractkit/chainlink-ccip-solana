@@ -324,23 +324,9 @@ pub fn upgrade_allowed_offramp(
     }
     .try_serialize(&mut &mut acc_info.try_borrow_mut_data()?[..])?;
 
-    emit_cpi!(events::PdaUpgraded {
-        address: acc_info.key(),
-        old_version: 0, // the legacy layout has no version
-        new_version: 1,
-        name: "AllowedOfframp".to_string(),
-        seeds: [
-            seed::ALLOWED_OFFRAMP,
-            source_chain_selector.to_le_bytes().as_ref(),
-            offramp.as_ref(),
-        ]
-        .concat(),
-    });
-
     Ok(())
 }
 
-#[event_cpi]
 #[derive(Accounts)]
 #[instruction(source_chain_selector: u64, offramp: Pubkey)]
 pub struct UpgradeAllowedOfframp<'info> {

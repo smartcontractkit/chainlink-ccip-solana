@@ -348,7 +348,6 @@ func TestRouterConfig(t *testing.T) {
 		upgradeIx := func(selector uint64, offramp, pda solana.PublicKey, authority solana.PublicKey) solana.Instruction {
 			ix, ixErr := ccip_router.NewUpgradeAllowedOfframpInstruction(
 				selector, offramp, config.RouterConfigPDA, pda, authority, solana.SystemProgramID,
-				config.RouterEventAuthorityPDA, config.CcipRouterProgram,
 			)
 			require.NoError(t, ixErr)
 			return ix
@@ -361,7 +360,7 @@ func TestRouterConfig(t *testing.T) {
 
 		t.Run("Anyone can upgrade it, paying for the rent", func(t *testing.T) {
 			ix := upgradeIx(legacyUpgradeSelector, legacyOfframp, legacyToUpgrade.Address, user.PublicKey())
-			result := testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment)
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment)
 
 			requireAllowedOfframp(ctx, t, client, legacyToUpgrade.Address, legacyUpgradeSelector, legacyOfframp)
 
@@ -370,16 +369,6 @@ func TestRouterConfig(t *testing.T) {
 			info, infoErr := client.GetAccountInfoWithOpts(ctx, legacyToUpgrade.Address, &rpc.GetAccountInfoOpts{Commitment: config.DefaultCommitment})
 			require.NoError(t, infoErr)
 			require.Equal(t, minRent, info.Value.Lamports, "the upgrade tops the rent up to the new minimum")
-
-			tx, txErr := result.Transaction.GetTransaction()
-			require.NoError(t, txErr)
-			event, parseErr := common.ExtractCPIEvent(tx, result.Meta, config.CcipRouterProgram, ccip_router.ParseEvent_PdaUpgraded)
-			require.NoError(t, parseErr)
-			require.Equal(t, legacyToUpgrade.Address, event.Address)
-			require.Equal(t, uint8(0), event.OldVersion)
-			require.Equal(t, uint8(1), event.NewVersion)
-			require.Equal(t, "AllowedOfframp", event.Name)
-			require.Equal(t, append(append([]byte("allowed_offramp"), common.Uint64ToLE(legacyUpgradeSelector)...), legacyOfframp.Bytes()...), event.Seeds)
 		})
 
 		t.Run("An upgraded account can't be upgraded again", func(t *testing.T) {

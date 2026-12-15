@@ -2330,8 +2330,6 @@ func NewUpgradeAllowedOfframpInstruction(
 	allowedOfframpAccount solanago.PublicKey,
 	authorityAccount solanago.PublicKey,
 	systemProgramAccount solanago.PublicKey,
-	eventAuthorityAccount solanago.PublicKey,
-	programAccount solanago.PublicKey,
 ) (solanago.Instruction, error) {
 	buf__ := new(bytes.Buffer)
 	enc__ := binary.NewBorshEncoder(buf__)
@@ -2365,10 +2363,6 @@ func NewUpgradeAllowedOfframpInstruction(
 		accounts__.Append(solanago.NewAccountMeta(authorityAccount, true, true))
 		// Account 3 "system_program": Read-only, Non-signer, Required
 		accounts__.Append(solanago.NewAccountMeta(systemProgramAccount, false, false))
-		// Account 4 "event_authority": Read-only, Non-signer, Required
-		accounts__.Append(solanago.NewAccountMeta(eventAuthorityAccount, false, false))
-		// Account 5 "program": Read-only, Non-signer, Required
-		accounts__.Append(solanago.NewAccountMeta(programAccount, false, false))
 	}
 
 	// Create the instruction.
@@ -8991,8 +8985,6 @@ type UpgradeAllowedOfframpInstruction struct {
 	AuthorityWritable      bool               `json:"authority_writable"`
 	AuthoritySigner        bool               `json:"authority_signer"`
 	SystemProgram          solanago.PublicKey `json:"system_program"`
-	EventAuthority         solanago.PublicKey `json:"event_authority"`
-	Program                solanago.PublicKey `json:"program"`
 }
 
 func (obj *UpgradeAllowedOfframpInstruction) GetDiscriminator() []byte {
@@ -9057,27 +9049,13 @@ func (obj *UpgradeAllowedOfframpInstruction) UnmarshalAccountIndices(buf []byte)
 		return nil, fmt.Errorf("failed to decode %s account index: %w", "system_program", err)
 	}
 	indices = append(indices, index)
-	// Decode from event_authority account index
-	index = uint8(0)
-	err = decoder.Decode(&index)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode %s account index: %w", "event_authority", err)
-	}
-	indices = append(indices, index)
-	// Decode from program account index
-	index = uint8(0)
-	err = decoder.Decode(&index)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode %s account index: %w", "program", err)
-	}
-	indices = append(indices, index)
 	return indices, nil
 }
 
 func (obj *UpgradeAllowedOfframpInstruction) PopulateFromAccountIndices(indices []uint8, accountKeys []solanago.PublicKey) error {
 	// PopulateFromAccountIndices sets account public keys from indices and account keys array
-	if len(indices) != 6 {
-		return fmt.Errorf("mismatch between expected accounts (%d) and provided indices (%d)", 6, len(indices))
+	if len(indices) != 4 {
+		return fmt.Errorf("mismatch between expected accounts (%d) and provided indices (%d)", 4, len(indices))
 	}
 	indexOffset := 0
 	// Set config account from index
@@ -9104,18 +9082,6 @@ func (obj *UpgradeAllowedOfframpInstruction) PopulateFromAccountIndices(indices 
 	}
 	obj.SystemProgram = accountKeys[indices[indexOffset]]
 	indexOffset++
-	// Set event_authority account from index
-	if indices[indexOffset] >= uint8(len(accountKeys)) {
-		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "event_authority", len(accountKeys)-1)
-	}
-	obj.EventAuthority = accountKeys[indices[indexOffset]]
-	indexOffset++
-	// Set program account from index
-	if indices[indexOffset] >= uint8(len(accountKeys)) {
-		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "program", len(accountKeys)-1)
-	}
-	obj.Program = accountKeys[indices[indexOffset]]
-	indexOffset++
 	return nil
 }
 
@@ -9125,8 +9091,6 @@ func (obj *UpgradeAllowedOfframpInstruction) GetAccountKeys() []solanago.PublicK
 	keys = append(keys, obj.AllowedOfframp)
 	keys = append(keys, obj.Authority)
 	keys = append(keys, obj.SystemProgram)
-	keys = append(keys, obj.EventAuthority)
-	keys = append(keys, obj.Program)
 	return keys
 }
 
