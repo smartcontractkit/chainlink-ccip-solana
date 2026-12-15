@@ -13,12 +13,10 @@ import (
 	"github.com/smartcontractkit/freeport"
 )
 
-// DefaultValidatorFlags are the base flags for all Solana test validators.
-// These match mainnet conditions and should be used consistently across
-// contract tests, integration tests, and devenv.
+// DefaultValidatorFlags are shared by contract tests, integration tests and devenv.
 var DefaultValidatorFlags = []string{
-	"--ticks-per-slot", "8", // faster slots (mainnet: 64)
-	"--limit-ledger-size", "200000000", // this prevents the validator from dropping historical blocks too quickly
+	"--alpenglow",                      // Keep standard slot timing so the validator continues producing blocks.
+	"--limit-ledger-size", "200000000", // Retain blocks for backfill and finality checks.
 }
 
 // NewLocalValidator starts a local Solana validator via CTF Docker.
