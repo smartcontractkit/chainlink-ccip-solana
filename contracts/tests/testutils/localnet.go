@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,9 @@ var DefaultValidatorFlags = []string{
 	"--alpenglow",                      // Keep standard slot timing so the validator continues producing blocks.
 	"--limit-ledger-size", "200000000", // Retain blocks for backfill and finality checks.
 }
+
+// CTF v0.17.0 rewrites a package-level config template during Solana startup.
+var validatorStart sync.Mutex
 
 // NewLocalValidator starts a local Solana validator via CTF Docker.
 // It injects DefaultValidatorFlags and fixes the CTF ChainID propagation bug.
@@ -41,7 +45,9 @@ func NewLocalValidator(ctx context.Context, input *blockchain.Input) (*blockchai
 		input.Port = strconv.Itoa(ports[0])
 	}
 
+	validatorStart.Lock()
 	out, err := blockchain.NewBlockchainNetwork(input)
+	validatorStart.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Solana blockchain network: %w", err)
 	}
