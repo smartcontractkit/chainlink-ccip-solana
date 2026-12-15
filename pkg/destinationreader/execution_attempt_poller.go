@@ -23,6 +23,7 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/committee_verifier"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/fees"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 )
@@ -720,7 +721,7 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 		return protocol.ExecutionAttempt{}, false, fmt.Errorf("extract transaction: %w", err)
 	}
 
-	execIxIndices := findExecuteV2Instructions(tx, p.offrampProgramID)
+	execIxIndices := ccip.FindExecuteV2Instructions(tx, p.offrampProgramID)
 	if len(execIxIndices) == 0 {
 		return protocol.ExecutionAttempt{}, false, errors.New("ExecuteV2 instruction not found in transaction")
 	}
@@ -729,11 +730,28 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 	for _, execIxIndex := range execIxIndices {
 		attempt, dErr := p.decodeExecuteV2Instruction(tx, txRes, execIxIndex, sig, ev)
 		if dErr == nil {
+			if failed {
+				attempt.Failed = true
+				attempt.FailureData = p.failedExecProgram(tx, txRes) // storing the first failing program, which is used to check against receiver address during HasHonestAttempt()
+			}
 			return attempt, failed, nil
 		}
 		errs = append(errs, dErr)
 	}
 	return protocol.ExecutionAttempt{}, false, errors.Join(errs...)
+}
+
+// failedExecProgram returns the program that caused the failed exec tx. Only an
+// instruction error at an execute_v2 position is attributed; a tx-level compute-budget
+// kill stays unattributed so it remains retryable.
+func (p *ExecutionAttemptPoller) failedExecProgram(tx *solana.Transaction, txRes *rpc.GetTransactionResult) []byte {
+	if !ccip.ExecuteV2InstructionReverted(tx, p.offrampProgramID, txRes.Meta.Err) {
+		return nil
+	}
+	if failing, ok := ccip.FirstFailingProgram(txRes.Meta.LogMessages); ok {
+		return failing.Bytes()
+	}
+	return nil
 }
 
 // decodeExecuteV2Instruction decodes the ExecuteV2 ix at execIxIndex and returns an error
@@ -789,32 +807,6 @@ func (p *ExecutionAttemptPoller) decodeExecuteV2Instruction(
 		},
 		TransactionGasLimit: extractComputeUnitLimit(tx),
 	}, nil
-}
-
-// findExecuteV2Instructions returns the indices of the compiled instructions whose program is
-// offrampProgramID and whose data starts with the ExecuteV2 discriminator, in tx order. The
-// index also locates the ix's inner-instruction group in the tx meta (needed by the buffered path).
-func findExecuteV2Instructions(tx *solana.Transaction, offrampProgramID solana.PublicKey) []int {
-	discLen := len(ccip_offramp.Instruction_ExecuteV2)
-	var indices []int
-	for i := range tx.Message.Instructions {
-		ix := &tx.Message.Instructions[i]
-		progIdx := int(ix.ProgramIDIndex)
-		if progIdx >= len(tx.Message.AccountKeys) {
-			continue
-		}
-		if !tx.Message.AccountKeys[progIdx].Equals(offrampProgramID) {
-			continue
-		}
-		if len(ix.Data) < discLen {
-			continue
-		}
-		if !bytes.Equal(ix.Data[:discLen], ccip_offramp.Instruction_ExecuteV2[:]) {
-			continue
-		}
-		indices = append(indices, i)
-	}
-	return indices
 }
 
 // decodeBufferedAttempt reconstructs an ExecutionAttempt for the buffered ExecuteV2 form

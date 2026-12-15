@@ -105,10 +105,9 @@ func TestBufferedFlow(t *testing.T) {
 		requireNoBuffer(ctx, t, env, tr, report)
 	})
 
-	// A receiver that rejects the message makes the exec tx land failed after InProgress, which
-	// leaves the on-chain mark for manual execution. The reader caches the attempt but cannot
-	// simulate an oversized message, so the attempt does not stop the message.
-	t.Run("receiver revert lands a failed attempt that does not stop the message", func(t *testing.T) {
+	// A receiver that rejects the message lands a failed exec tx after InProgress. The
+	// reader classifies it from the tx logs: a receiver failure is terminal for the pool.
+	t.Run("receiver revert lands a failed attempt that is terminal for the pool", func(t *testing.T) {
 		dr := newDestinationReader(ctx, t, rpcClient, tr.FeePayer())
 		setRejectAll(ctx, t, env, true)
 		rejecting := true
@@ -132,13 +131,15 @@ func TestBufferedFlow(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, report.CCVData, attempts[0].Report.CCVData, "the cached attempt carries the transmitted CCV data")
 		require.Equal(t, uint64(report.Message.ExecutionGasLimit), attempts[0].TransactionGasLimit.Uint64(), "the cached attempt carries the honest gas limit")
+		require.Equal(t, report.Message.Receiver.Bytes(), attempts[0].FailureData, "the cached attempt attributes the failure to the receiver program")
 		ccv := protocol.UnknownAddress(config.CommitteeVerifierProgram.Bytes())
 		check, err := dr.HasHonestAttempt(ctx, report.Message,
 			[]protocol.VerifierResult{{VerifierDestAddress: ccv, CCVData: report.CCVData[0]}},
 			protocol.CCVAddressInfo{RequiredCCVs: []protocol.UnknownAddress{ccv}})
 		require.NoError(t, err)
-		require.False(t, check.Honest)
-		require.True(t, check.NotHonestAttemptExists)
+		require.True(t, check.Honest)
+		require.True(t, check.HonestAttemptFailed)
+		require.False(t, check.NotHonestAttemptExists)
 
 		setRejectAll(ctx, t, env, false)
 		rejecting = false

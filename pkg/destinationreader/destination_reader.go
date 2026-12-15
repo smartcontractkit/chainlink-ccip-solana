@@ -358,14 +358,10 @@ func (d *DestinationReader) CheckHealth(_ protocol.ChainSelector) error {
 // on-chain selection order, the first `threshold` configured entries present in
 // the attempt are selected, and their slots' blobs must all be valid.
 //
-// A successful match is skip evidence. A failed match proves nothing (InProgress fires
-// before verification) and only triggers a simulation of this executor's own submission.
-// The simulation classifies a failure by the position of the failing instruction in the
-// transaction. An instruction error at the execute_v2 position is skip evidence and the
-// message needs manual execution; a revert there matches an on-chain FAILURE on EVM, and
-// a compute budget shortfall at that position counts too, even if InProgress never fired.
-// An error at another position, or a transaction level error, returns an error so the
-// executor retries. A simulation that cannot run fails open and does not hold the message.
+// A successful match is terminal evidence. A failed match is classified from the failed tx's
+// cached logs (FailureData holds the first failing program): only a failure at the
+// message's receiver program is terminal, mirroring the EVM offramp's ReceiverError;
+// every other failure stays retryable (first-ranked executor only).
 func (d *DestinationReader) HasHonestAttempt(ctx context.Context, message protocol.Message, verifierResults []protocol.VerifierResult, ccvAddressInfo protocol.CCVAddressInfo) (chainaccess.HonestAttemptCheck, error) {
 	msgID, err := message.MessageID()
 	if err != nil {
@@ -404,21 +400,34 @@ func (d *DestinationReader) HasHonestAttempt(ctx context.Context, message protoc
 		return chainaccess.HonestAttemptCheck{Honest: true}, nil
 	}
 
-	if slices.ContainsFunc(failed, match) {
-		if simErr := d.simulateExecutionAttempt(ctx, message, verifierResults, ccvAddressInfo); simErr != nil {
-			if errors.Is(simErr, errSimulatedExecutionReverted) {
-				d.lggr.Warnw("execute_v2 simulation reverted, message needs manual execution",
-					"messageID", msgID, "err", simErr)
-				return chainaccess.HonestAttemptCheck{Honest: true, HonestAttemptFailed: true}, nil
-			}
-			if errors.Is(simErr, errSimulatedExecutionFailed) {
-				return chainaccess.HonestAttemptCheck{}, fmt.Errorf("execution attempt simulation: %w", simErr)
-			}
-			d.lggr.Warnw("execution attempt simulation could not run, proceeding with submission",
-				"messageID", msgID, "err", simErr)
+	if receiver, ok := messageReceiverProgram(message); ok {
+		// No simulation: FailureData already holds the cached tx's first failing program.
+		// A receiver failure is terminal and never retried (EVM parity: chainlink-ccv/integration/pkg/executionchecker/execution_checker.go:88).
+		failedAtReceiver := func(attempt protocol.ExecutionAttempt) bool {
+			return match(attempt) &&
+				len(attempt.FailureData) == solana.PublicKeyLength &&
+				solana.PublicKeyFromBytes(attempt.FailureData).Equals(receiver)
+		}
+		if slices.ContainsFunc(failed, failedAtReceiver) {
+			d.lggr.Warnw("failed honest attempt reverted at the receiver program, message needs manual execution",
+				"messageID", msgID)
+			return chainaccess.HonestAttemptCheck{Honest: true, HonestAttemptFailed: true}, nil
 		}
 	}
 	return chainaccess.HonestAttemptCheck{NotHonestAttemptExists: true}, nil
+}
+
+// messageReceiverProgram returns the message's receiver program; absent for token
+// transfers, which never call a receiver.
+func messageReceiverProgram(message protocol.Message) (solana.PublicKey, bool) {
+	if len(message.Receiver) != solana.PublicKeyLength {
+		return solana.PublicKey{}, false
+	}
+	pk := solana.PublicKeyFromBytes(message.Receiver)
+	if pk.IsZero() {
+		return solana.PublicKey{}, false
+	}
+	return pk, true
 }
 
 // hasHonestGasLimit reports whether the attempt supplied the CU budget an honest

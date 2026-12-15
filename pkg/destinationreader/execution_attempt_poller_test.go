@@ -454,6 +454,91 @@ func TestExecutionAttemptPoller_IngestPipeline(t *testing.T) {
 	}
 }
 
+// The poller caches the first failing program in FailureData, but only for an instruction
+// error at an execute_v2 position.
+func TestExecutionAttemptPoller_FailedExecAttribution(t *testing.T) {
+	t.Parallel()
+	const destSel = protocol.ChainSelector(9837465928374658293)
+	offrampProgramID := testOfframpProgramID
+	msg := buildTestMessage(t, destSel)
+	msgID, err := msg.MessageID()
+	require.NoError(t, err)
+
+	verifierResults := [][]byte{{0xaa, 0xaa}, {0xbb, 0xbb}}
+	const cuLimit uint32 = 200_000
+	sig := solana.Signature{0x01, 0x02, 0x03}
+	receiver := solana.NewWallet().PublicKey()
+	// buildExecuteV2Tx puts the compute-budget ix first, so execute_v2 is at index 1.
+	execIxErr := map[string]any{"InstructionError": []any{float64(1), "Custom"}}
+
+	tests := []struct {
+		name    string
+		metaErr any
+		logs    []string
+		want    []byte
+	}{
+		{
+			name:    "receiver_cpi_failure",
+			metaErr: execIxErr,
+			logs: []string{
+				"Program " + offrampProgramID.String() + " invoke [1]",
+				"Program " + receiver.String() + " invoke [2]",
+				"Program " + receiver.String() + " failed: custom program error: 0xbc4",
+				"Program " + offrampProgramID.String() + " failed: custom program error: 0xbc4",
+			},
+			want: receiver.Bytes(),
+		},
+		{
+			name:    "offramp_failure_without_cpi",
+			metaErr: execIxErr,
+			logs: []string{
+				"Program " + offrampProgramID.String() + " failed: custom program error: 0x1780",
+			},
+			want: offrampProgramID.Bytes(),
+		},
+		{name: "instruction_error_without_logs_stays_unattributed", metaErr: execIxErr, logs: nil, want: nil},
+		{
+			name:    "compute_budget_kill_stays_unattributed",
+			metaErr: "ComputationalBudgetExceeded",
+			logs:    []string{"Program " + receiver.String() + " consumed 200000 of 200000 compute units"},
+			want:    nil,
+		},
+		{
+			name:    "instruction_error_at_other_position_stays_unattributed",
+			metaErr: map[string]any{"InstructionError": []any{float64(0), "Custom"}},
+			logs:    []string{"Program " + receiver.String() + " failed: custom program error: 0xbc4"},
+			want:    nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rpcFake := newMockRPCPollerTxOnly(t, func(_ context.Context, gotSig solana.Signature) (*rpc.GetTransactionResult, error) {
+				require.Equal(t, sig, gotSig)
+				tx := buildExecuteV2Tx(t, offrampProgramID, msg, verifierResults, cuLimit)
+				res := buildTxResult(t, tx, tc.metaErr)
+				res.Meta.LogMessages = tc.logs
+				return res, nil
+			})
+			p := newTestPoller(t, newDefaultLogPollerForDest(t), rpcFake, offrampProgramID)
+
+			err := p.ingestEvent(context.Background(), logpoller.Event{
+				Data:        encodeExecutionStateChangedV2Event(t, ccip_offramp.ExecutionStateChangedV2{MessageId: msgID, State: ccip_offramp.MessageExecutionState_InProgress}),
+				TxSignature: sig,
+			})
+			require.NoError(t, err)
+
+			successful, failedAttempts := p.getAttemptsByOutcome(msgID)
+			require.Empty(t, successful, "failed attempts must not land in the successful cache")
+			require.Len(t, failedAttempts, 1)
+			attempt := failedAttempts[0]
+			require.True(t, attempt.Failed)
+			require.Equal(t, tc.want, attempt.FailureData)
+		})
+	}
+}
+
 func TestExecutionAttemptPoller_IngestMatchesBatchedExecuteV2(t *testing.T) {
 	t.Parallel()
 	const destSel = protocol.ChainSelector(9837465928374658293)

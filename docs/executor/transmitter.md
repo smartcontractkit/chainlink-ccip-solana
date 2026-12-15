@@ -136,8 +136,8 @@ The transmitter does not simulate `execute_v2` before it sends it.
 A program error usually lands as a failed tx, and the transmitter returns a retryable error.
 The tx can also not land, because the `txm` simulation after the first broadcast stops further broadcasts.
 When the error happens after the `InProgress` event, the failed tx is the on-chain trace of the attempt, and the message can be executed manually.
-The destination reader caches the failed attempt, but it cannot simulate an oversized message, so it reports the attempt as not honest.
-The upstream executor then lets only the first-ranked executor of the pool retry the message until it expires.
+The destination reader classifies the failed attempt from the tx's own logs: only a failure at the message's receiver program is non-retryable, mirroring the EVM offramp where only a `ReceiverError` is terminal, and no simulation involved.
+every other failure (rate limit, token pool, compute budget) is not honest, so executors retry the message until it expires.
 A failure before the first verify CPI leaves no CCV data in the tx, so the reader caches nothing, and every executor of the pool keeps retrying.
 
 The sender controls up to 64 messaging accounts through the dest blob, so a sender can cause `TooManyAccountLocks` or `MaxLoadedAccountsDataSizeExceeded`.
@@ -225,7 +225,7 @@ The transmitter key must have funds on the target chain. The key is the fee paye
 | `transmitter_test.go` | Canceled startup, encoding errors, the input checks, oversized tx detection, and the compute unit limit |
 | `config_test.go` | Defaults, validation, and TOML decoding |
 | `leak_test.go` | Goroutine leaks, `Close` idempotency, and rejection after `Close` |
-| `integration-tests/transmitter` | The buffered flow against a local validator: a valid message, terminal dest blobs rejected before any write, failed exec txs that close the buffer, and a receiver revert that the destination reader caches but does not treat as honest |
+| `integration-tests/transmitter` | The buffered flow against a local validator: a valid message, terminal dest blobs rejected before any write, failed exec txs that close the buffer, and a receiver revert that the destination reader classifies as terminal for the pool |
 
 Run the unit tests:
 

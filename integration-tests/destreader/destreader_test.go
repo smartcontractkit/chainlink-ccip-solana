@@ -3,20 +3,16 @@ package destreader
 import (
 	"context"
 	"maps"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gagliardetto/solana-go"
-	computebudget "github.com/gagliardetto/solana-go/programs/compute-budget"
 	"github.com/gagliardetto/solana-go/rpc"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	commonconfig "github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
-	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/committee_verifier"
@@ -307,10 +303,8 @@ func (c directRPC) GetTransaction(ctx context.Context, sig solana.Signature) (*r
 }
 
 // TestDestinationReader_PlantThenHonest pins the failed-attempt handling end to end.
-// An execute_v2 that reverts after emitting InProgress (the signers are not in the
-// configured set, so the verify CPI fails) is cached as a failed attempt, but it is
-// not skip evidence: its blobs are not the executor's, so it never triggers a
-// simulation. The executor's own attempt then succeeds and is terminal evidence.
+// A planted execute_v2 with foreign blobs that fails is not terminal evidence; the
+// executor's own attempt then succeeds and is terminal evidence.
 func TestDestinationReader_PlantThenHonest(t *testing.T) {
 	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
 	ctx := env.Ctx()
@@ -320,11 +314,10 @@ func TestDestinationReader_PlantThenHonest(t *testing.T) {
 	ccvSigners := configureCommitteeVerifier(ctx, t, client)
 	msg, encoded, validResults := newSignedMessage(t, ccvSigners)
 
-	simRPC := &simCountingRPC{RPCClient: directRPC{client}}
 	dr, err := destinationreader.NewDestinationReader(destinationreader.Params{
 		Lggr:             lggr,
 		ChainSelector:    msg.DestChainSelector,
-		RPC:              simRPC,
+		RPC:              directRPC{client},
 		OfframpProgramID: config.CcipOfframpProgram,
 		RMNRemoteAddress: config.RMNRemoteProgram,
 		LogPoller:        newOfframpLogPoller(t, client),
@@ -372,8 +365,7 @@ func TestDestinationReader_PlantThenHonest(t *testing.T) {
 
 	honest, err := dr.HasHonestAttempt(ctx, msg, honestResults, ccvInfo)
 	require.NoError(t, err)
-	require.False(t, honest.Honest, "a failed attempt with foreign blobs is not skip evidence")
-	require.Zero(t, simRPC.sims.Load(), "no simulation without a matching failed attempt")
+	require.False(t, honest.Honest, "a failed attempt with foreign blobs is not terminal evidence")
 
 	// The honest attempt lands and becomes terminal evidence.
 	honestResolved, err := ccip.ResolveExecAccounts(ctx, client, config.CcipOfframpProgram, ccip_offramp.ExecutionInputsV2{
@@ -401,34 +393,32 @@ func TestDestinationReader_PlantThenHonest(t *testing.T) {
 	honest, err = dr.HasHonestAttempt(ctx, msg, honestResults, ccvInfo)
 	require.NoError(t, err)
 	require.True(t, honest.Honest, "the successful attempt is terminal evidence")
-	require.Zero(t, simRPC.sims.Load(), "a successful attempt short-circuits before simulation")
 }
 
-// TestDestinationReader_VerificationRevertIsHonest pins that a matching failed attempt is
-// skip evidence when the executor's own simulation reverts in CCV verification, as on EVM.
-func TestDestinationReader_VerificationRevertIsHonest(t *testing.T) {
+// TestDestinationReader_VerificationRevertIsNotHonest pins that a matching failed attempt
+// is not terminal evidence when the CCV verification reverts: the failure is not at the
+// receiver, so the executor retries (EVM parity: only a receiver-caused failure stops the pool).
+func TestDestinationReader_VerificationRevertIsNotHonest(t *testing.T) {
 	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
 
 	ccvSigners := newCommitteeSigners(t)
-	// Without the data payload the tx fits inline with 3 signatures, so the reader simulates it.
+	// Without the data payload the tx fits inline.
 	msg := testutils.MinimalMessageV1(config.EvmChainSelector)
 	msg.Data, msg.DataLength = nil, 0
 	msg, encoded, results := signMessage(t, ccvSigners, msg)
 
-	simRPC := &simCountingRPC{RPCClient: directRPC{client}}
 	dr, err := destinationreader.NewDestinationReader(destinationreader.Params{
 		Lggr:             lggr,
 		ChainSelector:    msg.DestChainSelector,
-		RPC:              simRPC,
+		RPC:              directRPC{client},
 		OfframpProgramID: config.CcipOfframpProgram,
 		RMNRemoteAddress: config.RMNRemoteProgram,
 		LogPoller:        newOfframpLogPoller(t, client),
 	})
 	require.NoError(t, err)
-	dr.SetSimulationFeePayer(testutils.User.PublicKey())
 	require.NoError(t, dr.Start(ctx))
 	t.Cleanup(func() { require.NoError(t, dr.Close()) })
 
@@ -455,8 +445,8 @@ func TestDestinationReader_VerificationRevertIsHonest(t *testing.T) {
 
 	honest, err := dr.HasHonestAttempt(ctx, msg, honestResults, ccvInfo)
 	require.NoError(t, err)
-	require.True(t, honest.Honest, "a verification revert in the simulation is skip evidence")
-	require.Positive(t, simRPC.sims.Load(), "a matching failed attempt must trigger a simulation")
+	require.False(t, honest.Honest, "a failure at the CCV program is not terminal evidence")
+	require.True(t, honest.NotHonestAttemptExists)
 
 	configureCommitteeVerifierSigners(ctx, t, client, ccvSigners)
 
@@ -477,15 +467,10 @@ func TestDestinationReader_VerificationRevertIsHonest(t *testing.T) {
 	}, 30*time.Second, 500*time.Millisecond, "the successful attempt is terminal evidence")
 }
 
-// TestDestinationReader_ReceiverRevertIsHonest pins that a matching failed attempt is skip
-// evidence when the executor's own simulation reverts in the receiver, as on EVM, and that
-// the same message is not skipped when the simulation cannot run.
+// TestDestinationReader_ReceiverRevertIsHonest pins that a matching failed attempt is
+// terminal evidence when the receiver program rejects the message, classified from the
+// landed tx logs with no simulation.
 func TestDestinationReader_ReceiverRevertIsHonest(t *testing.T) {
-	t.Run("funded_fee_payer", func(t *testing.T) { testReceiverRevert(t, testutils.User.PublicKey(), true) })
-	t.Run("unfunded_fee_payer", func(t *testing.T) { testReceiverRevert(t, solana.NewWallet().PublicKey(), false) })
-}
-
-func testReceiverRevert(t *testing.T, simFeePayer solana.PublicKey, wantHonest bool) {
 	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
 	ctx := env.Ctx()
 	client := env.Client
@@ -502,17 +487,15 @@ func testReceiverRevert(t *testing.T, simFeePayer solana.PublicKey, wantHonest b
 	require.NoError(t, err)
 	testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{rejectIx}, testutils.User, config.DefaultCommitment)
 
-	simRPC := &simCountingRPC{RPCClient: directRPC{client}}
 	dr, err := destinationreader.NewDestinationReader(destinationreader.Params{
 		Lggr:             lggr,
 		ChainSelector:    msg.DestChainSelector,
-		RPC:              simRPC,
+		RPC:              directRPC{client},
 		OfframpProgramID: config.CcipOfframpProgram,
 		RMNRemoteAddress: config.RMNRemoteProgram,
 		LogPoller:        newOfframpLogPoller(t, client),
 	})
 	require.NoError(t, err)
-	dr.SetSimulationFeePayer(simFeePayer)
 	require.NoError(t, dr.Start(ctx))
 	t.Cleanup(func() { require.NoError(t, dr.Close()) })
 
@@ -537,17 +520,16 @@ func testReceiverRevert(t *testing.T, simFeePayer solana.PublicKey, wantHonest b
 		return pollErr == nil && len(attempts) == 1
 	}, 30*time.Second, 500*time.Millisecond, "the failed attempt must be cached")
 
-	// An unfunded fee payer fails account resolution, which must not skip the message.
 	honest, err := dr.HasHonestAttempt(ctx, msg, honestResults, ccvInfo)
 	require.NoError(t, err)
-	require.Equal(t, wantHonest, honest.Honest)
-	require.Positive(t, simRPC.sims.Load(), "a matching failed attempt must trigger a simulation")
+	require.True(t, honest.Honest, "a failure at the receiver program is terminal evidence")
+	require.True(t, honest.HonestAttemptFailed)
+	require.False(t, honest.NotHonestAttemptExists)
 }
 
 // TestDestinationReader_AppendedInstructionFailureIsNotHonest pins that a failed attempt
-// is not skip evidence when the executor's own execute_v2 simulation passes. The failed
-// attempt includes a valid execute_v2 followed by a failing instruction, which is a cheap
-// way to emit InProgress and Success and still fail the transaction.
+// is not terminal evidence when a trailing instruction fails the tx after a successful
+// execute_v2: the tx error is not at an execute_v2 position, so the executor retries.
 func TestDestinationReader_AppendedInstructionFailureIsNotHonest(t *testing.T) {
 	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
 	ctx := env.Ctx()
@@ -560,17 +542,15 @@ func TestDestinationReader_AppendedInstructionFailureIsNotHonest(t *testing.T) {
 	msg.Data, msg.DataLength = nil, 0
 	msg, encoded, results := signMessage(t, ccvSigners, msg)
 
-	simRPC := &simCountingRPC{RPCClient: directRPC{client}}
 	dr, err := destinationreader.NewDestinationReader(destinationreader.Params{
 		Lggr:             lggr,
 		ChainSelector:    msg.DestChainSelector,
-		RPC:              simRPC,
+		RPC:              directRPC{client},
 		OfframpProgramID: config.CcipOfframpProgram,
 		RMNRemoteAddress: config.RMNRemoteProgram,
 		LogPoller:        newOfframpLogPoller(t, client),
 	})
 	require.NoError(t, err)
-	dr.SetSimulationFeePayer(testutils.User.PublicKey())
 	require.NoError(t, dr.Start(ctx))
 	t.Cleanup(func() { require.NoError(t, dr.Close()) })
 
@@ -603,17 +583,8 @@ func TestDestinationReader_AppendedInstructionFailureIsNotHonest(t *testing.T) {
 
 	honest, err := dr.HasHonestAttempt(ctx, msg, honestResults, ccvInfo)
 	require.NoError(t, err)
-	require.False(t, honest.Honest, "a passing simulation must not trust the failed attempt")
-	require.Positive(t, simRPC.sims.Load(), "a matching failed attempt must trigger a simulation")
-	// The execute simulation itself must have run and returned a successful
-	// result. A resolver failure also gives a positive total and must not
-	// satisfy this check.
-	require.Equal(t, int32(1), simRPC.executeSims.Load(), "exactly one execute simulation must run")
-	res := simRPC.executeRes()
-	require.NotNil(t, res, "the execute simulation must return a response")
-	require.NotNil(t, res.Value, "the execute simulation must return a result")
-	require.NoError(t, simRPC.executeRPCErr(), "the execute simulation must not fail on the RPC call")
-	require.Nil(t, res.Value.Err, "the execute simulation must succeed on-chain")
+	require.False(t, honest.Honest, "a failure at a trailing instruction is not terminal evidence")
+	require.True(t, honest.NotHonestAttemptExists)
 }
 
 const committeeThreshold = 3
@@ -692,56 +663,4 @@ func newOfframpLogPoller(t *testing.T, client *rpc.Client) logpoller.Service {
 	lp, err := logpoller.NewService(client, config.CcipOfframpProgram, "destreader-integration", logger.TestSugared(t), cfg)
 	require.NoError(t, err)
 	return lp
-}
-
-// simCountingRPC counts simulations so tests can assert none happened, and
-// tracks the execute simulation separately: only the execute simulation tx
-// carries a compute-budget SetComputeUnitPrice instruction. The account
-// resolver's read-only round carries limit and heap-frame instructions only,
-// so a resolver error cannot satisfy the execute assertions.
-type simCountingRPC struct {
-	destinationreader.RPCClient
-	sims        atomic.Int32
-	executeSims atomic.Int32
-	mu          sync.Mutex
-	execRes     *rpc.SimulateTransactionResponse
-	execRPCErr  error
-}
-
-func (c *simCountingRPC) SimulateTransactionWithOpts(ctx context.Context, tx *solana.Transaction, opts *rpc.SimulateTransactionOpts) (*rpc.SimulateTransactionResponse, error) {
-	c.sims.Add(1)
-	res, err := c.RPCClient.SimulateTransactionWithOpts(ctx, tx, opts)
-	if hasComputeUnitPriceIx(tx) {
-		c.executeSims.Add(1)
-		c.mu.Lock()
-		c.execRes, c.execRPCErr = res, err
-		c.mu.Unlock()
-	}
-	return res, err
-}
-
-func (c *simCountingRPC) executeRPCErr() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.execRPCErr
-}
-
-func (c *simCountingRPC) executeRes() *rpc.SimulateTransactionResponse {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.execRes
-}
-
-// hasComputeUnitPriceIx reports whether the tx carries a compute-budget
-// SetComputeUnitPrice instruction.
-func hasComputeUnitPriceIx(tx *solana.Transaction) bool {
-	for _, ix := range tx.Message.Instructions {
-		if !tx.Message.AccountKeys[ix.ProgramIDIndex].Equals(computebudget.ProgramID) {
-			continue
-		}
-		if _, err := fees.ParseComputeUnitPrice([]byte(ix.Data)); err == nil {
-			return true
-		}
-	}
-	return false
 }
