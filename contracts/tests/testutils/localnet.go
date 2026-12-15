@@ -26,6 +26,10 @@ var DefaultValidatorFlags = []string{
 // Shared by contract tests (DeployAllPrograms) and devenv (DeployLocalNetwork).
 func NewLocalValidator(ctx context.Context, input *blockchain.Input) (*blockchain.Output, error) {
 	input.Type = "solana"
+	if input.Image == "" {
+		// Match the native image built by make build-solana-validator-image.
+		input.Image = "solana-validator:agave-4.4.1"
+	}
 	input.DockerCmdParamsOverrides = append(DefaultValidatorFlags, input.DockerCmdParamsOverrides...)
 
 	// Assign a random free port when not explicitly set to avoid collisions
