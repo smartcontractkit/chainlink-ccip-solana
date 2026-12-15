@@ -43,7 +43,6 @@ const (
 	// warnAttemptsPerMessage logs when one messageID accumulates unusually many attempts
 	// (re-ingestion from a held cursor). maxAttemptsPerMessage hard-caps the slice,
 	// newest entries win so memory stays bounded under sustained transient failures.
-	// Failed attempts only trigger a simulation, so a small cap is enough for them.
 	warnAttemptsPerMessage      = 10
 	maxAttemptsPerMessage       = 50
 	maxFailedAttemptsPerMessage = 5
@@ -732,7 +731,7 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 		if dErr == nil {
 			if failed {
 				attempt.Failed = true
-				attempt.FailureData = p.failedExecProgram(tx, txRes) // storing the first failing program, which is used to check against receiver address during HasHonestAttempt()
+				attempt.FailureData = p.failedExecProgram(tx, txRes, execIxIndex, attempt.Report.Message) // storing the first failing program, which is used to check against receiver address during HasHonestAttempt()
 			}
 			return attempt, failed, nil
 		}
@@ -741,17 +740,20 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 	return protocol.ExecutionAttempt{}, false, errors.Join(errs...)
 }
 
-// failedExecProgram returns the program that caused the failed exec tx. Only an
-// instruction error at an execute_v2 position is attributed; a tx-level compute-budget
-// kill stays unattributed so it remains retryable.
-func (p *ExecutionAttemptPoller) failedExecProgram(tx *solana.Transaction, txRes *rpc.GetTransactionResult) []byte {
-	if !ccip.ExecuteV2InstructionReverted(tx, p.offrampProgramID, txRes.Meta.Err) {
+// failedExecProgram returns the program that caused the execute_v2 at execIxIndex to fail.
+// The examine the first ccip_receive call, other instructions remain retryable.
+func (p *ExecutionAttemptPoller) failedExecProgram(tx *solana.Transaction, txRes *rpc.GetTransactionResult, execIxIndex int, message protocol.Message) []byte {
+	if !ccip.ExecuteV2InstructionReverted(tx, p.offrampProgramID, execIxIndex, txRes.Meta.Err) {
 		return nil
 	}
-	if failing, ok := ccip.FirstFailingProgram(txRes.Meta.LogMessages); ok {
-		return failing.Bytes()
+	failing, inCallback, ok := ccip.FirstFailureAttribution(txRes.Meta.LogMessages)
+	if !ok {
+		return nil
 	}
-	return nil
+	if receiver, ok := messageReceiverProgram(message); ok && failing.Equals(receiver) && !inCallback {
+		return nil
+	}
+	return failing.Bytes()
 }
 
 // decodeExecuteV2Instruction decodes the ExecuteV2 ix at execIxIndex and returns an error

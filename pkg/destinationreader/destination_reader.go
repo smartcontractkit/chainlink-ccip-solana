@@ -362,7 +362,7 @@ func (d *DestinationReader) CheckHealth(_ protocol.ChainSelector) error {
 // cached logs (FailureData holds the first failing program): only a failure at the
 // message's receiver program is terminal, mirroring the EVM offramp's ReceiverError;
 // every other failure stays retryable (first-ranked executor only).
-func (d *DestinationReader) HasHonestAttempt(ctx context.Context, message protocol.Message, verifierResults []protocol.VerifierResult, ccvAddressInfo protocol.CCVAddressInfo) (chainaccess.HonestAttemptCheck, error) {
+func (d *DestinationReader) HasHonestAttempt(_ context.Context, message protocol.Message, verifierResults []protocol.VerifierResult, ccvAddressInfo protocol.CCVAddressInfo) (chainaccess.HonestAttemptCheck, error) {
 	msgID, err := message.MessageID()
 	if err != nil {
 		return chainaccess.HonestAttemptCheck{}, fmt.Errorf("compute message ID: %w", err)
@@ -400,27 +400,23 @@ func (d *DestinationReader) HasHonestAttempt(ctx context.Context, message protoc
 		return chainaccess.HonestAttemptCheck{Honest: true}, nil
 	}
 
-	if receiver, ok := messageReceiverProgram(message); ok {
-		// No simulation: FailureData already holds the cached tx's first failing program.
-		// A receiver failure is terminal and never retried (EVM parity: chainlink-ccv/integration/pkg/executionchecker/execution_checker.go:88).
-		failedAtReceiver := func(attempt protocol.ExecutionAttempt) bool {
-			return match(attempt) &&
-				len(attempt.FailureData) == solana.PublicKeyLength &&
-				solana.PublicKeyFromBytes(attempt.FailureData).Equals(receiver)
-		}
-		if slices.ContainsFunc(failed, failedAtReceiver) {
-			d.lggr.Warnw("failed honest attempt reverted at the receiver program, message needs manual execution",
-				"messageID", msgID)
-			return chainaccess.HonestAttemptCheck{Honest: true, HonestAttemptFailed: true}, nil
-		}
+	// No simulation: FailureData already holds the cached tx's first failing program.
+	// A receiver failure is terminal and never retried (EVM parity: chainlink-ccv/integration/pkg/executionchecker/execution_checker.go:88).
+	failedAtReceiver := func(attempt protocol.ExecutionAttempt) bool {
+		return match(attempt) && isReceiverFailure(message, attempt)
+	}
+	if slices.ContainsFunc(failed, failedAtReceiver) {
+		d.lggr.Warnw("failed honest attempt reverted at the receiver program, executor should not retry",
+			"messageID", msgID)
+		return chainaccess.HonestAttemptCheck{Honest: true, HonestAttemptFailed: true}, nil
 	}
 	return chainaccess.HonestAttemptCheck{NotHonestAttemptExists: true}, nil
 }
 
-// messageReceiverProgram returns the message's receiver program; absent for token
-// transfers, which never call a receiver.
+// messageReceiverProgram returns the receiver program only when the message requests a callback.
 func messageReceiverProgram(message protocol.Message) (solana.PublicKey, bool) {
-	if len(message.Receiver) != solana.PublicKeyLength {
+	if len(message.Receiver) != solana.PublicKeyLength ||
+		(len(message.Data) == 0 && message.CcipReceiveGasLimit == 0) {
 		return solana.PublicKey{}, false
 	}
 	pk := solana.PublicKeyFromBytes(message.Receiver)
@@ -428,6 +424,13 @@ func messageReceiverProgram(message protocol.Message) (solana.PublicKey, bool) {
 		return solana.PublicKey{}, false
 	}
 	return pk, true
+}
+
+func isReceiverFailure(message protocol.Message, attempt protocol.ExecutionAttempt) bool {
+	receiver, ok := messageReceiverProgram(message)
+	return ok &&
+		len(attempt.FailureData) == solana.PublicKeyLength &&
+		solana.PublicKeyFromBytes(attempt.FailureData).Equals(receiver)
 }
 
 // hasHonestGasLimit reports whether the attempt supplied the CU budget an honest

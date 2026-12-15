@@ -136,8 +136,9 @@ The transmitter does not simulate `execute_v2` before it sends it.
 A program error usually lands as a failed tx, and the transmitter returns a retryable error.
 The tx can also not land, because the `txm` simulation after the first broadcast stops further broadcasts.
 When the error happens after the `InProgress` event, the failed tx is the on-chain trace of the attempt, and the message can be executed manually.
-The destination reader classifies the failed attempt from the tx's own logs: only a failure at the message's receiver program is non-retryable, mirroring the EVM offramp where only a `ReceiverError` is terminal, and no simulation involved.
-every other failure (rate limit, token pool, compute budget) is not honest, so executors retry the message until it expires.
+The destination reader classifies the failed attempt from the tx's own logs without simulation.
+Only a receiver-program failure after `ccip_receive` starts is non-retryable, mirroring the EVM offramp's `ReceiverError`.
+Receiver CCV-query failures and every other failure (rate limit, token pool, compute budget) stay retryable until the message expires.
 A failure before the first verify CPI leaves no CCV data in the tx, so the reader caches nothing, and every executor of the pool keeps retrying.
 
 The sender controls up to 64 messaging accounts through the dest blob, so a sender can cause `TooManyAccountLocks` or `MaxLoadedAccountsDataSizeExceeded`.

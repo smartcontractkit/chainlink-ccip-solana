@@ -45,11 +45,31 @@ func TestHasHonestAttempt_FailedAttemptClassification(t *testing.T) {
 	tests := []struct {
 		name    string
 		failing solana.PublicKey
+		mutate  func(*protocol.Message)
 		want    bool
 	}{
 		{name: "receiver failure is terminal", failing: receiver, want: true},
 		{name: "offramp failure stays retryable", failing: otherProgram, want: false},
 		{name: "unattributed failure stays retryable", failing: solana.PublicKey{}, want: false},
+		{
+			name:    "no callback stays retryable",
+			failing: receiver,
+			mutate: func(msg *protocol.Message) {
+				msg.Data = nil
+				msg.DataLength = 0
+			},
+			want: false,
+		},
+		{
+			name:    "callback gas without data is terminal",
+			failing: receiver,
+			mutate: func(msg *protocol.Message) {
+				msg.Data = nil
+				msg.DataLength = 0
+				msg.CcipReceiveGasLimit = 1
+			},
+			want: true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,6 +77,9 @@ func TestHasHonestAttempt_FailedAttemptClassification(t *testing.T) {
 			msg := buildTestMessage(t, destSel)
 			msg.Receiver = receiver.Bytes()
 			msg.ExecutionGasLimit = 200_000
+			if tc.mutate != nil {
+				tc.mutate(&msg)
+			}
 
 			rpcClient, calls := newSimClient(t)
 			dr := newReaderWithRPC(t, rpcClient, true)

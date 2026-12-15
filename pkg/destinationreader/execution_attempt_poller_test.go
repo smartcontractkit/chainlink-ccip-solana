@@ -455,36 +455,57 @@ func TestExecutionAttemptPoller_IngestPipeline(t *testing.T) {
 }
 
 // The poller caches the first failing program in FailureData, but only for an instruction
-// error at an execute_v2 position.
+// error at the matched execute_v2 index.
 func TestExecutionAttemptPoller_FailedExecAttribution(t *testing.T) {
 	t.Parallel()
 	const destSel = protocol.ChainSelector(9837465928374658293)
 	offrampProgramID := testOfframpProgramID
+	receiver := solana.NewWallet().PublicKey()
+	tokenProgram := solana.NewWallet().PublicKey()
 	msg := buildTestMessage(t, destSel)
+	msg.Receiver = receiver.Bytes()
 	msgID, err := msg.MessageID()
 	require.NoError(t, err)
 
 	verifierResults := [][]byte{{0xaa, 0xaa}, {0xbb, 0xbb}}
 	const cuLimit uint32 = 200_000
 	sig := solana.Signature{0x01, 0x02, 0x03}
-	receiver := solana.NewWallet().PublicKey()
 	// buildExecuteV2Tx puts the compute-budget ix first, so execute_v2 is at index 1.
 	execIxErr := map[string]any{"InstructionError": []any{float64(1), "Custom"}}
 
 	tests := []struct {
-		name    string
-		metaErr any
-		logs    []string
-		want    []byte
+		name            string
+		metaErr         any
+		logs            []string
+		batchSecondExec bool
+		want            []byte
 	}{
 		{
 			name:    "receiver_cpi_failure",
 			metaErr: execIxErr,
 			logs: []string{
 				"Program " + offrampProgramID.String() + " invoke [1]",
+				"Program log: Instruction: ExecuteV2",
 				"Program " + receiver.String() + " invoke [2]",
+				"Program log: Instruction: CcipReceive",
 				"Program " + receiver.String() + " failed: custom program error: 0xbc4",
 				"Program " + offrampProgramID.String() + " failed: custom program error: 0xbc4",
+			},
+			want: receiver.Bytes(),
+		},
+		{
+			// A token CPI rejection propagated by the callback is terminal too.
+			name:    "nested_receiver_cpi_failure",
+			metaErr: execIxErr,
+			logs: []string{
+				"Program " + offrampProgramID.String() + " invoke [1]",
+				"Program log: Instruction: ExecuteV2",
+				"Program " + receiver.String() + " invoke [2]",
+				"Program log: Instruction: CcipReceive",
+				"Program " + tokenProgram.String() + " invoke [3]",
+				"Program " + tokenProgram.String() + " failed: custom program error: 0x1",
+				"Program " + receiver.String() + " failed: custom program error: 0x1",
+				"Program " + offrampProgramID.String() + " failed: custom program error: 0x1",
 			},
 			want: receiver.Bytes(),
 		},
@@ -496,6 +517,28 @@ func TestExecutionAttemptPoller_FailedExecAttribution(t *testing.T) {
 			},
 			want: offrampProgramID.Bytes(),
 		},
+		{
+			name:    "receiver_ccv_query_failure_stays_unattributed",
+			metaErr: execIxErr,
+			logs: []string{
+				"Program " + offrampProgramID.String() + " invoke [1]",
+				"Program log: Instruction: ExecuteV2",
+				"Program " + receiver.String() + " invoke [2]",
+				"Program log: Instruction: GetCcvsAndFinalityConfig",
+				"Program " + receiver.String() + " failed: custom program error: 0xbc4",
+				"Program " + offrampProgramID.String() + " failed: custom program error: 0xbc4",
+			},
+			want: nil,
+		},
+		{
+			name:    "instruction_compute_budget_kill_stays_unattributed",
+			metaErr: map[string]any{"InstructionError": []any{float64(1), "ComputationalBudgetExceeded"}},
+			logs: []string{
+				"Program log: Instruction: CcipReceive",
+				"Program " + receiver.String() + " failed: exceeded CUs meter at BPF instruction",
+			},
+			want: nil,
+		},
 		{name: "instruction_error_without_logs_stays_unattributed", metaErr: execIxErr, logs: nil, want: nil},
 		{
 			name:    "compute_budget_kill_stays_unattributed",
@@ -506,8 +549,21 @@ func TestExecutionAttemptPoller_FailedExecAttribution(t *testing.T) {
 		{
 			name:    "instruction_error_at_other_position_stays_unattributed",
 			metaErr: map[string]any{"InstructionError": []any{float64(0), "Custom"}},
-			logs:    []string{"Program " + receiver.String() + " failed: custom program error: 0xbc4"},
-			want:    nil,
+			logs: []string{
+				"Program log: Instruction: CcipReceive",
+				"Program " + receiver.String() + " failed: custom program error: 0xbc4",
+			},
+			want: nil,
+		},
+		{
+			name:    "later_batched_execute_failure_stays_unattributed",
+			metaErr: map[string]any{"InstructionError": []any{float64(2), "Custom"}},
+			logs: []string{
+				"Program log: Instruction: CcipReceive",
+				"Program " + receiver.String() + " failed: custom program error: 0xbc4",
+			},
+			batchSecondExec: true,
+			want:            nil,
 		},
 	}
 
@@ -517,6 +573,12 @@ func TestExecutionAttemptPoller_FailedExecAttribution(t *testing.T) {
 			rpcFake := newMockRPCPollerTxOnly(t, func(_ context.Context, gotSig solana.Signature) (*rpc.GetTransactionResult, error) {
 				require.Equal(t, sig, gotSig)
 				tx := buildExecuteV2Tx(t, offrampProgramID, msg, verifierResults, cuLimit)
+				if tc.batchSecondExec {
+					secondMsg := buildTestMessage(t, destSel)
+					secondMsg.SequenceNumber = 2
+					secondTx := buildExecuteV2Tx(t, offrampProgramID, secondMsg, verifierResults, 0)
+					tx.Message.Instructions = append(tx.Message.Instructions, secondTx.Message.Instructions...)
+				}
 				res := buildTxResult(t, tx, tc.metaErr)
 				res.Meta.LogMessages = tc.logs
 				return res, nil

@@ -3,6 +3,7 @@ package ccip
 import (
 	"bytes"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gagliardetto/solana-go"
@@ -35,10 +36,9 @@ func FindExecuteV2Instructions(tx *solana.Transaction, offrampProgramID solana.P
 	return indices
 }
 
-// ExecuteV2InstructionReverted reports whether simErr is an InstructionError at an
-// execute_v2 position. Any error detail there counts; other positions and tx-level
-// errors do not.
-func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solana.PublicKey, simErr any) bool {
+// ExecuteV2InstructionReverted reports whether simErr is an InstructionError at execIxIndex.
+// Compute-budget errors return false.
+func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solana.PublicKey, execIxIndex int, simErr any) bool {
 	errMap, ok := simErr.(map[string]any)
 	if !ok {
 		return false
@@ -47,31 +47,108 @@ func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solan
 	if !ok || len(failed) != 2 {
 		return false
 	}
+	if detail, ok := failed[1].(string); ok && detail == "ComputationalBudgetExceeded" {
+		// A compute-budget error stays retryable.
+		return false
+	}
 	index, ok := failed[0].(float64)
 	if !ok {
 		return false
 	}
-	return slices.ContainsFunc(
+	return index == float64(execIxIndex) && slices.Contains(
 		FindExecuteV2Instructions(tx, offrampProgramID),
-		func(i int) bool { return index == float64(i) },
+		execIxIndex,
 	)
 }
 
-// FirstFailingProgram returns the program of the first `Program <pubkey> failed:` log
-// line. A CPI failure logs the inner program first, so that line names the error origin.
-func FirstFailingProgram(logs []string) (solana.PublicKey, bool) {
+// FirstFailureAttribution returns the program blamed for the first `Program <pubkey> failed:`
+// log line and whether that failure sits in a receiver callback. A nested callback failure
+// maps to the depth-2 callback program: the receiver propagated the child rejection.
+// Each ExecuteV2 log resets the callback scope for batched attempts.
+func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
+	isReceiverCall := false
+	depth := 0
+	var callback solana.PublicKey // depth-2 program while its frame runs
 	for _, line := range logs {
-		rest, ok := strings.CutPrefix(line, "Program ")
-		if !ok {
+		switch line {
+		case "Program log: Instruction: ExecuteV2":
+			isReceiverCall = false
+		case "Program log: Instruction: CcipReceive",
+			"Program log: Instruction: CcipReceiveV2":
+			isReceiverCall = true
+		}
+		// Runtime lines only: msg! output carries a "Program log: " prefix, so a
+		// program cannot forge invoke/success lines to move the depth.
+		if pk, d, ok := invokedProgramFromLog(line); ok {
+			depth = d
+			if d == 2 {
+				callback = pk
+			}
 			continue
 		}
-		id, _, ok := strings.Cut(rest, " failed:")
-		if !ok {
+		if pk, ok := succeededProgramFromLog(line); ok {
+			if depth == 2 && pk.Equals(callback) {
+				callback = solana.PublicKey{}
+			}
+			depth--
 			continue
 		}
-		if pk, err := solana.PublicKeyFromBase58(id); err == nil {
-			return pk, true
+		if pk, ok := failingProgramFromLog(line); ok {
+			if isReceiverCall && depth >= 2 && !callback.IsZero() {
+				return callback, true, true
+			}
+			return pk, isReceiverCall, true
 		}
 	}
-	return solana.PublicKey{}, false
+	return solana.PublicKey{}, false, false
+}
+
+func failingProgramFromLog(line string) (solana.PublicKey, bool) {
+	rest, ok := strings.CutPrefix(line, "Program ")
+	if !ok {
+		return solana.PublicKey{}, false
+	}
+
+	id, _, ok := strings.Cut(rest, " failed:")
+	if !ok {
+		return solana.PublicKey{}, false
+	}
+
+	// id cannot be parsed into public key if log line doesn't contain "failed"
+	pk, err := solana.PublicKeyFromBase58(id)
+	return pk, err == nil
+}
+
+func invokedProgramFromLog(line string) (solana.PublicKey, int, bool) {
+	rest, ok := strings.CutPrefix(line, "Program ")
+	if !ok {
+		return solana.PublicKey{}, 0, false
+	}
+	id, depthStr, ok := strings.Cut(rest, " invoke [")
+	if !ok {
+		return solana.PublicKey{}, 0, false
+	}
+	depthStr, ok = strings.CutSuffix(depthStr, "]")
+	if !ok {
+		return solana.PublicKey{}, 0, false
+	}
+	depth, err := strconv.Atoi(depthStr)
+	if err != nil || depth < 1 {
+		return solana.PublicKey{}, 0, false
+	}
+	pk, err := solana.PublicKeyFromBase58(id)
+	return pk, depth, err == nil
+}
+
+func succeededProgramFromLog(line string) (solana.PublicKey, bool) {
+	rest, ok := strings.CutPrefix(line, "Program ")
+	if !ok {
+		return solana.PublicKey{}, false
+	}
+	id, ok := strings.CutSuffix(rest, " success")
+	if !ok {
+		return solana.PublicKey{}, false
+	}
+	pk, err := solana.PublicKeyFromBase58(id)
+	return pk, err == nil
 }
