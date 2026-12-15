@@ -47,7 +47,8 @@ func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solan
 	if !ok || len(failed) != 2 {
 		return false
 	}
-	if detail, ok := failed[1].(string); ok && detail == "ComputationalBudgetExceeded" {
+	var detail string
+	if detail, ok = failed[1].(string); ok && detail == "ComputationalBudgetExceeded" {
 		// A compute-budget error stays retryable.
 		return false
 	}
@@ -68,7 +69,7 @@ func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solan
 func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 	isReceiverCall := false
 	depth := 0
-	var callback solana.PublicKey // depth-2 program while its frame runs
+	var callback, nestedFailure solana.PublicKey // depth-2 program while its frame runs
 	for _, line := range logs {
 		switch line {
 		case "Program log: Instruction: ExecuteV2":
@@ -89,16 +90,26 @@ func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 		if pk, ok := succeededProgramFromLog(line); ok {
 			if depth == 2 && pk.Equals(callback) {
 				callback = solana.PublicKey{}
+				nestedFailure = solana.PublicKey{}
 			}
 			depth--
 			continue
 		}
 		if pk, ok := failingProgramFromLog(line); ok {
 			if isReceiverCall && depth >= 2 && !callback.IsZero() {
+				if depth > 2 {
+					// The child frame exits; the callback can handle its error and continue.
+					nestedFailure = callback
+					depth--
+					continue
+				}
 				return callback, true, true
 			}
 			return pk, isReceiverCall, true
 		}
+	}
+	if !nestedFailure.IsZero() {
+		return nestedFailure, true, true
 	}
 	return solana.PublicKey{}, false, false
 }
