@@ -34,7 +34,13 @@ make anchor-go-gen
 
 # test contracts
 make rust-tests go-tests-contracts
+
+# run the Go integration suites
+make go-integration-tests
 ```
+
+Both Go test targets build the native Agave validator image with Docker.
+Before running individual tests with `go test`, run `make build-solana-validator-image` from the repository root once and again when the pinned version changes.
 
 The custom heap allocators have extra verification that is too slow for CI and is run by
 hand:
