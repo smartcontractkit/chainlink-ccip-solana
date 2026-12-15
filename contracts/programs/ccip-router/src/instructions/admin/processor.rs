@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use anchor_lang::{prelude::*, system_program, Discriminator};
-use ccip_common::seed;
+use anchor_lang::{prelude::*, Discriminator};
+use ccip_common::{account_management, seed};
 
 use crate::{
     context::{valid_version, AllowedOfframp, ANCHOR_DISCRIMINATOR, MAX_CONFIG_V},
@@ -301,22 +301,11 @@ pub fn upgrade_allowed_offramp(
         CcipRouterError::InvalidInputsAllowedOfframpAccount
     );
 
-    let required_space = ANCHOR_DISCRIMINATOR + AllowedOfframp::INIT_SPACE;
-    let minimum_balance = Rent::get()?.minimum_balance(required_space);
-    let current_lamports = acc_info.lamports();
-    if current_lamports < minimum_balance {
-        system_program::transfer(
-            CpiContext::new(
-                ctx.accounts.system_program.key(),
-                system_program::Transfer {
-                    from: ctx.accounts.authority.to_account_info(),
-                    to: acc_info.clone(),
-                },
-            ),
-            minimum_balance - current_lamports,
-        )?;
-    }
-    acc_info.resize(required_space)?;
+    account_management::resize(
+        &acc_info,
+        ANCHOR_DISCRIMINATOR + AllowedOfframp::INIT_SPACE,
+        &ctx.accounts.authority.to_account_info(),
+    )?;
 
     AllowedOfframp {
         source_chain_selector,

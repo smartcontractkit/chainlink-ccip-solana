@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface;
+use ccip_common::account_management;
 
 use crate::context::UpdateDestChainSelectorConfigNoRealloc;
 use crate::events::admin as events;
@@ -226,7 +227,7 @@ impl Admin for Impl {
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()> {
-        close_account(
+        account_management::close(
             &ctx.accounts.allowed_offramp.to_account_info(),
             &ctx.accounts.authority.to_account_info(),
         )?;
@@ -316,14 +317,6 @@ fn validate_dest_chain_config(dest_chain_selector: u64, _config: &DestChainConfi
         CcipRouterError::InvalidInputsChainSelector
     );
     Ok(())
-}
-
-/// Anchor's `close` constraint, which only applies to typed accounts.
-fn close_account<'info>(info: &AccountInfo<'info>, destination: &AccountInfo<'info>) -> Result<()> {
-    destination.add_lamports(info.lamports())?;
-    **info.try_borrow_mut_lamports()? = 0;
-    info.assign(&anchor_lang::system_program::ID);
-    info.resize(0).map_err(Into::into)
 }
 
 /// On upgrade, the message number is reset to 0 and the previous message number is saved for a future rollback.
