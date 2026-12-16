@@ -139,12 +139,36 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				return sequences.OnChainOutput{}, err
 			}
 
-			var result sequences.OnChainOutput
+			// Parse and validate both inputs before running either operation, so a bad input never
+			// leaves a partial update on-chain.
+			var router solana.PublicKey
 			if input.Router != nil {
-				router, err := solana.PublicKeyFromBase58(*input.Router)
+				parsed, err := solana.PublicKeyFromBase58(*input.Router)
 				if err != nil {
 					return sequences.OnChainOutput{}, fmt.Errorf("invalid router address for chain %d: %s: %w", input.Selector, *input.Router, err)
 				}
+				// The pool program reverts on a zero router, so fail here with a message that names the
+				// input rather than surfacing an opaque on-chain error.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("router for chain %d must not be the zero address", input.Selector)
+				}
+				router = parsed
+			}
+			var rlAdmin solana.PublicKey
+			if input.RateLimitAdmin != nil {
+				parsed, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
+				}
+				// The pool program rejects a zero rate limit admin, and Solana pools cannot clear it.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("rate limit admin for chain %d must not be the zero address: Solana pools cannot clear the rate limit admin", input.Selector)
+				}
+				rlAdmin = parsed
+			}
+
+			var result sequences.OnChainOutput
+			if input.Router != nil {
 				out, err := operations.ExecuteOperation(b, routerOp, chain, tokenpoolops.SetPoolRouterInput{
 					TokenPool: tokenPool,
 					TokenMint: tokenMint,
@@ -156,10 +180,6 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
 			}
 			if input.RateLimitAdmin != nil {
-				rlAdmin, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
-				if err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
-				}
 				out, err := operations.ExecuteOperation(b, rlAdminOp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
 					Program:   tokenPool,
 					TokenMint: tokenMint,
