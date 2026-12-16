@@ -3204,7 +3204,7 @@ func TestOnRamp(t *testing.T) {
 					},
 				}
 				_, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, message, testutils.User.PublicKey(), logger.Test(t))
-				require.ErrorContains(t, err, "expected an executable account")
+				require.ErrorContains(t, err, "UnsupportedProgramId")
 			})
 
 			// The pool's allowed finality for this lane is WAIT_FOR_FINALITY (full finality only):
