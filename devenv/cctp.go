@@ -42,9 +42,10 @@ const USDCTokenQualifier = solanaadapters.USDCTokenQualifier
 // USDCDecimals is USDC's decimal precision on every CCTP-supported chain, Solana included.
 const USDCDecimals = 6
 
-// usdcPreMint is how much USDC the devenv pre-mints to the deployer, in raw units (1,000,000 USDC
+// usdcPreMint is how much USDC the devenv pre-mints to the deployer, in whole tokens
+// (DeployToken scales it by the mint's decimals; 1,000,000 USDC
 // at 6 decimals), matching what ccv's EVM side mints in configureCircleContracts.
-const usdcPreMint uint64 = 1_000_000 * 1e6
+const usdcPreMint uint64 = 1_000_000
 
 // cctpLaneMechanism is the LockOrBurnMechanism the devenv configures on the Solana <-> EVM lane.
 // This is the CCIP 2.0 path: on EVM it makes USDCTokenPoolProxy dispatch to CCTPThroughCCVTokenPool

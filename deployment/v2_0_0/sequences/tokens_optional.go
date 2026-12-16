@@ -38,6 +38,7 @@ var (
 	_ tokenapi.RateLimitReaderAdapter        = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenRefResolver              = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolMigrator             = (*SolanaAdapter)(nil)
+	_ tokenapi.TokenPoolOwnershipChecker     = (*SolanaAdapter)(nil)
 )
 
 // RemoveRemotePools removes remote pool entries from a Solana token pool. The pool address is a
