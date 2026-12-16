@@ -1999,7 +1999,7 @@ func TestOnRamp(t *testing.T) {
 		// bill in WSOL.
 		feeMultiplier := new(big.Int).Mul(big.NewInt(100), new(big.Int).Exp(big.NewInt(10), big.NewInt(32), nil))
 		feeMultiplier.Div(feeMultiplier, testutils.WsolUsdPrice)
-		usdCentsToLamports := func(cents uint16) uint64 {
+		usdCentsToLamports := func(cents uint32) uint64 {
 			return new(big.Int).Mul(big.NewInt(int64(cents)), feeMultiplier).Uint64()
 		}
 
@@ -2476,7 +2476,7 @@ func TestOnRamp(t *testing.T) {
 			require.Len(t, event.Receipts, 4)
 			tokenReceipt := event.Receipts[1]
 			require.Equal(t, config.CcipBurnMintTokenPoolProgram, tokenReceipt.Issuer)
-			require.Equal(t, usdCentsToLamports(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents), tokenReceipt.FeeTokenAmount)
+			require.Equal(t, usdCentsToLamports(uint32(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents)), tokenReceipt.FeeTokenAmount)
 			require.Equal(t, ccip_router.CrossChainGas{V0: env.ValidFqDestChainConfig.DefaultTokenDestGasOverhead.V0}, tokenReceipt.DestGasLimit)
 			require.Equal(t, uint32(32), tokenReceipt.DestBytesOverhead) // CCIP_LOCK_OR_BURN_V1_RET_BYTES
 			// Token transfers pay the (higher) token-transfer network fee.
@@ -2580,7 +2580,7 @@ func TestOnRamp(t *testing.T) {
 			require.Len(t, event.Receipts, 4)
 			tokenReceipt := event.Receipts[1]
 			require.Equal(t, config.CcipBurnMintTokenPoolProgram, tokenReceipt.Issuer)
-			require.Equal(t, usdCentsToLamports(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents), tokenReceipt.FeeTokenAmount)
+			require.Equal(t, usdCentsToLamports(uint32(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents)), tokenReceipt.FeeTokenAmount)
 			networkFeeReceipt := event.Receipts[3]
 			require.Equal(t, config.CcipRouterProgram, networkFeeReceipt.Issuer)
 
@@ -3017,7 +3017,7 @@ func TestOnRamp(t *testing.T) {
 			require.Len(t, event.Receipts, 4)
 			tokenReceipt := event.Receipts[1]
 			require.Equal(t, config.CcipBurnMintTokenPoolProgram, tokenReceipt.Issuer)
-			require.Equal(t, usdCentsToLamports(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents), tokenReceipt.FeeTokenAmount)
+			require.Equal(t, usdCentsToLamports(uint32(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents)), tokenReceipt.FeeTokenAmount)
 			require.Equal(t, ccip_router.CrossChainGas{V0: env.ValidFqDestChainConfig.DefaultTokenDestGasOverhead.V0}, tokenReceipt.DestGasLimit)
 			require.Equal(t, uint32(32), tokenReceipt.DestBytesOverhead) // CCIP_LOCK_OR_BURN_V1_RET_BYTES
 
@@ -3138,6 +3138,73 @@ func TestOnRamp(t *testing.T) {
 				require.Equal(t, []byte{0xe9, 0xa0, 0x5a, 0x20}, event.VerifierBlobs[0])
 				require.Len(t, event.Receipts, 4)
 				require.Equal(t, config.CommitteeVerifierProgram, event.Receipts[0].Issuer)
+			})
+
+			// Edits the chain_config_v2 created by the subtest above.
+			setPoolOutboundCcvs := func(t *testing.T, ccvs []solana.PublicKey) {
+				ix, err := burnmint_tokenpool.NewEditChainConfigV2Instruction(
+					burnmint_tokenpool.SetChainConfigV2Params{
+						Mint:                   v2Token.Mint,
+						RemoteChainSelector:    config.EvmChainSelector,
+						TokenTransferFeeConfig: burnmint_tokenpool.TokenTransferFeeConfig{},
+						CcvConfig:              burnmint_tokenpool.CcvConfig{OutboundCcvs: ccvs},
+					},
+					v2Token.PoolConfig,
+					v2Token.ChainConfigV2[config.EvmChainSelector],
+					testutils.Token0Admin.PublicKey(),
+					solana.SystemProgramID,
+					burnmintEventAuthority,
+					config.CcipBurnMintTokenPoolProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.Token0Admin, config.DefaultCommitment)
+			}
+
+			t.Run("pure token transfer with the zero-address pool CCV requires the lane defaults", func(t *testing.T) {
+				setPoolOutboundCcvs(t, []solana.PublicKey{{}})
+				defer setPoolOutboundCcvs(t, []solana.PublicKey{config.CommitteeVerifierProgram})
+
+				event := sendPureV2TokenTransfer(t)
+				require.Len(t, event.VerifierBlobs, 1)
+				require.Equal(t, []byte{0xe9, 0xa0, 0x5a, 0x20}, event.VerifierBlobs[0])
+				require.Len(t, event.Receipts, 4)
+				require.Equal(t, config.CommitteeVerifierProgram, event.Receipts[0].Issuer)
+			})
+
+			// The lane default is not a program, so resolution fails once the marker expands to it.
+			t.Run("zero-address pool CCV expands to the configured lane defaults", func(t *testing.T) {
+				bogusDefault := solana.NewWallet().PublicKey()
+				laneCfg := testutils.DefaultV2DestChainConfig()
+				laneCfg.DefaultCcvs = []solana.PublicKey{bogusDefault}
+				updateLaneConfig := func(cfg ccip_router.DestChainConfigCcipV2) {
+					ix, err := ccip_router.NewUpdateDestChainConfigV2Instruction(
+						ccip_router.UpdateChainSelectorV2Params{
+							DestChainSelector: config.EvmChainSelector,
+							DestChainConfig:   cfg,
+						},
+						config.EvmDestChainStatePDAV2, config.RouterConfigPDA,
+						testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+						config.RouterEventAuthorityPDA, config.CcipRouterProgram,
+					)
+					require.NoError(t, err)
+					testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+				}
+				updateLaneConfig(laneCfg)
+				defer updateLaneConfig(testutils.DefaultV2DestChainConfig())
+
+				setPoolOutboundCcvs(t, []solana.PublicKey{{}})
+				defer setPoolOutboundCcvs(t, []solana.PublicKey{config.CommitteeVerifierProgram})
+
+				message := ccip_router.Svm2AnyMessage{
+					FeeToken:  env.WSOL.Mint,
+					Receiver:  make([]byte, 32), // pure token transfer
+					ExtraArgs: []byte{},
+					TokenAmounts: []ccip_router.SvmTokenAmount{
+						{Token: v2Token.Mint, Amount: 1},
+					},
+				}
+				_, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, message, testutils.User.PublicKey(), logger.Test(t))
+				require.ErrorContains(t, err, "expected an executable account")
 			})
 
 			// The pool's allowed finality for this lane is WAIT_FOR_FINALITY (full finality only):
@@ -3491,7 +3558,7 @@ func TestOnRamp(t *testing.T) {
 				const (
 					transferAmount   = uint64(10_000)
 					bpsFee           = uint64(250) // transferAmount * 250 bps
-					poolFlatFeeCents = uint16(10)
+					poolFlatFeeCents = uint32(10)
 				)
 
 				ixFeeCfg, err := burnmint_tokenpool.NewEditChainConfigV2Instruction(
@@ -3504,7 +3571,7 @@ func TestOnRamp(t *testing.T) {
 						TokenTransferFeeConfig: burnmint_tokenpool.TokenTransferFeeConfig{
 							DestGasOverhead:   burnmint_tokenpool.CrossChainGas{V0: 90_000},
 							DestBytesOverhead: 32,
-							FinalityFee:       burnmint_tokenpool.UsdCents{V0: uint32(poolFlatFeeCents)},
+							FinalityFee:       burnmint_tokenpool.UsdCents{V0: poolFlatFeeCents},
 							FinalityBpsFee:    250,
 							IsEnabled:         true,
 						},
@@ -4387,7 +4454,7 @@ func TestOnRamp(t *testing.T) {
 			// quote and a matching ccip_send_v2's CCV receipt reflect it, then restore the zero-fee
 			// config so sibling subtests keep their zero-CCV-fee assumptions.
 			const (
-				verifierFeeCents = uint16(42)
+				verifierFeeCents = uint32(42)
 				verifierGas      = uint32(7000)
 				verifierBytes    = uint32(256)
 			)
@@ -4407,7 +4474,7 @@ func TestOnRamp(t *testing.T) {
 				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{resolved.Ix}, testutils.Admin, config.DefaultCommitment)
 			}
 
-			setCVConfig(committee_verifier.UsdCents{V0: uint32(verifierFeeCents)}, committee_verifier.CrossChainGas{V0: verifierGas}, verifierBytes)
+			setCVConfig(committee_verifier.UsdCents{V0: verifierFeeCents}, committee_verifier.CrossChainGas{V0: verifierGas}, verifierBytes)
 			// Restore the setupCV default (RouterSigner only, zero fee/gas/payload).
 			defer setCVConfig(committee_verifier.UsdCents{}, committee_verifier.CrossChainGas{}, 0)
 
@@ -4468,7 +4535,7 @@ func TestOnRamp(t *testing.T) {
 			// Set a non-zero executor fee for the EVM lane, confirm both the router's get_fee_v2
 			// quote and a matching ccip_send_v2's executor receipt reflect it, then restore the
 			// zero-fee config so sibling subtests keep their zero-executor-fee assumptions.
-			const executorFeeCents = uint16(33)
+			const executorFeeCents = uint32(33)
 
 			setExecutorFee := func(fee executor.UsdCents) {
 				resolved, err := ccip.ResolveExecSetChainConfigAccounts(ctx, env.Client, config.ExecutorProgram,
@@ -4481,7 +4548,7 @@ func TestOnRamp(t *testing.T) {
 				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{resolved.Ix}, testutils.Admin, config.DefaultCommitment)
 			}
 
-			setExecutorFee(executor.UsdCents{V0: uint32(executorFeeCents)})
+			setExecutorFee(executor.UsdCents{V0: executorFeeCents})
 			// Restore the setupExecutor default (enabled, zero fee).
 			defer setExecutorFee(executor.UsdCents{})
 
@@ -4539,7 +4606,7 @@ func TestOnRamp(t *testing.T) {
 			// wallet (no user ATA involved), wraps them into the onramp's wSOL fee vault, and
 			// distributes issuer shares from there like any wSOL payment. A non-zero verifier fee
 			// exercises an actual issuer payout through the wrapped path.
-			const verifierFeeCents = uint16(21)
+			const verifierFeeCents = uint32(21)
 
 			setCVConfig := func(fee committee_verifier.UsdCents) {
 				resolvedCV, cvErr := ccip.ResolveCVEditChainConfigAccounts(ctx, env.Client, committee_verifier.ProgramID,
@@ -4553,7 +4620,7 @@ func TestOnRamp(t *testing.T) {
 				require.NoError(t, cvErr)
 				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{resolvedCV.Ix}, testutils.Admin, config.DefaultCommitment)
 			}
-			setCVConfig(committee_verifier.UsdCents{V0: uint32(verifierFeeCents)})
+			setCVConfig(committee_verifier.UsdCents{V0: verifierFeeCents})
 			// Restore the setupCV default (RouterSigner only, zero fee).
 			defer setCVConfig(committee_verifier.UsdCents{})
 
@@ -4657,7 +4724,7 @@ func TestOnRamp(t *testing.T) {
 			// fee is the fee quoter fallback (the dest chain's default token fee), on top of the
 			// token-transfer network fee and the execution cost. CCV and executor fees are zero.
 			// Note the quote does NOT include the transferred amount itself, only the fees.
-			expected := usdCentsToLamports(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents) +
+			expected := usdCentsToLamports(uint32(env.ValidFqDestChainConfig.DefaultTokenFeeUsdcents)) +
 				usdCentsToLamports(testutils.V2LaneTokenTransferNetworkFeeUsdCents) +
 				execGasCostLamports
 			require.Equal(t, expected, quote.Amount)
@@ -4669,9 +4736,9 @@ func TestOnRamp(t *testing.T) {
 		// receipt's fee — so both get_fee_v2 and ccip_send_v2 reject an over-cap message, since both
 		// go through collect_receipts.
 		t.Run("max fee per message", func(t *testing.T) {
-			setLaneMaxFee := func(t *testing.T, cents uint16) {
+			setLaneMaxFee := func(t *testing.T, cents uint32) {
 				cfg := testutils.DefaultV2DestChainConfig()
-				cfg.MaxFeePerMessage = ccip_router.UsdCents{V0: uint32(cents)}
+				cfg.MaxFeePerMessage = ccip_router.UsdCents{V0: cents}
 				setV2DestConfig(t, cfg)
 			}
 
@@ -4755,7 +4822,7 @@ func TestOnRamp(t *testing.T) {
 				// With the cap at the plain message's fee, adding a verifier fee pushes the *total*
 				// over it while each individual receipt ($0.50 network, $0.10 CCV, $0.01 execution)
 				// stays under.
-				const verifierFeeCents = uint16(10)
+				const verifierFeeCents = uint32(10)
 
 				setCVConfig := func(fee committee_verifier.UsdCents) {
 					resolvedCV, cvErr := ccip.ResolveCVEditChainConfigAccounts(ctx, env.Client, committee_verifier.ProgramID,
@@ -4772,7 +4839,7 @@ func TestOnRamp(t *testing.T) {
 
 				setLaneMaxFee(t, plainMessageFeeCents)
 				defer setV2DestConfig(t, testutils.DefaultV2DestChainConfig()) // restore default lane
-				setCVConfig(committee_verifier.UsdCents{V0: uint32(verifierFeeCents)})
+				setCVConfig(committee_verifier.UsdCents{V0: verifierFeeCents})
 				// Restore the setupCV default (RouterSigner only, zero fee/gas/payload) so sibling
 				// subtests keep their zero-CCV-fee assumptions.
 				defer setCVConfig(committee_verifier.UsdCents{})

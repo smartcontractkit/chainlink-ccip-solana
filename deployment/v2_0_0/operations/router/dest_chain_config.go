@@ -25,9 +25,9 @@ type SetDestChainConfigParams struct {
 	RemoteChainSelector uint64
 
 	BaseExecutionGasCost            *uint32
-	MessageNetworkFeeUSDCents       *uint16
-	TokenTransferNetworkFeeUSDCents *uint16
-	MaxFeePerMessageUSDCents        *uint16
+	MessageNetworkFeeUSDCents       *uint32
+	TokenTransferNetworkFeeUSDCents *uint32
+	MaxFeePerMessageUSDCents        *uint32
 	TokenReceiverAllowed            *bool
 }
 
@@ -44,19 +44,19 @@ func targetDestChainConfig(input SetDestChainConfigParams, current ccip_router.D
 		}
 	}
 	if input.MessageNetworkFeeUSDCents != nil {
-		if v := (ccip_router.UsdCents{V0: uint32(*input.MessageNetworkFeeUSDCents)}); config.MessageNetworkFee != v {
+		if v := (ccip_router.UsdCents{V0: *input.MessageNetworkFeeUSDCents}); config.MessageNetworkFee != v {
 			config.MessageNetworkFee = v
 			changed = true
 		}
 	}
 	if input.TokenTransferNetworkFeeUSDCents != nil {
-		if v := (ccip_router.UsdCents{V0: uint32(*input.TokenTransferNetworkFeeUSDCents)}); config.TokenTransferNetworkFee != v {
+		if v := (ccip_router.UsdCents{V0: *input.TokenTransferNetworkFeeUSDCents}); config.TokenTransferNetworkFee != v {
 			config.TokenTransferNetworkFee = v
 			changed = true
 		}
 	}
 	if input.MaxFeePerMessageUSDCents != nil {
-		if v := (ccip_router.UsdCents{V0: uint32(*input.MaxFeePerMessageUSDCents)}); config.MaxFeePerMessage != v {
+		if v := (ccip_router.UsdCents{V0: *input.MaxFeePerMessageUSDCents}); config.MaxFeePerMessage != v {
 			config.MaxFeePerMessage = v
 			changed = true
 		}

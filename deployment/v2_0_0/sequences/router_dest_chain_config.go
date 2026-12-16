@@ -21,9 +21,9 @@ type UpdateDestChainConfigInput struct {
 	RemoteChainSelectors []uint64
 	// A nil field keeps each lane's current value; a non-nil field replaces it.
 	BaseExecutionGasCost            *uint32
-	MessageNetworkFeeUSDCents       *uint16
-	TokenTransferNetworkFeeUSDCents *uint16
-	MaxFeePerMessageUSDCents        *uint16
+	MessageNetworkFeeUSDCents       *uint32
+	TokenTransferNetworkFeeUSDCents *uint32
+	MaxFeePerMessageUSDCents        *uint32
 	TokenReceiverAllowed            *bool
 }
 

@@ -45,7 +45,7 @@ type SetChainConfigParams struct {
 	LocalChainSelector  uint64
 	RemoteChainSelector uint64
 	RouterSigner        solana.PublicKey
-	FeeUSDCents         uint16
+	FeeUSDCents         uint32
 	GasForVerification  uint32
 	PayloadSizeBytes    uint32
 }
@@ -363,7 +363,7 @@ var SetChainConfig = operations.NewOperation(
 			RemoteChainSelector: input.RemoteChainSelector,
 			ChainConfig: committee_verifier.RemoteChainAdminConfig{
 				RouterSigner:       input.RouterSigner,
-				Fee:                committee_verifier.UsdCents{V0: uint32(input.FeeUSDCents)},
+				Fee:                committee_verifier.UsdCents{V0: input.FeeUSDCents},
 				GasForVerification: committee_verifier.CrossChainGas{V0: input.GasForVerification},
 				PayloadSizeBytes:   input.PayloadSizeBytes,
 			},

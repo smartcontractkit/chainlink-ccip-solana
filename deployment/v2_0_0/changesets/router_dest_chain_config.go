@@ -18,9 +18,9 @@ type UpdateDestChainConfigChangesetInput struct {
 	ChainSelector                   uint64     `json:"chainSelector"`
 	RemoteChainSelectors            []uint64   `json:"remoteChainSelectors"`
 	BaseExecutionGasCost            *uint32    `json:"baseExecutionGasCost"`
-	MessageNetworkFeeUSDCents       *uint16    `json:"messageNetworkFeeUSDCents"`
-	TokenTransferNetworkFeeUSDCents *uint16    `json:"tokenTransferNetworkFeeUSDCents"`
-	MaxFeePerMessageUSDCents        *uint16    `json:"maxFeePerMessageUSDCents"`
+	MessageNetworkFeeUSDCents       *uint32    `json:"messageNetworkFeeUSDCents"`
+	TokenTransferNetworkFeeUSDCents *uint32    `json:"tokenTransferNetworkFeeUSDCents"`
+	MaxFeePerMessageUSDCents        *uint32    `json:"maxFeePerMessageUSDCents"`
 	TokenReceiverAllowed            *bool      `json:"tokenReceiverAllowed"`
 	MCMS                            mcms.Input `json:"mcms"`
 }

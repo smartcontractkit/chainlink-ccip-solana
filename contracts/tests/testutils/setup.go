@@ -92,13 +92,13 @@ var (
 		0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
 		0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
 	}
-	V2LaneMessageNetworkFeeUsdCents       = uint16(50)  // $0.50 per plain message
-	V2LaneTokenTransferNetworkFeeUsdCents = uint16(150) // $1.50 per token transfer
+	V2LaneMessageNetworkFeeUsdCents       = uint32(50)  // $0.50 per plain message
+	V2LaneTokenTransferNetworkFeeUsdCents = uint32(150) // $1.50 per token transfer
 	V2LaneBaseExecutionGasCost            = uint32(100_000)
 	// Per-message fee cap (EVM's maxFeeJuelsPerMsg equivalent, configured per lane here). The
 	// router rejects any message whose total receipt sum exceeds it, so the baseline must be
 	// above every fee the tests quote.
-	V2LaneMaxFeePerMessageUsdCents = uint16(1000) // $10.00 per message
+	V2LaneMaxFeePerMessageUsdCents = uint32(1000000) // $10_000.00 per message
 
 	// Gas price of the EVM and SVM lanes, as 18-decimals USD per single unit of destination gas. It lives
 	// on the 1.6 dest chain state, which is what both the 1.6 fee path and quote_gas_for_exec_v2
@@ -112,7 +112,7 @@ var (
 	LaneUsdPerUnitGas = pow10(10)
 	// Execution cost of every 2.0 message in the suite, in cents; see LaneUsdPerUnitGas. The
 	// fee quoter bills it on top of the executor's own fee, so it lands in the executor receipt.
-	V2LaneExecutionGasCostUsdCents = uint16(1)
+	V2LaneExecutionGasCostUsdCents = uint32(1)
 )
 
 // DefaultV2DestChainConfig returns the baseline CCIP v2.0 lane config used for the EVM
@@ -125,10 +125,10 @@ func DefaultV2DestChainConfig() ccip_router.DestChainConfigCcipV2 {
 		DefaultCcvs:             []solana.PublicKey{config.CommitteeVerifierProgram},
 		Offramp:                 V2LaneOfframpAddress, // this is 20 bytes
 		AddressBytesLength:      20,                   // so setting this to 20 bytes
-		MessageNetworkFee:       ccip_router.UsdCents{V0: uint32(V2LaneMessageNetworkFeeUsdCents)},
-		TokenTransferNetworkFee: ccip_router.UsdCents{V0: uint32(V2LaneTokenTransferNetworkFeeUsdCents)},
+		MessageNetworkFee:       ccip_router.UsdCents{V0: V2LaneMessageNetworkFeeUsdCents},
+		TokenTransferNetworkFee: ccip_router.UsdCents{V0: V2LaneTokenTransferNetworkFeeUsdCents},
 		BaseExecutionGasCost:    ccip_router.CrossChainGas{V0: V2LaneBaseExecutionGasCost},
-		MaxFeePerMessage:        ccip_router.UsdCents{V0: uint32(V2LaneMaxFeePerMessageUsdCents)},
+		MaxFeePerMessage:        ccip_router.UsdCents{V0: V2LaneMaxFeePerMessageUsdCents},
 		// The onramp CPIs the default executor's get_fee on every send that doesn't request a
 		// specific executor, so the default must be the real executor program (see setupExecutor).
 		DefaultExecutor:      config.ExecutorProgram,

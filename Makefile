@@ -342,7 +342,7 @@ test-load:
 
 
 # Go - linting and formatting
-GOLANGCI_LINT_VERSION := v2.14.0
+GOLANGCI_LINT_VERSION := v2.16.0
 
 .PHONY: print-golangci-version
 print-golangci-version:
@@ -363,7 +363,7 @@ install-golangci-lint:
 		|| [ "$$(golangci-lint version 2>&1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)" != "$(GOLANGCI_LINT_VERSION)" ] \
 		|| [ "$$(golangci-lint version 2>&1 | grep -oE 'built with go[0-9.]+' | head -1 | sed 's/built with //')" != "$$(go env GOVERSION)" ]; then \
 		echo "Installing golangci-lint $(GOLANGCI_LINT_VERSION) with $$(go env GOVERSION)..."; \
-		go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
+		GOTOOLCHAIN="$$(go env GOVERSION)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
 	fi
 
 .PHONY: lint-go

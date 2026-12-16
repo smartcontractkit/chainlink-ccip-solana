@@ -84,7 +84,7 @@ type SetChainConfigParams struct {
 	LombardVerifier     solana.PublicKey
 	RemoteChainSelector uint64
 	RouterSigner        solana.PublicKey
-	FeeUSDCents         uint16
+	FeeUSDCents         uint32
 	GasForVerification  uint32
 	PayloadSizeBytes    uint32
 }
@@ -636,7 +636,7 @@ var SetChainConfig = operations.NewOperation(
 			RemoteChainSelector: input.RemoteChainSelector,
 			ChainConfig: lombard_token_pool.VerifierRemoteChainAdminConfig{
 				RouterSigner:       input.RouterSigner,
-				Fee:                lombard_token_pool.UsdCents{V0: uint32(input.FeeUSDCents)},
+				Fee:                lombard_token_pool.UsdCents{V0: input.FeeUSDCents},
 				GasForVerification: lombard_token_pool.CrossChainGas{V0: input.GasForVerification},
 				PayloadSizeBytes:   input.PayloadSizeBytes,
 			},
