@@ -3140,6 +3140,73 @@ func TestOnRamp(t *testing.T) {
 				require.Equal(t, config.CommitteeVerifierProgram, event.Receipts[0].Issuer)
 			})
 
+			// Edits the chain_config_v2 created by the subtest above.
+			setPoolOutboundCcvs := func(t *testing.T, ccvs []solana.PublicKey) {
+				ix, err := burnmint_tokenpool.NewEditChainConfigV2Instruction(
+					burnmint_tokenpool.SetChainConfigV2Params{
+						Mint:                   v2Token.Mint,
+						RemoteChainSelector:    config.EvmChainSelector,
+						TokenTransferFeeConfig: burnmint_tokenpool.TokenTransferFeeConfig{},
+						CcvConfig:              burnmint_tokenpool.CcvConfig{OutboundCcvs: ccvs},
+					},
+					v2Token.PoolConfig,
+					v2Token.ChainConfigV2[config.EvmChainSelector],
+					testutils.Token0Admin.PublicKey(),
+					solana.SystemProgramID,
+					burnmintEventAuthority,
+					config.CcipBurnMintTokenPoolProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.Token0Admin, config.DefaultCommitment)
+			}
+
+			t.Run("pure token transfer with the zero-address pool CCV requires the lane defaults", func(t *testing.T) {
+				setPoolOutboundCcvs(t, []solana.PublicKey{{}})
+				defer setPoolOutboundCcvs(t, []solana.PublicKey{config.CommitteeVerifierProgram})
+
+				event := sendPureV2TokenTransfer(t)
+				require.Len(t, event.VerifierBlobs, 1)
+				require.Equal(t, []byte{0xe9, 0xa0, 0x5a, 0x20}, event.VerifierBlobs[0])
+				require.Len(t, event.Receipts, 4)
+				require.Equal(t, config.CommitteeVerifierProgram, event.Receipts[0].Issuer)
+			})
+
+			// The lane default is not a program, so resolution fails once the marker expands to it.
+			t.Run("zero-address pool CCV expands to the configured lane defaults", func(t *testing.T) {
+				bogusDefault := solana.NewWallet().PublicKey()
+				laneCfg := testutils.DefaultV2DestChainConfig()
+				laneCfg.DefaultCcvs = []solana.PublicKey{bogusDefault}
+				updateLaneConfig := func(cfg ccip_router.DestChainConfigCcipV2) {
+					ix, err := ccip_router.NewUpdateDestChainConfigV2Instruction(
+						ccip_router.UpdateChainSelectorV2Params{
+							DestChainSelector: config.EvmChainSelector,
+							DestChainConfig:   cfg,
+						},
+						config.EvmDestChainStatePDAV2, config.RouterConfigPDA,
+						testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+						config.RouterEventAuthorityPDA, config.CcipRouterProgram,
+					)
+					require.NoError(t, err)
+					testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+				}
+				updateLaneConfig(laneCfg)
+				defer updateLaneConfig(testutils.DefaultV2DestChainConfig())
+
+				setPoolOutboundCcvs(t, []solana.PublicKey{{}})
+				defer setPoolOutboundCcvs(t, []solana.PublicKey{config.CommitteeVerifierProgram})
+
+				message := ccip_router.Svm2AnyMessage{
+					FeeToken:  env.WSOL.Mint,
+					Receiver:  make([]byte, 32), // pure token transfer
+					ExtraArgs: []byte{},
+					TokenAmounts: []ccip_router.SvmTokenAmount{
+						{Token: v2Token.Mint, Amount: 1},
+					},
+				}
+				_, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, message, testutils.User.PublicKey(), logger.Test(t))
+				require.ErrorContains(t, err, "expected an executable account")
+			})
+
 			// The pool's allowed finality for this lane is WAIT_FOR_FINALITY (full finality only):
 			// the subtest above created chain_config_v2 with a zero allowed_finality_config, which
 			// matches what an unconfigured lane defaults to. A token transfer that requests a

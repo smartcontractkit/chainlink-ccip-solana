@@ -7,7 +7,7 @@ use anchor_lang::prelude::*;
 use base_token_pool::constants::{valid_version, ANCHOR_DISCRIMINATOR, POOL_STATE_SEED};
 use base_token_pool::errors::CcipTokenPoolError;
 use base_token_pool::events::ConfigV2Updated;
-use base_token_pool::v2::{require_no_nulls_nor_duplicates, SetChainConfigV2Params};
+use base_token_pool::v2::{require_no_duplicates, SetChainConfigV2Params};
 
 use crate::constants::{MAX_POOL_STATE_V, POOL_CHAINCONFIG_SEED_2_0};
 use crate::errors::LombardTokenPoolError;
@@ -155,7 +155,7 @@ fn validated_config(params: &SetChainConfigV2Params, bump: u8) -> Result<ChainCo
 
 fn require_valid_threshold(threshold_ccvs: &[Pubkey], base_ccvs: &[Pubkey]) -> Result<()> {
     if threshold_ccvs.is_empty() {
-        return require_no_nulls_nor_duplicates(base_ccvs.iter());
+        return require_no_duplicates(base_ccvs.iter());
     }
 
     require!(
@@ -163,7 +163,7 @@ fn require_valid_threshold(threshold_ccvs: &[Pubkey], base_ccvs: &[Pubkey]) -> R
         CcipTokenPoolError::MustSpecifyUnderThresholdCCVsForThresholdCCVs
     );
 
-    require_no_nulls_nor_duplicates(base_ccvs.iter().chain(threshold_ccvs.iter()))
+    require_no_duplicates(base_ccvs.iter().chain(threshold_ccvs.iter()))
 }
 
 #[cfg(test)]
