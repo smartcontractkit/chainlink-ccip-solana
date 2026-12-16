@@ -13,6 +13,7 @@ import (
 	"github.com/gagliardetto/solana-go/rpc"
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	commonconfig "github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
@@ -304,6 +305,29 @@ func (c directRPC) GetTransaction(ctx context.Context, sig solana.Signature) (*r
 		Encoding:                       solana.EncodingBase64,
 		MaxSupportedTransactionVersion: &maxTxVersion,
 	})
+}
+
+func TestDestinationReader_PermanentMessageRejection(t *testing.T) {
+	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	ctx := env.Ctx()
+	msg := testutils.MinimalMessageV1(config.EvmChainSelector)
+	msg.Finality = protocol.FinalityWaitForSafe
+
+	dr, err := destinationreader.NewDestinationReader(destinationreader.Params{
+		Lggr:             logger.Test(t),
+		ChainSelector:    msg.DestChainSelector,
+		RPC:              directRPC{env.Client},
+		OfframpProgramID: config.CcipOfframpProgram,
+		RMNRemoteAddress: config.RMNRemoteProgram,
+		LogPoller:        newOfframpLogPoller(t, env.Client),
+	})
+	require.NoError(t, err)
+	dr.SetSimulationFeePayer(testutils.User.PublicKey())
+	require.NoError(t, dr.Start(ctx))
+	t.Cleanup(func() { require.NoError(t, dr.Close()) })
+
+	_, err = dr.GetCCVSForMessage(ctx, msg)
+	require.ErrorIs(t, err, chainaccess.ErrPermanentMessageRejection)
 }
 
 // TestDestinationReader_PlantThenHonest pins the failed-attempt handling end to end.

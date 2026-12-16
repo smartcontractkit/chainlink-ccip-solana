@@ -6,6 +6,7 @@ import (
 
 	"github.com/gagliardetto/solana-go"
 
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 
@@ -53,7 +54,11 @@ func getCCVsForMessage(
 	}
 	if res.Value.Err != nil {
 		// Include the program logs for onchain error details (account name)
-		return nil, fmt.Errorf("get_ccvs_for_msg simulation failed: %v, logs: %q", res.Value.Err, res.Value.Logs)
+		simErr := fmt.Errorf("get_ccvs_for_msg simulation failed: %v, logs: %q", res.Value.Err, res.Value.Logs)
+		if ccip.IsRequestedFinalityNotAllowedError(res.Value.Err) {
+			return nil, fmt.Errorf("%w: %w", chainaccess.ErrPermanentMessageRejection, simErr)
+		}
+		return nil, simErr
 	}
 
 	resp, err := common.ExtractAnchorTypedReturnValue[ccip_offramp.GetCcvsForMsgResponse](
