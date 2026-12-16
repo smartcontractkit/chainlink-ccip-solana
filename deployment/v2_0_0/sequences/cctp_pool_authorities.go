@@ -1,21 +1,16 @@
 package sequences
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/gagliardetto/solana-go"
-	"github.com/gagliardetto/solana-go/rpc"
 
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
 	cldf_ops "github.com/smartcontractkit/chainlink-deployments-framework/operations"
 
-	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/cctp_token_pool"
-	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
-	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
-	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
+	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
 	cctpverifierops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/cctpverifier"
 	tokenpoolops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/tokenpools"
 )
@@ -27,73 +22,14 @@ type CCTPPoolAuthoritiesInput struct {
 	NewOwner solana.PublicKey
 }
 
-// CCTPPoolAuthorities is the on-chain state of the five authorities of a CCTP pool instance.
-type CCTPPoolAuthorities struct {
-	Pool     cctp_token_pool.BaseConfig
-	Verifier cctp_token_pool.Config
-}
-
-// ReadCCTPPoolAuthorities reads the pool config of mint and the verifier config of the pool program.
-func ReadCCTPPoolAuthorities(ctx context.Context, client *rpc.Client, pool, mint solana.PublicKey) (CCTPPoolAuthorities, error) {
-	poolPDA, err := tokens.TokenPoolConfigAddress(mint, pool)
-	if err != nil {
-		return CCTPPoolAuthorities{}, fmt.Errorf("derive pool config PDA: %w", err)
-	}
-	verifierPDA, _, err := state.FindCVConfigPDA(pool)
-	if err != nil {
-		return CCTPPoolAuthorities{}, fmt.Errorf("derive verifier config PDA: %w", err)
-	}
-	var poolState cctp_token_pool.State
-	if err = common.GetAccountDataBorshIntoAnchor(ctx, client, poolPDA, cldf_solana.SolDefaultCommitment, &poolState); err != nil {
-		return CCTPPoolAuthorities{}, fmt.Errorf("read pool config of mint %s: %w", mint, err)
-	}
-	var verifier cctp_token_pool.Config
-	if err = common.GetAccountDataBorshIntoAnchor(ctx, client, verifierPDA, cldf_solana.SolDefaultCommitment, &verifier); err != nil {
-		return CCTPPoolAuthorities{}, fmt.Errorf("read verifier config: %w", err)
-	}
-	return CCTPPoolAuthorities{Pool: poolState.Config, Verifier: verifier}, nil
-}
-
-// acceptRole is one authority that has an accept step.
-type acceptRole struct {
-	name             string
-	holder, proposed solana.PublicKey
-}
-
-func (a CCTPPoolAuthorities) acceptRoles() []acceptRole {
-	return []acceptRole{
-		{"pool owner", a.Pool.Owner, a.Pool.ProposedOwner},
-		{"verifier owner", a.Verifier.Owner, a.Verifier.ProposedOwner},
-		{"verifier storage-location admin", a.Verifier.StorageLocationAdmin, a.Verifier.ProposedStorageLocationAdmin},
-	}
-}
-
-// RequirePending returns an error unless newOwner holds, or is the pending holder of, every authority
-// that the transfer moved. Without this check, an accept for the timelock builds a proposal that fails
-// when it executes.
-func (a CCTPPoolAuthorities) RequirePending(newOwner solana.PublicKey) error {
-	if a.Pool.RateLimitAdmin != newOwner {
-		return fmt.Errorf("pool rate-limit admin is %s, not %s: run the transfer first", a.Pool.RateLimitAdmin, newOwner)
-	}
-	if a.Verifier.AllowlistAdmin != newOwner {
-		return fmt.Errorf("verifier allowlist admin is %s, not %s: run the transfer first", a.Verifier.AllowlistAdmin, newOwner)
-	}
-	for _, role := range a.acceptRoles() {
-		if role.holder != newOwner && role.proposed != newOwner {
-			return fmt.Errorf("%s is %s and its pending holder is %s, not %s: run the transfer first",
-				role.name, role.holder, role.proposed, newOwner)
-		}
-	}
-	return nil
-}
-
-// TransferCCTPPoolAuthorities proposes NewOwner for every authority of the CCTP pool instance: it sets
-// the pool rate-limit admin and the verifier allowlist admin, and proposes the pool owner, the verifier owner and the verifier storage-location admin. The current
-// owners sign the admin updates, so each update runs before the ownership transfer of its state.
+// TransferCCTPPoolAuthorities moves the CCTP authorities that the generic ownership flow does not move:
+// it sets the pool rate-limit admin and the verifier allowlist admin, and proposes the pool owner and the
+// verifier storage-location admin. The verifier owner moves through the generic CCTPVerifier ownership entry.
+// The current holders sign, so each admin update runs before the ownership transfer of its state.
 var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 	"solana-cctp-transfer-pool-authorities",
 	semver.MustParse("2.0.0"),
-	"Propose a new owner for every authority of a CCTP pool instance",
+	"Propose a new owner for the CCTP pool and verifier authorities outside the generic ownership flow",
 	func(b cldf_ops.Bundle, chain cldf_solana.Chain, in CCTPPoolAuthoritiesInput) (sequences.OnChainOutput, error) {
 		b.Logger.Infow("Transferring CCTP pool authorities", "pool", in.Pool.String(), "newOwner", in.NewOwner.String())
 		poolInput := tokenpoolops.TokenPoolTransferOwnershipInput{Program: in.Pool, TokenMint: in.Mint, NewOwner: in.NewOwner}
@@ -120,15 +56,6 @@ var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 		}
 		result.BatchOps = append(result.BatchOps, allowlistAdmin.Output.BatchOps...)
 
-		verifierOwner, err := cldf_ops.ExecuteOperation(b, cctpverifierops.TransferOwnership, chain, cctpverifierops.TransferOwnershipParams{
-			CctpVerifier:  in.Pool,
-			ProposedOwner: in.NewOwner,
-		})
-		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("transfer verifier ownership: %w", err)
-		}
-		result.BatchOps = append(result.BatchOps, verifierOwner.Output.BatchOps...)
-
 		storageAdmin, err := cldf_ops.ExecuteOperation(b, cctpverifierops.TransferStorageLocationAdmin, chain, cctpverifierops.TransferStorageLocationAdminParams{
 			CctpVerifier:                 in.Pool,
 			ProposedStorageLocationAdmin: in.NewOwner,
@@ -140,50 +67,65 @@ var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 		return result, nil
 	})
 
-// AcceptCCTPPoolAuthorities accepts the pool owner, the verifier owner and the verifier storage-location
-// admin for NewOwner, which signs each accept. It skips each authority that NewOwner already holds. It does
-// not check the pending holders, because a transfer in the same proposal can set them: call
-// CCTPPoolAuthorities.RequirePending first when no transfer comes before it. The program rejects an accept
-// whose signer is not the pending holder.
+// AcceptCCTPPoolAuthorities accepts the pool owner and the verifier storage-location admin for NewOwner,
+// which signs each accept. It does not read the pending holders, so it can follow its transfer in the same
+// proposal. The program rejects an accept whose signer is not the pending holder.
 var AcceptCCTPPoolAuthorities = cldf_ops.NewSequence(
 	"solana-cctp-accept-pool-authorities",
 	semver.MustParse("2.0.0"),
-	"Accept every pending authority of a CCTP pool instance",
+	"Accept the pending CCTP pool owner and verifier storage-location admin",
 	func(b cldf_ops.Bundle, chain cldf_solana.Chain, in CCTPPoolAuthoritiesInput) (sequences.OnChainOutput, error) {
 		b.Logger.Infow("Accepting CCTP pool authorities", "pool", in.Pool.String(), "newOwner", in.NewOwner.String())
-		auths, err := ReadCCTPPoolAuthorities(b.GetContext(), chain.Client, in.Pool, in.Mint)
-		if err != nil {
-			return sequences.OnChainOutput{}, err
-		}
 		var result sequences.OnChainOutput
 
-		if auths.Pool.Owner != in.NewOwner {
-			out, err := cldf_ops.ExecuteOperation(b, tokenpoolops.AcceptOwnershipCctp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
-				Program:   in.Pool,
-				TokenMint: in.Mint,
-				NewOwner:  in.NewOwner,
-			})
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("accept pool ownership: %w", err)
-			}
-			result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
+		poolOwner, err := cldf_ops.ExecuteOperation(b, tokenpoolops.AcceptOwnershipCctp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
+			Program:   in.Pool,
+			TokenMint: in.Mint,
+			NewOwner:  in.NewOwner,
+		})
+		if err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("accept pool ownership: %w", err)
 		}
-		if auths.Verifier.Owner != in.NewOwner {
-			out, err := cldf_ops.ExecuteOperation(b, cctpverifierops.AcceptOwnership, chain, cctpverifierops.AcceptOwnershipParams{CctpVerifier: in.Pool, ProposedOwner: in.NewOwner})
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("accept verifier ownership: %w", err)
-			}
-			result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
+		result.BatchOps = append(result.BatchOps, poolOwner.Output.BatchOps...)
+
+		storageAdmin, err := cldf_ops.ExecuteOperation(b, cctpverifierops.AcceptStorageLocationAdmin, chain, cctpverifierops.AcceptStorageLocationAdminParams{
+			CctpVerifier:                 in.Pool,
+			ProposedStorageLocationAdmin: in.NewOwner,
+		})
+		if err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("accept verifier storage-location admin: %w", err)
 		}
-		if auths.Verifier.StorageLocationAdmin != in.NewOwner {
-			out, err := cldf_ops.ExecuteOperation(b, cctpverifierops.AcceptStorageLocationAdmin, chain, cctpverifierops.AcceptStorageLocationAdminParams{
-				CctpVerifier:                 in.Pool,
-				ProposedStorageLocationAdmin: in.NewOwner,
-			})
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("accept verifier storage-location admin: %w", err)
-			}
-			result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
-		}
+		result.BatchOps = append(result.BatchOps, storageAdmin.Output.BatchOps...)
 		return result, nil
 	})
+
+// UpdateCCTPAuthorities moves all five authorities of a CCTP pool instance to NewOwner in one batch list:
+// the CCTP pair and the generic CCTPVerifier ownership entry, transfers first, then accepts.
+func UpdateCCTPAuthorities(b cldf_ops.Bundle, chain cldf_solana.Chain, in CCTPPoolAuthoritiesInput) (sequences.OnChainOutput, error) {
+	verifier := ownablePrograms[cctpverifierops.ContractType.String()]
+	verifierParams := solcommon.TransferOwnershipParams{Program: in.Pool, NewOwner: in.NewOwner}
+	var result sequences.OnChainOutput
+
+	transfer, err := cldf_ops.ExecuteSequence(b, TransferCCTPPoolAuthorities, chain, in)
+	if err != nil {
+		return sequences.OnChainOutput{}, err
+	}
+	result.BatchOps = append(result.BatchOps, transfer.Output.BatchOps...)
+	verifierTransfer, err := verifier.transfer(b, chain, verifierParams)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("transfer verifier ownership: %w", err)
+	}
+	result.BatchOps = append(result.BatchOps, verifierTransfer.BatchOps...)
+
+	accept, err := cldf_ops.ExecuteSequence(b, AcceptCCTPPoolAuthorities, chain, in)
+	if err != nil {
+		return sequences.OnChainOutput{}, err
+	}
+	result.BatchOps = append(result.BatchOps, accept.Output.BatchOps...)
+	verifierAccept, err := verifier.accept(b, chain, verifierParams)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("accept verifier ownership: %w", err)
+	}
+	result.BatchOps = append(result.BatchOps, verifierAccept.BatchOps...)
+	return result, nil
+}

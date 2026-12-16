@@ -6,37 +6,25 @@ import (
 	"github.com/gagliardetto/solana-go"
 	"github.com/stretchr/testify/require"
 
-	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/cctp_token_pool"
+	cldf_ops "github.com/smartcontractkit/chainlink-deployments-framework/operations"
+	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
+
+	cctpverifierops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/cctpverifier"
 )
 
-func TestCCTPPoolAuthoritiesRequirePending(t *testing.T) {
-	deployer, timelock, other := solana.NewWallet().PublicKey(), solana.NewWallet().PublicKey(), solana.NewWallet().PublicKey()
-	heldBy := func(holder solana.PublicKey) CCTPPoolAuthorities {
-		return CCTPPoolAuthorities{
-			Pool:     cctp_token_pool.BaseConfig{Owner: holder, RateLimitAdmin: holder},
-			Verifier: cctp_token_pool.Config{Owner: holder, AllowlistAdmin: holder, StorageLocationAdmin: holder},
-		}
-	}
-	pending := heldBy(deployer)
-	pending.Pool.RateLimitAdmin = timelock
-	pending.Verifier.AllowlistAdmin = timelock
-	pending.Pool.ProposedOwner = timelock
-	pending.Verifier.ProposedOwner = timelock
-	pending.Verifier.ProposedStorageLocationAdmin = timelock
+// An accept with an explicit admin shares a proposal with its transfer, so it builds with no RPC read:
+// the chain has no client, and a read would panic.
+func TestAcceptStorageLocationAdminBuildsWithoutRead(t *testing.T) {
+	deployer := solana.NewWallet().PrivateKey
+	chain := ownershipTestChains(&deployer, nil, nil).SolanaChains()[mcmsReaderTestSelector]
+	program, admin := solana.NewWallet().PublicKey(), solana.NewWallet().PublicKey()
 
-	require.NoError(t, pending.RequirePending(timelock))
-	require.NoError(t, heldBy(timelock).RequirePending(timelock), "a repeated accept is valid")
-	require.ErrorContains(t, heldBy(deployer).RequirePending(timelock), "rate-limit admin", "nothing was transferred")
-
-	allowlistNotSet := pending
-	allowlistNotSet.Verifier.AllowlistAdmin = deployer
-	require.ErrorContains(t, allowlistNotSet.RequirePending(timelock), "allowlist admin")
-
-	noProposal := heldBy(timelock)
-	noProposal.Verifier.Owner = deployer
-	require.ErrorContains(t, noProposal.RequirePending(timelock), "verifier owner")
-
-	otherPending := pending
-	otherPending.Verifier.ProposedStorageLocationAdmin = other
-	require.ErrorContains(t, otherPending.RequirePending(timelock), "storage-location admin")
+	out, err := cldf_ops.ExecuteOperation(optest.NewBundle(t), cctpverifierops.AcceptStorageLocationAdmin, chain, cctpverifierops.AcceptStorageLocationAdminParams{
+		CctpVerifier:                 program,
+		ProposedStorageLocationAdmin: admin,
+	})
+	require.NoError(t, err)
+	require.Len(t, out.Output.BatchOps, 1)
+	require.Len(t, out.Output.BatchOps[0].Transactions, 1)
+	require.Equal(t, program.String(), out.Output.BatchOps[0].Transactions[0].To)
 }

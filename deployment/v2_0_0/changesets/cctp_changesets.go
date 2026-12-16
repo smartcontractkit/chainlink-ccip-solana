@@ -18,10 +18,12 @@ import (
 	solseq "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/sequences"
 )
 
-// CCTPPoolAuthoritiesChangesetInput moves every authority of the chain's CCTP pool instance to NewOwner:
-// the pool owner, the pool rate-limit admin, the verifier owner, the verifier allowlist admin and the
-// verifier storage-location admin.
-// The pool program and the USDC mint come from the datastore.
+// CCTPPoolAuthoritiesChangesetInput moves the CCTP authorities that the generic ownership changesets
+// do not move to NewOwner: the pool owner, the pool rate-limit admin, the verifier allowlist admin and the
+// verifier storage-location admin. The generic changesets need only chains and refs, so they cannot find the
+// USDC mint of the per-mint pool state; the two verifier admins are not owner fields.
+// Move the verifier owner with deploy.TransferOwnershipChangeset and deploy.AcceptOwnershipChangeset and a
+// CCTPVerifier ref. The pool program and the USDC mint come from the datastore.
 type CCTPPoolAuthoritiesChangesetInput struct {
 	ChainSelector uint64 `json:"chainSelector"`
 	// NewOwner is a base58 key, or a timelock datastore address ("program.seed") for its signer PDA.
@@ -29,16 +31,16 @@ type CCTPPoolAuthoritiesChangesetInput struct {
 	MCMS     mcms.Input `json:"mcms"`
 }
 
-// TransferCCTPPoolAuthoritiesChangeset proposes NewOwner for every authority of the CCTP pool instance.
+// TransferCCTPPoolAuthoritiesChangeset proposes NewOwner for the CCTP pool authorities.
 // Run it from the environment that controls the current owner, then run
 // AcceptCCTPPoolAuthoritiesChangeset from the environment that controls NewOwner.
 func TransferCCTPPoolAuthoritiesChangeset() cldf.ChangeSetV2[CCTPPoolAuthoritiesChangesetInput] {
-	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.TransferCCTPPoolAuthorities, false), cctpPoolAuthoritiesVerify)
+	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.TransferCCTPPoolAuthorities), cctpPoolAuthoritiesVerify)
 }
 
 // AcceptCCTPPoolAuthoritiesChangeset accepts the authorities that TransferCCTPPoolAuthoritiesChangeset proposed.
 func AcceptCCTPPoolAuthoritiesChangeset() cldf.ChangeSetV2[CCTPPoolAuthoritiesChangesetInput] {
-	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.AcceptCCTPPoolAuthorities, true), cctpPoolAuthoritiesVerify)
+	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.AcceptCCTPPoolAuthorities), cctpPoolAuthoritiesVerify)
 }
 
 func requireSolanaChain(env cldf.Environment, chainSelector uint64) error {
@@ -67,11 +69,8 @@ func cctpPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesCh
 	return nil
 }
 
-// cctpPoolAuthoritiesApply runs seq. When requirePending is set, it first checks that the transfer moved
-// every authority to NewOwner.
 func cctpPoolAuthoritiesApply(
 	seq *cldf_ops.Sequence[solseq.CCTPPoolAuthoritiesInput, seqcore.OnChainOutput, cldf_solana.Chain],
-	requirePending bool,
 ) func(cldf.Environment, CCTPPoolAuthoritiesChangesetInput) (cldf.ChangesetOutput, error) {
 	return func(e cldf.Environment, input CCTPPoolAuthoritiesChangesetInput) (cldf.ChangesetOutput, error) {
 		seqInput, err := cctpPoolAuthoritiesSequenceInput(e, input)
@@ -79,15 +78,6 @@ func cctpPoolAuthoritiesApply(
 			return cldf.ChangesetOutput{}, err
 		}
 		chain := e.BlockChains.SolanaChains()[input.ChainSelector]
-		if requirePending {
-			auths, readErr := solseq.ReadCCTPPoolAuthorities(e.GetContext(), chain.Client, seqInput.Pool, seqInput.Mint)
-			if readErr != nil {
-				return cldf.ChangesetOutput{}, readErr
-			}
-			if err = auths.RequirePending(seqInput.NewOwner); err != nil {
-				return cldf.ChangesetOutput{}, err
-			}
-		}
 		report, err := cldf_ops.ExecuteSequence(e.OperationsBundle, seq, chain, seqInput)
 		if err != nil {
 			return cldf.ChangesetOutput{}, fmt.Errorf("%s on chain %d: %w", seq.ID(), input.ChainSelector, err)

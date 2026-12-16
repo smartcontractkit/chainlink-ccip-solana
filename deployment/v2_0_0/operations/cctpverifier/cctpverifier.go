@@ -718,25 +718,34 @@ var AcceptStorageLocationAdmin = operations.NewOperation(
 			return sequences.OnChainOutput{}, err
 		}
 
-		accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedStorageLocationAdminOf)
+		authority := input.ProposedStorageLocationAdmin
+		if authority.IsZero() {
+			accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedStorageLocationAdminOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if accounts.authority.IsZero() {
+				b.Logger.Infow("CCTP verifier has no pending storage location admin transfer, skipping",
+					"program", input.CctpVerifier.String())
+				return sequences.OnChainOutput{}, nil
+			}
+			authority = accounts.authority
+		}
+		configPDA, _, err := state.FindCVConfigPDA(input.CctpVerifier)
 		if err != nil {
-			return sequences.OnChainOutput{}, err
+			return sequences.OnChainOutput{}, fmt.Errorf("derive verifier config PDA: %w", err)
 		}
-		if !input.ProposedStorageLocationAdmin.IsZero() {
-			accounts.authority = input.ProposedStorageLocationAdmin
-		}
-		if accounts.authority.IsZero() {
-			b.Logger.Infow("CCTP verifier has no pending storage location admin transfer, skipping",
-				"program", input.CctpVerifier.String())
-			return sequences.OnChainOutput{}, nil
+		eventAuthority, _, err := state.FindEventAuthorityPDA(input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("derive verifier event authority PDA: %w", err)
 		}
 		instruction, err := cctp_token_pool.NewAcceptVerifierStorageLocationAdminInstruction(
-			accounts.config, accounts.authority, accounts.eventAuthority, input.CctpVerifier,
+			configPDA, authority, eventAuthority, input.CctpVerifier,
 		)
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("build accept_verifier_storage_location_admin instruction: %w", err)
 		}
-		return solcommon.ConfirmOrBatch(chain, accounts.authority, []solana.Instruction{instruction}, input.CctpVerifier, ContractType.String())
+		return solcommon.ConfirmOrBatch(chain, authority, []solana.Instruction{instruction}, input.CctpVerifier, ContractType.String())
 	},
 )
 

@@ -91,16 +91,7 @@ func (a *CCTPChainAdapter) UpdateAuthorities() *operations.Sequence[ccipadapters
 				return seq_core.OnChainOutput{}, fmt.Errorf("no %s ref in ContractRefs for chain %d", common_utils.CCTPTokenPool, input.ChainSelector)
 			}
 
-			in := solseq.CCTPPoolAuthoritiesInput{Pool: pool, Mint: mint, NewOwner: timelockSigner}
-			transfer, err := operations.ExecuteSequence(b, solseq.TransferCCTPPoolAuthorities, chain, in)
-			if err != nil {
-				return seq_core.OnChainOutput{}, err
-			}
-			accept, err := operations.ExecuteSequence(b, solseq.AcceptCCTPPoolAuthorities, chain, in)
-			if err != nil {
-				return seq_core.OnChainOutput{}, err
-			}
-			return seq_core.OnChainOutput{BatchOps: append(transfer.Output.BatchOps, accept.Output.BatchOps...)}, nil
+			return solseq.UpdateCCTPAuthorities(b, chain, solseq.CCTPPoolAuthoritiesInput{Pool: pool, Mint: mint, NewOwner: timelockSigner})
 		})
 }
 
@@ -120,9 +111,7 @@ func (a *CCTPChainAdapter) MigrateHybridLockReleaseLiquidity() *operations.Seque
 	)
 }
 
-// TokenAddress returns the chain's USDC mint. Solana's DeployToken registers mints under their
-// actual SPL program type (SPLTokens) rather than a generic "Token" type, so
-// both are tried.
+// TokenAddress returns the chain's USDC mint: the SPLTokens ref with the USDC qualifier.
 func (a *CCTPChainAdapter) TokenAddress(ds datastore.DataStore, _ cldf_chain.BlockChains, chainSelector uint64) ([]byte, error) {
 	mint, err := a.usdcMint(ds, chainSelector)
 	if err != nil {
