@@ -631,7 +631,7 @@ func TestOnRamp(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, []string{"Transaction signature verification failure"})
+			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, []string{"SignatureFailure"})
 		})
 
 		t.Run("When sending a CCIP Message without flagging the user ATA as writable, it fails", func(t *testing.T) {

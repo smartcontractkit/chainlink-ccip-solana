@@ -4,6 +4,7 @@ package common
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -136,10 +137,20 @@ func SendAndFailWithRPCError(ctx context.Context, rpcClient *rpc.Client, instruc
 		return errors.New("expected RPC error - none found")
 	}
 
-	errStr := err.Error()
+	var rpcErr *jsonrpc.RPCError
+	if !errors.As(err, &rpcErr) {
+		return fmt.Errorf("expected JSON-RPC error, got: %w", err)
+	}
+	if rpcErr.Code != -32002 {
+		return fmt.Errorf("unexpected RPC error code %d: %s", rpcErr.Code, rpcErr.Message)
+	}
+	errorData, marshalErr := json.Marshal(rpcErr.Data)
+	if marshalErr != nil {
+		return fmt.Errorf("marshal RPC error data: %w", marshalErr)
+	}
 	for _, expectedError := range expectedErrors {
-		if !strings.Contains(errStr, expectedError) {
-			return fmt.Errorf("the error did not contain '%s'. The error was: %s", expectedError, errStr)
+		if !strings.Contains(string(errorData), expectedError) {
+			return fmt.Errorf("the RPC error data did not contain '%s'. The data was: %s", expectedError, errorData)
 		}
 	}
 	return nil
