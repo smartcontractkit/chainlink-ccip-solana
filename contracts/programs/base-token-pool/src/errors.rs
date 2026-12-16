@@ -61,6 +61,7 @@ pub enum CcipTokenPoolError {
     MustSpecifyUnderThresholdCCVsForThresholdCCVs,
     #[msg("Invalid Direction for Get Required CCVs")]
     InboundOutboundDirectionOnly,
+    // Unused, but removing it would shift the codes of the variants after it.
     #[msg("CCV address cannot be the zero/default pubkey")]
     CcvZeroAddressNotAllowed,
     #[msg("Threshold amount must be non-zero when threshold CCVs are configured")]
