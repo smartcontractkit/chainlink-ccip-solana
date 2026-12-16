@@ -16,7 +16,8 @@ import (
 
 // DefaultValidatorFlags are shared by contract tests, integration tests and devenv.
 var DefaultValidatorFlags = []string{
-	"--alpenglow",                      // Keep standard slot timing so the validator continues producing blocks.
+	"--alpenglow",            // Activate Alpenglow consensus at genesis.
+	"--ticks-per-slot", "16", // 100ms slots. Alpenglow needs more than 56ms slot time; 8 ticks is 50ms.
 	"--limit-ledger-size", "200000000", // Retain blocks for backfill and finality checks.
 }
 
