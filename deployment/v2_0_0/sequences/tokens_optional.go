@@ -33,6 +33,7 @@ import (
 
 var (
 	_ tokenapi.RemotePoolRemover             = (*SolanaAdapter)(nil)
+	_ tokenapi.RemoteChainConfigRemover      = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolDynamicConfigAdapter = (*SolanaAdapter)(nil)
 	_ tokenapi.RateLimitReaderAdapter        = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenRefResolver              = (*SolanaAdapter)(nil)
@@ -97,6 +98,61 @@ func (a *SolanaAdapter) RemoveRemotePools() *operations.Sequence[tokenapi.Remove
 		},
 	)
 }
+
+// RemoveRemoteChainConfigs closes the base ChainConfig for each selector, the Solana equivalent of
+// EVM's applyChainUpdates([selector], []) (the lane's ChainConfigV2 and any fast-finality override are
+// left in place). The pool address is a program ID shared across mints, so the token mint comes from
+// input.TokenRef and the pool type from input.TokenPoolRef.
+func (a *SolanaAdapter) RemoveRemoteChainConfigs() *operations.Sequence[tokenapi.RemoveRemoteChainConfigsSequenceInput, sequences.OnChainOutput, cldf_chain.BlockChains] {
+	return operations.NewSequence(
+		"RemoveRemoteChainConfigs",
+		solcommon.Version2_0_0,
+		"Removes remote chain configs from a Solana token pool",
+		func(b operations.Bundle, chains cldf_chain.BlockChains, input tokenapi.RemoveRemoteChainConfigsSequenceInput) (sequences.OnChainOutput, error) {
+			chain, ok := chains.SolanaChains()[input.Selector]
+			if !ok {
+				return sequences.OnChainOutput{}, fmt.Errorf("solana chain with selector %d not defined", input.Selector)
+			}
+
+			var op *operations.Operation[tokenpoolops.DeleteChainConfigInput, sequences.OnChainOutput, cldf_solana.Chain]
+			switch input.TokenPoolRef.Type.String() {
+			case common_utils.LockReleaseTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLockRelease
+			case common_utils.BurnMintTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigBurnMint
+			case tokenpoolops.LombardTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLombard
+			case common_utils.CCTPTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigCctp
+			default:
+				return sequences.OnChainOutput{}, unsupportedTokenPoolTypeError(input.TokenPoolRef.Type.String())
+			}
+
+			tokenPool, tokenMint, err := poolAndMint(input.Selector, input.TokenPoolRef, input.TokenRef)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+
+			var result sequences.OnChainOutput
+			for _, remoteSelector := range slices.Sorted(slices.Values(input.RemoteChainSelectors)) {
+				out, err := operations.ExecuteOperation(b, op, chain, tokenpoolops.DeleteChainConfigInput{
+					TokenPool:      tokenPool,
+					TokenMint:      tokenMint,
+					RemoteSelector: remoteSelector,
+				})
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("failed to delete remote chain config for remote chain %d from pool %s on chain %d: %w", remoteSelector, tokenPool, input.Selector, err)
+				}
+				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
+			}
+
+			return result, nil
+		},
+	)
+}
+
+// SupportsRemoteChainConfigRemoval reports that Solana pools can delete remote chain configs.
+func (a *SolanaAdapter) SupportsRemoteChainConfigRemoval() bool { return true }
 
 // SetTokenPoolDynamicConfig sets the router and rate limit admin of a Solana token pool. Solana
 // pools have no fee admin (fees are managed by the pool owner), so a non-nil FeeAdmin is rejected.
