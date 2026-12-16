@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/gagliardetto/solana-go"
 	"github.com/gagliardetto/solana-go/rpc"
 
 	"github.com/smartcontractkit/chainlink-ccip/deployment/fees"
-	datastore_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils/datastore"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	cldf_chain "github.com/smartcontractkit/chainlink-deployments-framework/chain"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
+	"github.com/smartcontractkit/chainlink-deployments-framework/datastore"
 	cldf "github.com/smartcontractkit/chainlink-deployments-framework/deployment"
 	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 
@@ -22,6 +25,9 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
+	cctpverifierops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/cctpverifier"
+	cvops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/committeeverifier"
+	lvops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/lombardverifier"
 	routerops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/router"
 	solseq "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/sequences"
 )
@@ -72,15 +78,7 @@ func (a *FeeAggregatorAdapter) resolveRouterPubkey(e cldf.Environment, input fee
 		if string(ref.Type) != routerops.ContractType.String() {
 			return solana.PublicKey{}, fmt.Errorf("solana 2.0 adapter only supports contract type %q, got %q", routerops.ContractType, ref.Type)
 		}
-		resolved, err := solcommon.FindAndFormatCompatibleRef(e.DataStore, ref, input.ChainSelector, datastore_utils.FullRef)
-		if err != nil {
-			return solana.PublicKey{}, fmt.Errorf("failed to resolve Router ref on chain %d: %w", input.ChainSelector, err)
-		}
-		routerPubkey, err := solana.PublicKeyFromBase58(resolved.Address)
-		if err != nil {
-			return solana.PublicKey{}, fmt.Errorf("failed to parse resolved Router address %q on chain %d: %w", resolved.Address, input.ChainSelector, err)
-		}
-		return routerPubkey, nil
+		return solcommon.FindAndFormatCompatibleRef(e.DataStore, ref, input.ChainSelector, solcommon.ToAddress)
 	}
 	routerAddr, err := a.sol.GetRouterAddress(e.DataStore, input.ChainSelector)
 	if err != nil {
@@ -89,11 +87,70 @@ func (a *FeeAggregatorAdapter) resolveRouterPubkey(e cldf.Environment, input fee
 	return solana.PublicKeyFromBytes(routerAddr), nil
 }
 
+// feeAggregatorSetter sets the fee aggregator of one program. Each verifier operation reads its owner
+// and executes or batches through ConfirmOrBatch.
+type feeAggregatorSetter func(b operations.Bundle, chain cldf_solana.Chain, program, feeAggregator solana.PublicKey) (sequences.OnChainOutput, error)
+
+func wrapFeeAggregatorOp[P any](
+	op *operations.Operation[P, sequences.OnChainOutput, cldf_solana.Chain],
+	params func(program, feeAggregator solana.PublicKey) P,
+) feeAggregatorSetter {
+	return func(b operations.Bundle, chain cldf_solana.Chain, program, feeAggregator solana.PublicKey) (sequences.OnChainOutput, error) {
+		report, err := operations.ExecuteOperation(b, op, chain, params(program, feeAggregator))
+		return report.Output, err
+	}
+}
+
+// feeAggregatorSetters indexes the fee aggregator setter of every contract type that holds one.
+var feeAggregatorSetters = map[string]feeAggregatorSetter{
+	routerops.ContractType.String(): setRouterFeeAggregator,
+	cvops.ContractType.String(): wrapFeeAggregatorOp(cvops.SetFeeAggregator, func(program, feeAggregator solana.PublicKey) cvops.SetFeeAggregatorParams {
+		return cvops.SetFeeAggregatorParams{CommitteeVerifier: program, FeeAggregator: feeAggregator}
+	}),
+	cctpverifierops.ContractType.String(): wrapFeeAggregatorOp(cctpverifierops.SetFeeAggregator, func(program, feeAggregator solana.PublicKey) cctpverifierops.SetFeeAggregatorParams {
+		return cctpverifierops.SetFeeAggregatorParams{CctpVerifier: program, FeeAggregator: feeAggregator}
+	}),
+	lvops.ContractType.String(): wrapFeeAggregatorOp(lvops.SetFeeAggregator, func(program, feeAggregator solana.PublicKey) lvops.SetFeeAggregatorParams {
+		return lvops.SetFeeAggregatorParams{LombardVerifier: program, FeeAggregator: feeAggregator}
+	}),
+}
+
+func feeAggregatorSetterFor(contractType datastore.ContractType) (feeAggregatorSetter, error) {
+	setter, ok := feeAggregatorSetters[string(contractType)]
+	if !ok {
+		supported := slices.Sorted(maps.Keys(feeAggregatorSetters))
+		return nil, fmt.Errorf("unsupported contract type %q for fee aggregator: expected one of %s", contractType, strings.Join(supported, ", "))
+	}
+	return setter, nil
+}
+
+func setRouterFeeAggregator(b operations.Bundle, chain cldf_solana.Chain, routerPubkey, feeAggregator solana.PublicKey) (sequences.OnChainOutput, error) {
+	authority, err := routerops.GetAuthority(b.GetContext(), chain, routerPubkey)
+	if err != nil {
+		return sequences.OnChainOutput{}, err
+	}
+	routerConfigPDA, _, err := state.FindConfigPDA(routerPubkey)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive config PDA for router %s: %w", routerPubkey, err)
+	}
+	ixn, err := ccip_router.NewUpdateFeeAggregatorInstruction(feeAggregator, routerConfigPDA, authority, solana.SystemProgramID)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to build UpdateFeeAggregator instruction: %w", err)
+	}
+	// Target this chain's router explicitly instead of rebinding the binding's
+	// package-level ProgramID, which is process-global.
+	ixn, err = solcommon.WithProgramID(ixn, routerPubkey)
+	if err != nil {
+		return sequences.OnChainOutput{}, err
+	}
+	return solcommon.ConfirmOrBatch(chain, authority, []solana.Instruction{ixn}, routerPubkey, routerops.ContractType.String())
+}
+
 func (a *FeeAggregatorAdapter) SetFeeAggregator(e cldf.Environment) *operations.Sequence[fees.FeeAggregatorForChain, sequences.OnChainOutput, cldf_chain.BlockChains] {
 	return operations.NewSequence(
 		"SetFeeAggregator",
 		semver.MustParse("2.0.0"),
-		"Sets the fee aggregator address on Solana Router",
+		"Sets the fee aggregator address on each contract in Contracts, or on the Solana Router when Contracts is empty",
 		func(b operations.Bundle, chains cldf_chain.BlockChains, input fees.FeeAggregatorForChain) (sequences.OnChainOutput, error) {
 			solChain, ok := chains.SolanaChains()[input.ChainSelector]
 			if !ok {
@@ -105,38 +162,31 @@ func (a *FeeAggregatorAdapter) SetFeeAggregator(e cldf.Environment) *operations.
 				return sequences.OnChainOutput{}, fmt.Errorf("invalid fee aggregator base58 address %q: %w", input.FeeAggregator, err)
 			}
 
-			routerPubkey, err := a.resolveRouterPubkey(e, input)
-			if err != nil {
-				return sequences.OnChainOutput{}, err
+			if len(input.Contracts) == 0 {
+				routerPubkey, rerr := a.resolveRouterPubkey(e, input)
+				if rerr != nil {
+					return sequences.OnChainOutput{}, rerr
+				}
+				return setRouterFeeAggregator(b, solChain, routerPubkey, feeAggregatorPubkey)
 			}
 
-			authority, err := routerops.GetAuthority(b.GetContext(), solChain, routerPubkey)
-			if err != nil {
-				return sequences.OnChainOutput{}, err
+			var output sequences.OnChainOutput
+			for _, ref := range input.Contracts {
+				setter, serr := feeAggregatorSetterFor(ref.Type)
+				if serr != nil {
+					return sequences.OnChainOutput{}, serr
+				}
+				program, rerr := solcommon.FindAndFormatCompatibleRef(e.DataStore, ref, input.ChainSelector, solcommon.ToAddress)
+				if rerr != nil {
+					return sequences.OnChainOutput{}, rerr
+				}
+				out, oerr := setter(b, solChain, program, feeAggregatorPubkey)
+				if oerr != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("set fee aggregator on %s %s: %w", ref.Type, program, oerr)
+				}
+				output.BatchOps = append(output.BatchOps, out.BatchOps...)
 			}
-
-			routerConfigPDA, _, err := state.FindConfigPDA(routerPubkey)
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("failed to derive config PDA for router %s: %w", routerPubkey, err)
-			}
-
-			ixn, err := ccip_router.NewUpdateFeeAggregatorInstruction(
-				feeAggregatorPubkey,
-				routerConfigPDA,
-				authority,
-				solana.SystemProgramID,
-			)
-			if err != nil {
-				return sequences.OnChainOutput{}, fmt.Errorf("failed to build UpdateFeeAggregator instruction: %w", err)
-			}
-			// Target this chain's router explicitly instead of rebinding the binding's
-			// package-level ProgramID, which is process-global.
-			ixn, err = solcommon.WithProgramID(ixn, routerPubkey)
-			if err != nil {
-				return sequences.OnChainOutput{}, err
-			}
-
-			return solcommon.ConfirmOrBatch(solChain, authority, []solana.Instruction{ixn}, routerPubkey, routerops.ContractType.String())
+			return output, nil
 		},
 	)
 }
