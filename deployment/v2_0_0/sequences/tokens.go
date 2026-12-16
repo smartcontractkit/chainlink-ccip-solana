@@ -349,7 +349,7 @@ func (a *SolanaAdapter) ManualRegistration() *operations.Sequence[tokenapi.Manua
 			var tokenPoolRef datastore.AddressRef
 			var tokenPool solana.PublicKey
 			if !skipPoolInit || needTokenMultisig {
-				if tokenPoolRef, err = solcommon.FindAndFormatCompatibleRef(input.ExistingDataStore, input.TokenPoolRef, chain.Selector, datastore_utils.FullRef); err != nil {
+				if tokenPoolRef, err = solcommon.FindAndFormatCompatiblePoolRef(input.ExistingDataStore, input.TokenPoolRef, chain.Selector, datastore_utils.FullRef); err != nil {
 					return sequences.OnChainOutput{}, fmt.Errorf("failed to find token pool address using the specified reference (%+v): %w", input.TokenPoolRef, err)
 				}
 				if tokenPool, err = solana.PublicKeyFromBase58(tokenPoolRef.Address); err != nil {
@@ -969,7 +969,7 @@ func (a *SolanaAdapter) UpdateAuthorities() *operations.Sequence[tokenapi.Update
 				return sequences.OnChainOutput{}, err
 			}
 
-			tokenPoolRef, err := solcommon.FindAndFormatCompatibleRef(ds, input.TokenPoolRef, chain.Selector, datastore_utils.FullRef)
+			tokenPoolRef, err := solcommon.FindAndFormatCompatiblePoolRef(ds, input.TokenPoolRef, chain.Selector, datastore_utils.FullRef)
 			if err != nil {
 				return sequences.OnChainOutput{}, fmt.Errorf("failed to find token pool address using the specified reference (%+v): %w", input.TokenPoolRef, err)
 			}
