@@ -132,6 +132,9 @@ func FindTimelockSignerPDA(
 func ParseOwnerAddress(owner string) (solana.PublicKey, error) {
 	key, err := solana.PublicKeyFromBase58(owner)
 	if err == nil {
+		if key.IsZero() {
+			return solana.PublicKey{}, fmt.Errorf("owner %q is the zero public key", owner)
+		}
 		return key, nil
 	}
 	id, seed, perr := mcms_solana.ParseContractAddress(owner)
