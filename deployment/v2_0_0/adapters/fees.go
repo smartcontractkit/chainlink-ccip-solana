@@ -114,7 +114,7 @@ func (a *FeesAdapter) GetOnchainTokenTransferFeeConfig(b operations.Bundle, chai
 		return fees.TokenTransferFeeArgs{}, fmt.Errorf("failed to deserialize PerChainPerTokenConfig (src = %d, dst = %d, token = %s, pda = %s): %w", src, dst, token, remoteBillingPDA, err)
 	}
 
-	b.Logger.Infof("Fetched on-chain token transfer fee config for src %d, dst %d, token %s: %+v", src, dst, token, cfg)
+	b.Logger.Debugf("Fetched on-chain token transfer fee config for src %d, dst %d, token %s: %+v", src, dst, token, cfg)
 	return fees.TokenTransferFeeArgs{
 		DestBytesOverhead: cfg.TokenTransferConfig.DestBytesOverhead,
 		DestGasOverhead:   cfg.TokenTransferConfig.DestGasOverhead.V0,
