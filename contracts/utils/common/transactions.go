@@ -99,7 +99,7 @@ func SendAndFailWithLookupTables(ctx context.Context, rpcClient *rpc.Client, ins
 }
 
 func SendAndFailWithRPCError(ctx context.Context, rpcClient *rpc.Client, instructions []solana.Instruction,
-	signer solana.PrivateKey, _ rpc.CommitmentType, expectedErrors []string, opts ...TxModifier,
+	signer solana.PrivateKey, _ rpc.CommitmentType, expectedTxError any, opts ...TxModifier,
 ) error {
 	hashRes, err := rpcClient.GetLatestBlockhash(ctx, rpc.CommitmentFinalized)
 	if err != nil {
@@ -148,12 +148,36 @@ func SendAndFailWithRPCError(ctx context.Context, rpcClient *rpc.Client, instruc
 	if marshalErr != nil {
 		return fmt.Errorf("marshal RPC error data: %w", marshalErr)
 	}
-	for _, expectedError := range expectedErrors {
-		if !strings.Contains(string(errorData), expectedError) {
-			return fmt.Errorf("the RPC error data did not contain '%s'. The data was: %s", expectedError, errorData)
-		}
+	var envelope struct {
+		Err json.RawMessage `json:"err"`
+	}
+	if unmarshalErr := json.Unmarshal(errorData, &envelope); unmarshalErr != nil {
+		return fmt.Errorf("parse RPC error data: %w", unmarshalErr)
+	}
+	var got any
+	if unmarshalErr := json.Unmarshal(envelope.Err, &got); unmarshalErr != nil {
+		return fmt.Errorf("parse RPC transaction error: %w", unmarshalErr)
+	}
+	gotJSON, marshalErr := json.Marshal(got)
+	if marshalErr != nil {
+		return fmt.Errorf("marshal RPC transaction error: %w", marshalErr)
+	}
+	wantJSON, marshalErr := json.Marshal(expectedTxError)
+	if marshalErr != nil {
+		return fmt.Errorf("marshal expected transaction error: %w", marshalErr)
+	}
+	if string(gotJSON) != string(wantJSON) {
+		return fmt.Errorf("unexpected transaction error: got %s, want %s", gotJSON, wantJSON)
 	}
 	return nil
+}
+
+func SendAndFailWithInstructionError(ctx context.Context, rpcClient *rpc.Client, instructions []solana.Instruction,
+	signer solana.PrivateKey, commitment rpc.CommitmentType, instructionIndex int, customCode uint32, opts ...TxModifier,
+) error {
+	return SendAndFailWithRPCError(ctx, rpcClient, instructions, signer, commitment, map[string]any{
+		"InstructionError": []any{instructionIndex, map[string]any{"Custom": customCode}},
+	}, opts...)
 }
 
 // TxModifier is a dynamic function used to flexibly add components to a transaction such as additional signers, and compute budget parameters
@@ -252,8 +276,7 @@ func sendTransactionWithLookupTables(ctx context.Context, rpcClient *rpc.Client,
 	for range transactionConfigs.Retries {
 		txsig, err = rpcClient.SendTransactionWithOpts(ctx, tx, rpc.TransactionOpts{SkipPreflight: transactionConfigs.SkipPreflight, PreflightCommitment: commitment})
 		if err != nil {
-			var rpcErr *jsonrpc.RPCError
-			if errors.As(err, &rpcErr) {
+			if rpcErr, ok := errors.AsType[*jsonrpc.RPCError](err); ok {
 				fmt.Println("RPC Error:", rpcErr.Message)
 				fmt.Println("RPC Error Code:", rpcErr.Code)
 				if strings.Contains(rpcErr.Message, "Blockhash not found") {
@@ -411,12 +434,9 @@ func ExtractReturnedError(_ context.Context, logs []string, _ string) *string {
 	}
 
 	for _, log := range logs {
-		if strings.Contains(log, "Error Code: ") {
-			parts := strings.Split(log, "Error Code: ")
-			if len(parts) > 1 {
-				codePart := strings.Split(parts[1], ".")[0]
-				return &codePart
-			}
+		if _, after, found := strings.Cut(log, "Error Code: "); found {
+			codePart, _, _ := strings.Cut(after, ".")
+			return &codePart
 		}
 	}
 	return nil

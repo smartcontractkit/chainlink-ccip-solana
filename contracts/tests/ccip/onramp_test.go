@@ -631,7 +631,7 @@ func TestOnRamp(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, []string{"SignatureFailure"})
+			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, "SignatureFailure")
 		})
 
 		t.Run("When sending a CCIP Message without flagging the user ATA as writable, it fails", func(t *testing.T) {
@@ -669,7 +669,7 @@ func TestOnRamp(t *testing.T) {
 			)
 			require.NoError(t, err)
 			// deliberately NOT setting AccountValues[7].IsWritable = true
-			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.User, config.DefaultCommitment, []string{ccip.InvalidInputsAtaWritable_CcipRouterError.String()})
+			testutils.SendAndFailWithInstructionError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.User, config.DefaultCommitment, 0, ccip.InvalidInputsAtaWritable_CcipRouterError.Code())
 		})
 
 		t.Run("When sending a CCIP Message paying with inconsistent fee token accounts, it fails", func(t *testing.T) {

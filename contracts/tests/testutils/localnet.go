@@ -14,7 +14,8 @@ import (
 	"github.com/smartcontractkit/freeport"
 )
 
-// DefaultValidatorFlags are shared by contract tests, integration tests and devenv.
+// DefaultValidatorFlags are shared by contract tests and integration tests.
+// The phased devenv starts its validator through CTF directly; set its flags in devenv/env-phased.toml.
 var DefaultValidatorFlags = []string{
 	"--alpenglow",            // Activate Alpenglow consensus at genesis.
 	"--ticks-per-slot", "16", // 100ms slots. Alpenglow needs more than 56ms slot time; 8 ticks is 50ms.
@@ -26,7 +27,7 @@ var validatorStart sync.Mutex
 
 // NewLocalValidator starts a local Solana validator via CTF Docker.
 // It injects DefaultValidatorFlags and fixes the CTF ChainID propagation bug.
-// Shared by contract tests (DeployAllPrograms) and devenv (DeployLocalNetwork).
+// Shared by contract tests (DeployAllPrograms) and integration tests.
 func NewLocalValidator(ctx context.Context, input *blockchain.Input) (*blockchain.Output, error) {
 	input.Type = "solana"
 	if input.Image == "" {

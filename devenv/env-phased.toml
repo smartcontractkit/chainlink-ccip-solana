@@ -1,7 +1,6 @@
 # Phased-runtime devenv config: 2 Solana chains worth of programs on 1 Solana chain + 1 EVM (Anvil).
 # Supports EVM→Solana and Solana→EVM directions. Run with: make start-devenv (passes --env-mode phased).
 #
-# This is the phased equivalent of the former monolith env.toml (the monolith mode is being retired).
 # Service sections use prebuilt images (built by make start-devenv); omit source_code_path to skip
 # hot-reload/build-from-source, except solana-executor which mounts source as before.
 #
@@ -76,6 +75,10 @@ enabled = true
   type = "solana"
   public_key = "9n1pyVGGo6V4mpiSDMVay5As9NurEkY283wwRk1Kto2C"
   contracts_dir = "contracts/target/deploy"
+  # Same flags as testutils.DefaultValidatorFlags: ccv starts this validator through CTF directly.
+  # 16 ticks per slot gives 100ms slots; Alpenglow needs more than 56ms.
+  # --limit-ledger-size keeps blocks for the token verifier's backfill and finality checker.
+  docker_cmd_params = ["--alpenglow", "--ticks-per-slot", "16", "--limit-ledger-size", "200000000"]
   image = "solana-validator:agave-4.4.1"
   [blockchains.solana_programs]
     ccip_router = "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C"
