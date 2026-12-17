@@ -100,11 +100,11 @@ func generate(dir string) ([]byte, error) {
 			names[ie.Name], codes[ie.Code] = true, true
 		}
 		name := strings.TrimSuffix(filepath.Base(path), ".json")
-		typ := ""
-		for _, part := range strings.Split(name, "_") {
-			typ += strings.ToUpper(part[:1]) + part[1:]
+		var typ strings.Builder
+		for part := range strings.SplitSeq(name, "_") {
+			typ.WriteString(strings.ToUpper(part[:1]) + part[1:])
 		}
-		all = append(all, enum{IDL: name, Type: typ + "Error", Errors: idl.Errors})
+		all = append(all, enum{IDL: name, Type: typ.String() + "Error", Errors: idl.Errors})
 	}
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, all); err != nil {
