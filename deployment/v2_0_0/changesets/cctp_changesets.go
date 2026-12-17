@@ -72,8 +72,9 @@ func cctpPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesCh
 	return nil
 }
 
-// transferCCTPPoolAuthoritiesVerify also rejects a pool or verifier owner that is neither the deployer nor
-// the timelock signer: the transfer would otherwise fail only when the proposal executes.
+// transferCCTPPoolAuthoritiesVerify also rejects a signing holder (pool owner, verifier owner, verifier
+// storage-location admin) that is not the deployer, the timelock signer or NewOwner: the transfer would
+// otherwise fail only when the proposal executes. A holder that is already NewOwner makes its steps skip.
 func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesChangesetInput) error {
 	if err := cctpPoolAuthoritiesVerify(env, input); err != nil {
 		return err
@@ -95,9 +96,13 @@ func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAutho
 	if err != nil {
 		return err
 	}
-	for name, owner := range map[string]solana.PublicKey{"pool": poolOwner, "verifier": verifier.Owner} {
-		if owner != chain.Deployer().PublicKey() && owner != timelock {
-			return fmt.Errorf("CCTP %s owner %s is neither the deployer nor the timelock signer of chain %d", name, owner, input.ChainSelector)
+	for name, holder := range map[string]solana.PublicKey{
+		"pool owner":                      poolOwner,
+		"verifier owner":                  verifier.Owner,
+		"verifier storage-location admin": verifier.StorageLocationAdmin,
+	} {
+		if holder != chain.Deployer().PublicKey() && holder != timelock && holder != seqInput.NewOwner {
+			return fmt.Errorf("CCTP %s %s is not the deployer, the timelock signer or the new owner of chain %d", name, holder, input.ChainSelector)
 		}
 	}
 	return nil
