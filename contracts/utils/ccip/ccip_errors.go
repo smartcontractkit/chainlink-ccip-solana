@@ -68,6 +68,7 @@ const (
 	InvalidFinality_CcipRouterError
 	InvalidAccountForMigration_CcipRouterError
 	PoolV2RequiresWithoutExtendedLookupTable_CcipRouterError
+	InvalidInputsAllowedOfframpAccount_CcipRouterError
 )
 
 func (value CcipRouterError) String() string {
@@ -170,6 +171,8 @@ func (value CcipRouterError) String() string {
 		return "InvalidAccountForMigration"
 	case PoolV2RequiresWithoutExtendedLookupTable_CcipRouterError:
 		return "PoolV2RequiresWithoutExtendedLookupTable"
+	case InvalidInputsAllowedOfframpAccount_CcipRouterError:
+		return "InvalidInputsAllowedOfframpAccount"
 	default:
 		return ""
 	}
