@@ -731,7 +731,8 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 		if dErr == nil {
 			if failed {
 				attempt.Failed = true
-				attempt.FailureData = p.failedExecProgram(tx, txRes, execIxIndex, attempt.Report.Message) // storing the first failing program, which is used to check against receiver address during HasHonestAttempt()
+				// HasHonestAttempt compares FailureData to the message receiver.
+				attempt.FailureData = p.failedExecProgram(txRes, execIxIndex, attempt.Report.Message)
 			}
 			return attempt, failed, nil
 		}
@@ -741,9 +742,10 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 }
 
 // failedExecProgram returns the program that caused the execute_v2 at execIxIndex to fail.
-// The examine the first ccip_receive call, other instructions remain retryable.
-func (p *ExecutionAttemptPoller) failedExecProgram(tx *solana.Transaction, txRes *rpc.GetTransactionResult, execIxIndex int, message protocol.Message) []byte {
-	if !ccip.ExecuteV2InstructionReverted(tx, p.offrampProgramID, execIxIndex, txRes.Meta.Err) {
+// A receiver failure counts only inside the ccip_receive callback. A receiver failure
+// outside it (the CCV query) returns nil, so the attempt stays retryable.
+func (p *ExecutionAttemptPoller) failedExecProgram(txRes *rpc.GetTransactionResult, execIxIndex int, message protocol.Message) []byte {
+	if !ccip.ExecuteV2InstructionReverted(execIxIndex, txRes.Meta.Err) {
 		return nil
 	}
 	failing, inCallback, ok := ccip.FirstFailureAttribution(txRes.Meta.LogMessages)

@@ -2,7 +2,6 @@ package ccip
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -36,10 +35,11 @@ func FindExecuteV2Instructions(tx *solana.Transaction, offrampProgramID solana.P
 	return indices
 }
 
-// ExecuteV2InstructionReverted reports whether simErr is an InstructionError at execIxIndex.
+// ExecuteV2InstructionReverted reports whether the landed tx error txErr is an
+// InstructionError at execIxIndex. execIxIndex must come from FindExecuteV2Instructions.
 // Compute-budget errors return false.
-func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solana.PublicKey, execIxIndex int, simErr any) bool {
-	errMap, ok := simErr.(map[string]any)
+func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
+	errMap, ok := txErr.(map[string]any)
 	if !ok {
 		return false
 	}
@@ -47,19 +47,12 @@ func ExecuteV2InstructionReverted(tx *solana.Transaction, offrampProgramID solan
 	if !ok || len(failed) != 2 {
 		return false
 	}
-	var detail string
-	if detail, ok = failed[1].(string); ok && detail == "ComputationalBudgetExceeded" {
+	if s, ok := failed[1].(string); ok && s == "ComputationalBudgetExceeded" {
 		// A compute-budget error stays retryable.
 		return false
 	}
 	index, ok := failed[0].(float64)
-	if !ok {
-		return false
-	}
-	return index == float64(execIxIndex) && slices.Contains(
-		FindExecuteV2Instructions(tx, offrampProgramID),
-		execIxIndex,
-	)
+	return ok && index == float64(execIxIndex)
 }
 
 // FirstFailureAttribution returns the program blamed for the first `Program <pubkey> failed:`
