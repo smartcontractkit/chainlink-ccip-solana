@@ -5,12 +5,19 @@ import (
 	"testing"
 
 	bin "github.com/gagliardetto/binary"
+	"github.com/gagliardetto/solana-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
+	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
+	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
+	"github.com/smartcontractkit/chainlink-deployments-framework/operations/optest"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/burnmint_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/cctp_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/lombard_token_pool"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 )
 
 func testBaseChain() burnmint_token_pool.BaseChain {
@@ -81,4 +88,46 @@ func encodeBorsh(t *testing.T, v any) []byte {
 	var buf bytes.Buffer
 	require.NoError(t, bin.NewBorshEncoder(&buf).Encode(v))
 	return buf.Bytes()
+}
+
+// TestRemoveRemotePoolIdempotency covers the v1.6-parity skip behavior: a missing chain config or an
+// already-absent target is a no-op, not an error.
+func TestRemoveRemotePoolIdempotency(t *testing.T) {
+	const remoteSelector uint64 = 16015286601757825753
+
+	deployer := solana.NewWallet().PrivateKey
+
+	tests := []struct {
+		name     string
+		chainCfg []byte // nil leaves the chain config account missing
+		targets  [][]byte
+		wantSent bool
+	}{
+		{name: "chain config absent is a no-op", chainCfg: nil, targets: [][]byte{{1}}},
+		{name: "target already absent is a no-op", chainCfg: burnMintChainConfig(t, []byte{2}), targets: [][]byte{{1}}},
+		{name: "target present is removed", chainCfg: burnMintChainConfig(t, []byte{1}, []byte{2}), targets: [][]byte{{1}}, wantSent: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, op := range []*operations.Operation[RemoveRemotePoolInput, sequences.OnChainOutput, cldf_solana.Chain]{
+				RemoveRemotePoolBurnMint, RemoveRemotePoolLockRelease,
+			} {
+				f := newPoolFixture(t, deployer.PublicKey())
+				stub := &rpcStub{accounts: f.programAccounts(), failing: map[solana.PublicKey]bool{}}
+				stub.accounts[f.poolConfig] = stubAccount{owner: f.program, data: burnMintState(t, deployer.PublicKey(), solana.PublicKey{})}
+				if tt.chainCfg != nil {
+					pda, _, err := tokens.TokenPoolChainConfigPDA(remoteSelector, f.mint, f.program)
+					require.NoError(t, err)
+					stub.accounts[pda] = stubAccount{owner: f.program, data: tt.chainCfg}
+				}
+				var sent [][]solana.Instruction
+				chain := opTestChain(t, stub.client(t), deployer, &sent)
+				_, err := operations.ExecuteOperation(optest.NewBundle(t), op, chain, RemoveRemotePoolInput{
+					TokenPool: f.program, TokenMint: f.mint, RemoteSelector: remoteSelector, RemotePoolAddresses: tt.targets,
+				})
+				require.NoError(t, err)
+				require.Equal(t, tt.wantSent, len(sent) == 1)
+			}
+		})
+	}
 }
