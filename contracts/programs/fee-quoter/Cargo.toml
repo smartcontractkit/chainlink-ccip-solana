@@ -12,7 +12,9 @@ name = "fee_quoter"
 [features]
 no-entrypoint = []
 cpi = ["no-entrypoint"]
-default = []
+# `entrypoint!` omits its own 32KB bump allocator when this feature is enabled.
+custom-heap = []
+default = ["custom-heap"]
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "ccip_common/idl-build"]
 
 [dependencies]
@@ -23,6 +25,7 @@ bytemuck = "1.25"
 ethnum = "1.5"
 ccip_common = { path = "../ccip-common" }
 solana-security-txt = "1.1.1"
+probing-bump-allocator = { path = "../../crates/probing-bump-allocator" }
 
 [dev-dependencies]
 hex = "0.4.3"

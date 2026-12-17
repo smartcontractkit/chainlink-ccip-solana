@@ -280,7 +280,7 @@
       "file": "programs/burnmint-token-pool/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        97
+        101
       ]
     },
     {
@@ -712,7 +712,7 @@
       "file": "programs/cctp-token-pool/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        73
+        77
       ]
     },
     {
@@ -1055,29 +1055,29 @@
       "file": "programs/example-ccip-receiver/src/lib.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        186,
-        203,
-        212,
-        226,
-        245,
-        279,
-        287,
-        311
+        190,
+        207,
+        216,
+        230,
+        249,
+        283,
+        291,
+        315
       ]
     },
     {
       "file": "programs/example-ccip-receiver/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        64
+        68
       ]
     },
     {
       "file": "programs/example-ccip-receiver/src/lib.rs",
       "check": "INV-LINT-PDA",
       "lines": [
-        349,
-        404
+        353,
+        408
       ]
     },
     {
@@ -1107,7 +1107,7 @@
       "file": "programs/example-ccip-sender/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        46
+        50
       ]
     },
     {
@@ -1245,14 +1245,14 @@
       "file": "programs/fee-quoter/src/lib.rs",
       "check": "INV-LINT-EVENT",
       "lines": [
-        80
+        84
       ]
     },
     {
       "file": "programs/fee-quoter/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        55
+        59
       ]
     },
     {
@@ -1518,7 +1518,7 @@
       "file": "programs/lockrelease-token-pool/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        93
+        98
       ]
     },
     {
@@ -1934,7 +1934,7 @@
       "file": "programs/lombard-token-pool/src/lib.rs",
       "check": "INV-LINT-PARAMS",
       "lines": [
-        74
+        78
       ]
     },
     {
@@ -2078,7 +2078,7 @@
       "file": "programs/rmn-remote/src/lib.rs",
       "check": "INV-LINT-EVENT",
       "lines": [
-        47
+        51
       ]
     },
     {

@@ -10,6 +10,10 @@ pub mod state;
 use instructions::*;
 use message::Any2SVMMessage;
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("CbYiUaBi9nx1m3XhADWTdPoN25zeg5qDFBpbEfWKmrCL");
 
 pub const ANCHOR_DISCRIMINATOR: usize = 8;
