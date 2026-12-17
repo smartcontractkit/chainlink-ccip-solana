@@ -71,3 +71,6 @@ git checkout -- contracts/target/vendor/*.json
 
 # gobindings/v2/ is a separate go.mod; go fmt must cd in to reach it.
 (cd contracts/gobindings/v2 && go fmt ./...)
+
+# anchor-go does not generate error enums.
+go run ./cmd/ccip-errors-gen
