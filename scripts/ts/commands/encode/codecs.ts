@@ -64,7 +64,7 @@ const utf8Codec: Codec = {
 
 // --- Codec registry ---
 
-const numberCodecs = [16, 32, 64].flatMap((bits) => [
+const numberCodecs = [16, 32, 64, 128, 256].flatMap((bits) => [
   uintCodecFactory(bits, true),
   uintCodecFactory(bits, false),
 ])
@@ -95,13 +95,39 @@ export function detectCodec(input: string): Codec {
   return codecs.find((c) => c.detect(trimmed)) ?? utf8Codec
 }
 
+// Node's Buffer has no read/write methods for integers wider than 64 bits
+function wideUintToBuffer(value: bigint, bitLength: number, littleEndian: boolean): Buffer {
+  if (value < 0n || value >= 1n << BigInt(bitLength)) {
+    throw new Error(`Value ${value} does not fit in u${bitLength}`)
+  }
+  const hex = value.toString(16).padStart(bitLength / 4, '0')
+  const bytes = Buffer.from(hex, 'hex') // big-endian
+  return littleEndian ? bytes.reverse() : bytes
+}
+
+function wideUintFromBuffer(bytes: Buffer, bitLength: number, littleEndian: boolean): bigint {
+  if (bytes.length * 8 !== bitLength) {
+    throw new Error(`Expected ${bitLength / 8} bytes for u${bitLength}, got ${bytes.length}`)
+  }
+  const be = littleEndian ? Buffer.from(bytes).reverse() : bytes
+  return BigInt('0x' + be.toString('hex'))
+}
+
 function uintCodecFactory(bitLength: number, littleEndian: boolean): Codec {
+  const wide = bitLength > 64
   return {
     name: `u${bitLength}${littleEndian ? 'le' : 'be'}`,
     detect: (input) =>
       /^-?\d+$/.test(input) && BigInt(input) >= 0n && BigInt(input) < 1n << BigInt(bitLength),
-    decode: (input) => numberToBuffer(BigInt(input), bitLength, littleEndian, false),
-    encode: (bytes) => bufferToNumber(bytes, bitLength, littleEndian, false).toString(),
+    decode: (input) =>
+      wide
+        ? wideUintToBuffer(BigInt(input), bitLength, littleEndian)
+        : numberToBuffer(BigInt(input), bitLength, littleEndian, false),
+    encode: (bytes) =>
+      (wide
+        ? wideUintFromBuffer(bytes, bitLength, littleEndian)
+        : bufferToNumber(bytes, bitLength, littleEndian, false)
+      ).toString(),
     shouldDisplay: (bytes) => bytes.length * 8 === bitLength,
   }
 }
