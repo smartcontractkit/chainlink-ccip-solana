@@ -392,11 +392,12 @@ mod helpers {
     use ccip_common::{
         v1::{
             validate_aptos_address, validate_canton_address, validate_evm_address,
-            validate_sui_address, validate_svm_address, validate_tvm_address,
+            validate_stellar_address, validate_sui_address, validate_svm_address,
+            validate_tvm_address,
         },
         CommonCcipError, CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_CANTON,
-        CHAIN_FAMILY_SELECTOR_EVM, CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM,
-        CHAIN_FAMILY_SELECTOR_TVM,
+        CHAIN_FAMILY_SELECTOR_EVM, CHAIN_FAMILY_SELECTOR_STELLAR, CHAIN_FAMILY_SELECTOR_SUI,
+        CHAIN_FAMILY_SELECTOR_SVM, CHAIN_FAMILY_SELECTOR_TVM,
     };
 
     use crate::event::events::PdaUpgraded;
@@ -656,6 +657,7 @@ mod helpers {
             CHAIN_FAMILY_SELECTOR_APTOS => validate_aptos_address(dest_token_address),
             CHAIN_FAMILY_SELECTOR_CANTON => validate_canton_address(dest_token_address),
             CHAIN_FAMILY_SELECTOR_EVM => validate_evm_address(dest_token_address),
+            CHAIN_FAMILY_SELECTOR_STELLAR => validate_stellar_address(dest_token_address, true),
             CHAIN_FAMILY_SELECTOR_SUI => validate_sui_address(dest_token_address, true),
             CHAIN_FAMILY_SELECTOR_SVM => validate_svm_address(dest_token_address, true),
             CHAIN_FAMILY_SELECTOR_TVM => validate_tvm_address(dest_token_address),
@@ -903,6 +905,24 @@ mod helpers {
             assert_eq!(
                 validate_transfer_dest_address(selector, &addr).unwrap_err(),
                 CommonCcipError::InvalidChainFamilySelector.into()
+            );
+        }
+
+        #[test]
+        fn validate_transfer_dest_address_stellar_accepts_only_contracts() {
+            let selector = CHAIN_FAMILY_SELECTOR_STELLAR.to_be_bytes();
+            validate_transfer_dest_address(
+                selector,
+                b"CAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBFLM",
+            )
+            .unwrap();
+            assert_eq!(
+                validate_transfer_dest_address(
+                    selector,
+                    b"GAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSABOV",
+                )
+                .unwrap_err(),
+                CommonCcipError::InvalidStellarAddress.into()
             );
         }
     }

@@ -96,6 +96,9 @@ pub enum CommonCcipError {
 
     #[msg("Invalid Canton address")]
     InvalidCantonAddress,
+
+    #[msg("Invalid Stellar address")]
+    InvalidStellarAddress,
 }
 
 // Sentinel value used for CCV lists that signals default CCVs must be included.
@@ -130,6 +133,9 @@ pub const CHAIN_FAMILY_SELECTOR_TVM: u32 = 0x647e2ba9;
 
 // bytes4(keccak256("CCIP ChainFamilySelector Canton"));
 pub const CHAIN_FAMILY_SELECTOR_CANTON: u32 = 0xdfafaf4b;
+
+// bytes4(keccak256("CCIP ChainFamilySelector Stellar"));
+pub const CHAIN_FAMILY_SELECTOR_STELLAR: u32 = 0xd0a8e822;
 
 // Duplicates the router ID to declare router accounts that must be visible from the common crate,
 // avoiding a circular dependency. This means this crate may only declare accounts that belong
