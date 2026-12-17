@@ -10,8 +10,8 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 )
 
-// FindExecuteV2Instructions returns the tx-order indices of the execute_v2 instructions.
-// The index also locates the ix's inner-instruction group in the tx meta (buffered path).
+// FindExecuteV2Instructions returns the indices of the execute_v2 instructions, in tx order.
+// An index also identifies the inner-instruction group in the tx meta.
 func FindExecuteV2Instructions(tx *solana.Transaction, offrampProgramID solana.PublicKey) []int {
 	discLen := len(ccip_offramp.Instruction_ExecuteV2)
 	var indices []int
@@ -54,14 +54,14 @@ func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
 	return ok && index == float64(execIxIndex)
 }
 
-// FirstFailureAttribution returns the program blamed for the first `Program <pubkey> failed:`
-// log line and whether that failure sits in a receiver callback. A nested callback failure
-// maps to the depth-2 callback program, because a failed CPI stops its caller.
-// Each ExecuteV2 log resets the callback scope for batched attempts.
+// FirstFailureAttribution finds the first "Program <pubkey> failed:" log line.
+// It returns the failing program, whether the failure is in a receiver callback, and whether
+// a failure exists. A failure below the callback returns the callback program, because a
+// failed CPI stops its caller. Each ExecuteV2 log starts a new scope (batched executions).
 func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 	isReceiverCall := false
 	depth := 0
-	var callback solana.PublicKey // depth-2 program while its frame runs
+	var callback solana.PublicKey // the depth-2 program that runs now
 	for _, line := range logs {
 		switch line {
 		case "Program log: Instruction: ExecuteV2":
@@ -70,8 +70,8 @@ func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 			"Program log: Instruction: CcipReceiveV2":
 			isReceiverCall = true
 		}
-		// Runtime lines only: msg! output carries a "Program log: " prefix, so a
-		// program cannot forge invoke/success lines to move the depth.
+		// Only the runtime writes invoke and success lines. Program output starts with
+		// "Program log: ", so a program cannot change the depth.
 		if pk, d, ok := invokedProgramFromLog(line); ok {
 			depth = d
 			if d == 2 {
@@ -96,6 +96,7 @@ func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 	return solana.PublicKey{}, false, false
 }
 
+// failingProgramFromLog parses "Program <pubkey> failed: <error>".
 func failingProgramFromLog(line string) (solana.PublicKey, bool) {
 	rest, ok := strings.CutPrefix(line, "Program ")
 	if !ok {
@@ -107,11 +108,11 @@ func failingProgramFromLog(line string) (solana.PublicKey, bool) {
 		return solana.PublicKey{}, false
 	}
 
-	// id cannot be parsed into public key if log line doesn't contain "failed"
 	pk, err := solana.PublicKeyFromBase58(id)
 	return pk, err == nil
 }
 
+// invokedProgramFromLog parses "Program <pubkey> invoke [<depth>]".
 func invokedProgramFromLog(line string) (solana.PublicKey, int, bool) {
 	rest, ok := strings.CutPrefix(line, "Program ")
 	if !ok {
@@ -133,6 +134,7 @@ func invokedProgramFromLog(line string) (solana.PublicKey, int, bool) {
 	return pk, depth, err == nil
 }
 
+// succeededProgramFromLog parses "Program <pubkey> success".
 func succeededProgramFromLog(line string) (solana.PublicKey, bool) {
 	rest, ok := strings.CutPrefix(line, "Program ")
 	if !ok {
