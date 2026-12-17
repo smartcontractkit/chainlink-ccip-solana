@@ -56,41 +56,45 @@ func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
 
 // FirstFailureAttribution finds the first "Program <pubkey> failed:" log line.
 // It returns the failing program, whether the failure is in a receiver callback, and whether
-// a failure exists. A failure below the callback returns the callback program, because a
-// failed CPI stops its caller. Each ExecuteV2 log starts a new scope (batched executions).
+// a failure exists. Each ExecuteV2 log starts a new scope (batched executions).
+//
+// In the callback, any failure below the offramp returns the callback (the last depth-2 program).
+// A failed CPI stops its caller, so a failure at depth 3 or more is also a callback failure:
+//
+//	Program <offramp> invoke [1]     <- top
+//	Program log: Instruction: ExecuteV2
+//	Program <receiver> invoke [2]    <- callback
+//	Program log: Instruction: CcipReceive
+//	Program <token> invoke [3]
+//	Program <token> failed: ...      <- first failure, returns <receiver>
+//	Program <receiver> failed: ...
+//	Program <offramp> failed: ...
 func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
-	isReceiverCall := false
-	depth := 0
-	var callback solana.PublicKey // the depth-2 program that runs now
+	inCallback := false
+	// Only the runtime writes invoke lines, so a program cannot change top or callback.
+	var top, callback solana.PublicKey
 	for _, line := range logs {
 		switch line {
 		case "Program log: Instruction: ExecuteV2":
-			isReceiverCall = false
+			inCallback = false
 		case "Program log: Instruction: CcipReceive",
 			"Program log: Instruction: CcipReceiveV2":
-			isReceiverCall = true
+			inCallback = true
 		}
-		// Only the runtime writes invoke and success lines. Program output starts with
-		// "Program log: ", so a program cannot change the depth.
-		if pk, d, ok := invokedProgramFromLog(line); ok {
-			depth = d
-			if d == 2 {
+		if pk, depth, ok := invokedProgramFromLog(line); ok {
+			switch depth {
+			case 1:
+				top = pk
+			case 2:
 				callback = pk
 			}
 			continue
 		}
-		if pk, ok := succeededProgramFromLog(line); ok {
-			if depth == 2 && pk.Equals(callback) {
-				callback = solana.PublicKey{}
-			}
-			depth--
-			continue
-		}
 		if pk, ok := failingProgramFromLog(line); ok {
-			if isReceiverCall && depth >= 2 && !callback.IsZero() {
+			if inCallback && !callback.IsZero() && !pk.Equals(top) {
 				return callback, true, true
 			}
-			return pk, isReceiverCall, true
+			return pk, inCallback, true
 		}
 	}
 	return solana.PublicKey{}, false, false
@@ -132,18 +136,4 @@ func invokedProgramFromLog(line string) (solana.PublicKey, int, bool) {
 	}
 	pk, err := solana.PublicKeyFromBase58(id)
 	return pk, depth, err == nil
-}
-
-// succeededProgramFromLog parses "Program <pubkey> success".
-func succeededProgramFromLog(line string) (solana.PublicKey, bool) {
-	rest, ok := strings.CutPrefix(line, "Program ")
-	if !ok {
-		return solana.PublicKey{}, false
-	}
-	id, ok := strings.CutSuffix(rest, " success")
-	if !ok {
-		return solana.PublicKey{}, false
-	}
-	pk, err := solana.PublicKeyFromBase58(id)
-	return pk, err == nil
 }
