@@ -39,13 +39,13 @@ var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("update pool rate-limit admin: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, rlAdmin.Output.BatchOps...)
+		mergeOnChainOutput(&result, rlAdmin.Output)
 
 		poolOwner, err := cldf_ops.ExecuteOperation(b, tokenpoolops.TransferOwnershipCctp, chain, poolInput)
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("transfer pool ownership: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, poolOwner.Output.BatchOps...)
+		mergeOnChainOutput(&result, poolOwner.Output)
 
 		allowlistAdmin, err := cldf_ops.ExecuteOperation(b, cctpverifierops.SetAllowlistAdmin, chain, cctpverifierops.SetAllowlistAdminParams{
 			CctpVerifier:   in.Pool,
@@ -54,7 +54,7 @@ var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("set verifier allowlist admin: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, allowlistAdmin.Output.BatchOps...)
+		mergeOnChainOutput(&result, allowlistAdmin.Output)
 
 		storageAdmin, err := cldf_ops.ExecuteOperation(b, cctpverifierops.TransferStorageLocationAdmin, chain, cctpverifierops.TransferStorageLocationAdminParams{
 			CctpVerifier:                 in.Pool,
@@ -63,7 +63,7 @@ var TransferCCTPPoolAuthorities = cldf_ops.NewSequence(
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("transfer verifier storage-location admin: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, storageAdmin.Output.BatchOps...)
+		mergeOnChainOutput(&result, storageAdmin.Output)
 		return result, nil
 	})
 
@@ -86,7 +86,7 @@ var AcceptCCTPPoolAuthorities = cldf_ops.NewSequence(
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("accept pool ownership: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, poolOwner.Output.BatchOps...)
+		mergeOnChainOutput(&result, poolOwner.Output)
 
 		storageAdmin, err := cldf_ops.ExecuteOperation(b, cctpverifierops.AcceptStorageLocationAdmin, chain, cctpverifierops.AcceptStorageLocationAdminParams{
 			CctpVerifier:                 in.Pool,
@@ -95,7 +95,7 @@ var AcceptCCTPPoolAuthorities = cldf_ops.NewSequence(
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("accept verifier storage-location admin: %w", err)
 		}
-		result.BatchOps = append(result.BatchOps, storageAdmin.Output.BatchOps...)
+		mergeOnChainOutput(&result, storageAdmin.Output)
 		return result, nil
 	})
 
@@ -110,22 +110,22 @@ func UpdateCCTPAuthorities(b cldf_ops.Bundle, chain cldf_solana.Chain, in CCTPPo
 	if err != nil {
 		return sequences.OnChainOutput{}, err
 	}
-	result.BatchOps = append(result.BatchOps, transfer.Output.BatchOps...)
+	mergeOnChainOutput(&result, transfer.Output)
 	verifierTransfer, err := verifier.transfer(b, chain, verifierParams)
 	if err != nil {
 		return sequences.OnChainOutput{}, fmt.Errorf("transfer verifier ownership: %w", err)
 	}
-	result.BatchOps = append(result.BatchOps, verifierTransfer.BatchOps...)
+	mergeOnChainOutput(&result, verifierTransfer)
 
 	accept, err := cldf_ops.ExecuteSequence(b, AcceptCCTPPoolAuthorities, chain, in)
 	if err != nil {
 		return sequences.OnChainOutput{}, err
 	}
-	result.BatchOps = append(result.BatchOps, accept.Output.BatchOps...)
+	mergeOnChainOutput(&result, accept.Output)
 	verifierAccept, err := verifier.accept(b, chain, verifierParams)
 	if err != nil {
 		return sequences.OnChainOutput{}, fmt.Errorf("accept verifier ownership: %w", err)
 	}
-	result.BatchOps = append(result.BatchOps, verifierAccept.BatchOps...)
+	mergeOnChainOutput(&result, verifierAccept)
 	return result, nil
 }

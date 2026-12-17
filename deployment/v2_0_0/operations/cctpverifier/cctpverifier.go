@@ -641,7 +641,17 @@ var AcceptOwnership = operations.NewOperation(
 		}
 
 		authority := input.ProposedOwner
-		if authority.IsZero() {
+		if !authority.IsZero() {
+			current, err := resolveAuthority(b.GetContext(), chain, input.CctpVerifier, ownerOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if current == authority {
+				b.Logger.Infow("CCTP verifier ownership already accepted, skipping",
+					"program", input.CctpVerifier.String(), "authority", authority.String())
+				return sequences.OnChainOutput{}, nil
+			}
+		} else {
 			accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedOwnerOf)
 			if err != nil {
 				return sequences.OnChainOutput{}, err
@@ -719,7 +729,17 @@ var AcceptStorageLocationAdmin = operations.NewOperation(
 		}
 
 		authority := input.ProposedStorageLocationAdmin
-		if authority.IsZero() {
+		if !authority.IsZero() {
+			current, err := resolveAuthority(b.GetContext(), chain, input.CctpVerifier, storageLocationAdminOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if current == authority {
+				b.Logger.Infow("CCTP verifier storage location admin already accepted, skipping",
+					"program", input.CctpVerifier.String(), "authority", authority.String())
+				return sequences.OnChainOutput{}, nil
+			}
+		} else {
 			accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedStorageLocationAdminOf)
 			if err != nil {
 				return sequences.OnChainOutput{}, err
@@ -812,6 +832,11 @@ func resolveAuthority(ctx context.Context, chain cldf_solana.Chain, program sola
 		return solana.PublicKey{}, fmt.Errorf("derive verifier config PDA: %w", err)
 	}
 	return solcommon.ConfigAuthority(ctx, chain, program, configPDA, cctp_token_pool.ParseAccount_Config, func(c *cctp_token_pool.Config) solana.PublicKey { return pick(*c) })
+}
+
+// Owner returns the verifier owner, or the deployer key before the verifier is initialized.
+func Owner(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (solana.PublicKey, error) {
+	return resolveAuthority(ctx, chain, program, ownerOf)
 }
 
 func readConfig(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (cctp_token_pool.Config, error) {

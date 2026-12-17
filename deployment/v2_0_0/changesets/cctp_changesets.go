@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/gagliardetto/solana-go"
+
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/changesets"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/mcms"
 	seqcore "github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
 	soladapters "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/adapters"
+	cctpverifierops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/cctpverifier"
 	tokenpoolops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/tokenpools"
 	solseq "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/sequences"
 )
@@ -35,7 +38,7 @@ type CCTPPoolAuthoritiesChangesetInput struct {
 // Run it from the environment that controls the current owner, then run
 // AcceptCCTPPoolAuthoritiesChangeset from the environment that controls NewOwner.
 func TransferCCTPPoolAuthoritiesChangeset() cldf.ChangeSetV2[CCTPPoolAuthoritiesChangesetInput] {
-	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.TransferCCTPPoolAuthorities), cctpPoolAuthoritiesVerify)
+	return cldf.CreateChangeSet(cctpPoolAuthoritiesApply(solseq.TransferCCTPPoolAuthorities), transferCCTPPoolAuthoritiesVerify)
 }
 
 // AcceptCCTPPoolAuthoritiesChangeset accepts the authorities that TransferCCTPPoolAuthoritiesChangeset proposed.
@@ -65,6 +68,38 @@ func cctpPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesCh
 	}
 	if err := validateMCMSInput(env.Logger, input.MCMS); err != nil {
 		return fmt.Errorf("invalid MCMS configuration: %w", err)
+	}
+	return nil
+}
+
+// transferCCTPPoolAuthoritiesVerify also rejects a pool or verifier owner that this environment cannot sign
+// as: the transfer would otherwise fail only when the proposal executes. NewOwner passes, because the
+// transfer skips an authority that NewOwner already holds.
+func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesChangesetInput) error {
+	if err := cctpPoolAuthoritiesVerify(env, input); err != nil {
+		return err
+	}
+	seqInput, err := cctpPoolAuthoritiesSequenceInput(env, input)
+	if err != nil {
+		return err
+	}
+	chain := env.BlockChains.SolanaChains()[input.ChainSelector]
+	timelock, hasTimelock, err := solcommon.FindTimelockSignerPDA(env.DataStore.Addresses().Filter(), input.ChainSelector, input.MCMS.Qualifier)
+	if err != nil {
+		return err
+	}
+	poolOwner, err := tokenpoolops.GetAuthorityCctp(env.GetContext(), chain, seqInput.Pool, seqInput.Mint)
+	if err != nil {
+		return fmt.Errorf("read CCTP pool owner: %w", err)
+	}
+	verifierOwner, err := cctpverifierops.Owner(env.GetContext(), chain, seqInput.Pool)
+	if err != nil {
+		return fmt.Errorf("read CCTP verifier owner: %w", err)
+	}
+	for name, owner := range map[string]solana.PublicKey{"pool": poolOwner, "verifier": verifierOwner} {
+		if owner != chain.Deployer().PublicKey() && owner != seqInput.NewOwner && (!hasTimelock || owner != timelock) {
+			return fmt.Errorf("CCTP %s owner %s is neither the deployer nor the timelock signer of chain %d", name, owner, input.ChainSelector)
+		}
 	}
 	return nil
 }

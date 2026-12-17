@@ -343,7 +343,7 @@ func ownershipTestChains(deployer *solana.PrivateKey, client *rpc.Client, confir
 // operation per deployed program for the timelock to execute.
 func TestSequenceAcceptOwnershipBatchesEveryOwnableProgram(t *testing.T) {
 	deployer := solana.NewWallet().PrivateKey
-	chains := ownershipTestChains(&deployer, nil, nil)
+	chains := ownershipTestChains(&deployer, missingAccountStub(t), nil)
 	input := deployops.TransferOwnershipPerChainInput{
 		ChainSelector: mcmsReaderTestSelector,
 		ContractRef:   ownableTestRefs(),
