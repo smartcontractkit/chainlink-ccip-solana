@@ -232,7 +232,7 @@ var SetFeeAggregator = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("fee aggregator is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err != nil {
 			return sequences.OnChainOutput{}, err
 		}
@@ -266,7 +266,7 @@ var SetAllowedFinalityConfig = operations.NewOperation(
 			return sequences.OnChainOutput{}, err
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err == nil && cfg.AllowedFinalityConfig == input.Finality {
 			b.Logger.Infow("CCTP verifier allowed finality config already set, skipping",
 				"program", input.CctpVerifier.String())
@@ -303,7 +303,7 @@ var SetFastFinalityBps = operations.NewOperation(
 			return sequences.OnChainOutput{}, fmt.Errorf("fast finality bps %d exceeds the maximum of %d", input.FastFinalityBps, MaxFastFinalityBps)
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err == nil && cfg.FastFinalityBps == input.FastFinalityBps {
 			b.Logger.Infow("CCTP verifier fast finality bps already set, skipping",
 				"program", input.CctpVerifier.String(), "bps", input.FastFinalityBps)
@@ -337,7 +337,7 @@ var SetAllowlistAdmin = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("allowlist admin is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err != nil {
 			return sequences.OnChainOutput{}, err
 		}
@@ -603,7 +603,7 @@ var TransferOwnership = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("proposed owner is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err != nil {
 			return sequences.OnChainOutput{}, err
 		}
@@ -693,7 +693,7 @@ var TransferStorageLocationAdmin = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("proposed storage location admin is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err != nil {
 			return sequences.OnChainOutput{}, err
 		}
@@ -834,12 +834,8 @@ func resolveAuthority(ctx context.Context, chain cldf_solana.Chain, program sola
 	return solcommon.ConfigAuthority(ctx, chain, program, configPDA, cctp_token_pool.ParseAccount_Config, func(c *cctp_token_pool.Config) solana.PublicKey { return pick(*c) })
 }
 
-// Owner returns the verifier owner, or the deployer key before the verifier is initialized.
-func Owner(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (solana.PublicKey, error) {
-	return resolveAuthority(ctx, chain, program, ownerOf)
-}
-
-func readConfig(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (cctp_token_pool.Config, error) {
+// GetConfig reads the verifier config. It fails before the verifier is initialized.
+func GetConfig(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (cctp_token_pool.Config, error) {
 	configPDA, _, err := state.FindCVConfigPDA(program)
 	if err != nil {
 		return cctp_token_pool.Config{}, fmt.Errorf("derive verifier config PDA: %w", err)

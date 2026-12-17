@@ -72,9 +72,8 @@ func cctpPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesCh
 	return nil
 }
 
-// transferCCTPPoolAuthoritiesVerify also rejects a pool or verifier owner that this environment cannot sign
-// as: the transfer would otherwise fail only when the proposal executes. NewOwner passes, because the
-// transfer skips an authority that NewOwner already holds.
+// transferCCTPPoolAuthoritiesVerify also rejects a pool or verifier owner that is neither the deployer nor
+// the timelock signer: the transfer would otherwise fail only when the proposal executes.
 func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAuthoritiesChangesetInput) error {
 	if err := cctpPoolAuthoritiesVerify(env, input); err != nil {
 		return err
@@ -84,7 +83,7 @@ func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAutho
 		return err
 	}
 	chain := env.BlockChains.SolanaChains()[input.ChainSelector]
-	timelock, hasTimelock, err := solcommon.FindTimelockSignerPDA(env.DataStore.Addresses().Filter(), input.ChainSelector, input.MCMS.Qualifier)
+	timelock, _, err := solcommon.FindTimelockSignerPDA(env.DataStore.Addresses().Filter(), input.ChainSelector, input.MCMS.Qualifier)
 	if err != nil {
 		return err
 	}
@@ -92,12 +91,12 @@ func transferCCTPPoolAuthoritiesVerify(env cldf.Environment, input CCTPPoolAutho
 	if err != nil {
 		return fmt.Errorf("read CCTP pool owner: %w", err)
 	}
-	verifierOwner, err := cctpverifierops.Owner(env.GetContext(), chain, seqInput.Pool)
+	verifier, err := cctpverifierops.GetConfig(env.GetContext(), chain, seqInput.Pool)
 	if err != nil {
-		return fmt.Errorf("read CCTP verifier owner: %w", err)
+		return err
 	}
-	for name, owner := range map[string]solana.PublicKey{"pool": poolOwner, "verifier": verifierOwner} {
-		if owner != chain.Deployer().PublicKey() && owner != seqInput.NewOwner && (!hasTimelock || owner != timelock) {
+	for name, owner := range map[string]solana.PublicKey{"pool": poolOwner, "verifier": verifier.Owner} {
+		if owner != chain.Deployer().PublicKey() && owner != timelock {
 			return fmt.Errorf("CCTP %s owner %s is neither the deployer nor the timelock signer of chain %d", name, owner, input.ChainSelector)
 		}
 	}
