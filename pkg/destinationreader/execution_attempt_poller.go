@@ -742,8 +742,7 @@ func (p *ExecutionAttemptPoller) fetchAttempt(
 }
 
 // failedExecProgram returns the program that caused the execute_v2 at execIxIndex to fail.
-// A receiver failure counts only inside the ccip_receive callback. A receiver failure
-// outside it (the CCV query) returns nil, so the attempt stays retryable.
+// A receiver failure outside ccip_receive returns nil.
 func (p *ExecutionAttemptPoller) failedExecProgram(txRes *rpc.GetTransactionResult, execIxIndex int, message protocol.Message) []byte {
 	if !ccip.ExecuteV2InstructionReverted(execIxIndex, txRes.Meta.Err) {
 		return nil

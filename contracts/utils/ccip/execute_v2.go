@@ -35,9 +35,8 @@ func FindExecuteV2Instructions(tx *solana.Transaction, offrampProgramID solana.P
 	return indices
 }
 
-// ExecuteV2InstructionReverted reports whether the landed tx error txErr is an
-// InstructionError at execIxIndex. execIxIndex must come from FindExecuteV2Instructions.
-// Compute-budget errors return false.
+// ExecuteV2InstructionReverted reports whether txErr is an InstructionError at execIxIndex.
+// Get execIxIndex from FindExecuteV2Instructions. Compute-budget errors return false.
 func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
 	errMap, ok := txErr.(map[string]any)
 	if !ok {
@@ -57,12 +56,12 @@ func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
 
 // FirstFailureAttribution returns the program blamed for the first `Program <pubkey> failed:`
 // log line and whether that failure sits in a receiver callback. A nested callback failure
-// maps to the depth-2 callback program: the receiver propagated the child rejection.
+// maps to the depth-2 callback program, because a failed CPI stops its caller.
 // Each ExecuteV2 log resets the callback scope for batched attempts.
 func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 	isReceiverCall := false
 	depth := 0
-	var callback, nestedFailure solana.PublicKey // depth-2 program while its frame runs
+	var callback solana.PublicKey // depth-2 program while its frame runs
 	for _, line := range logs {
 		switch line {
 		case "Program log: Instruction: ExecuteV2":
@@ -83,26 +82,16 @@ func FirstFailureAttribution(logs []string) (solana.PublicKey, bool, bool) {
 		if pk, ok := succeededProgramFromLog(line); ok {
 			if depth == 2 && pk.Equals(callback) {
 				callback = solana.PublicKey{}
-				nestedFailure = solana.PublicKey{}
 			}
 			depth--
 			continue
 		}
 		if pk, ok := failingProgramFromLog(line); ok {
 			if isReceiverCall && depth >= 2 && !callback.IsZero() {
-				if depth > 2 {
-					// The child frame exits; the callback can handle its error and continue.
-					nestedFailure = callback
-					depth--
-					continue
-				}
 				return callback, true, true
 			}
 			return pk, isReceiverCall, true
 		}
-	}
-	if !nestedFailure.IsZero() {
-		return nestedFailure, true, true
 	}
 	return solana.PublicKey{}, false, false
 }
