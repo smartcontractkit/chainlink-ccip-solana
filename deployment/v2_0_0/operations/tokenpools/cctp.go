@@ -441,9 +441,20 @@ var TransferOwnershipCctp = operations.NewOperation(
 			return sequences.OnChainOutput{}, err
 		}
 
-		authority, err := poolAuthorityCctp(b.GetContext(), chain, input.Program, input.TokenMint)
+		poolState, err := readPoolStateCctp(b.GetContext(), chain, input.Program, input.TokenMint)
 		if err != nil {
 			return sequences.OnChainOutput{}, err
+		}
+		var authority solana.PublicKey
+		if poolState != nil {
+			authority = poolState.Config.Owner
+			if poolState.Config.ProposedOwner == input.NewOwner {
+				b.Logger.Infow("CCTPTokenPool owner already proposed, skipping",
+					"tokenMint", input.TokenMint.String(), "proposedOwner", input.NewOwner.String())
+				return sequences.OnChainOutput{}, nil
+			}
+		} else if authority, err = solcommon.GetUpgradeAuthority(chain.Client, input.Program); err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("get upgrade authority: %w", err)
 		}
 		if authority == input.NewOwner {
 			b.Logger.Infow("CCTPTokenPool owner unchanged, skipping",
