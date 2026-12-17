@@ -6,6 +6,871 @@ import (
 	ag_binary "github.com/gagliardetto/binary"
 )
 
+// ArbitraryCpiProxyError lists the errors of the arbitrary_cpi_proxy IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ArbitraryCpiProxyError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidCpiReturnProgram_ArbitraryCpiProxyError ArbitraryCpiProxyError = iota
+)
+
+// Code returns the custom error code from the arbitrary_cpi_proxy IDL.
+func (value ArbitraryCpiProxyError) Code() uint32 {
+	switch value {
+	case InvalidCpiReturnProgram_ArbitraryCpiProxyError:
+		return 6000
+	default:
+		return 0
+	}
+}
+
+func (value ArbitraryCpiProxyError) String() string {
+	switch value {
+	case InvalidCpiReturnProgram_ArbitraryCpiProxyError:
+		return "InvalidCpiReturnProgram"
+	default:
+		return ""
+	}
+}
+
+// BaseTokenPoolError lists the errors of the base_token_pool IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type BaseTokenPoolError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidInitPoolPermissions_BaseTokenPoolError BaseTokenPoolError = iota
+	InvalidRMNRemoteAddress_BaseTokenPoolError
+	Unauthorized_BaseTokenPoolError
+	InvalidInputs_BaseTokenPoolError
+	InvalidVersion_BaseTokenPoolError
+	InvalidPoolCaller_BaseTokenPoolError
+	InvalidSender_BaseTokenPoolError
+	InvalidSourcePoolAddress_BaseTokenPoolError
+	InvalidToken_BaseTokenPoolError
+	InvalidTokenAmountConversion_BaseTokenPoolError
+	AllowlistKeyAlreadyExisted_BaseTokenPoolError
+	AllowlistKeyDidNotExist_BaseTokenPoolError
+	RemotePoolAddressAlreadyExisted_BaseTokenPoolError
+	NonemptyPoolAddressesInit_BaseTokenPoolError
+	InvalidDerivationStage_BaseTokenPoolError
+	RLBucketOverfilled_BaseTokenPoolError
+	RLMaxCapacityExceeded_BaseTokenPoolError
+	RLRateLimitReached_BaseTokenPoolError
+	RLInvalidRateLimitRate_BaseTokenPoolError
+	RLDisabledNonZeroRateLimit_BaseTokenPoolError
+	LiquidityNotAccepted_BaseTokenPoolError
+	TransferZeroTokensNotAllowed_BaseTokenPoolError
+	InsufficientPoolBalance_BaseTokenPoolError
+	DuplicateCCVNotAllowed_BaseTokenPoolError
+	MustSpecifyUnderThresholdCCVsForThresholdCCVs_BaseTokenPoolError
+	InboundOutboundDirectionOnly_BaseTokenPoolError
+	CcvZeroAddressNotAllowed_BaseTokenPoolError
+	ThresholdAmountRequiredForThresholdCcvs_BaseTokenPoolError
+	InvalidRequestedFinality_BaseTokenPoolError
+	ZeroTokenAddress_BaseTokenPoolError
+	InvalidTokenTransferFeeBps_BaseTokenPoolError
+	InvalidTokenTransferFeeDestBytesOverhead_BaseTokenPoolError
+	RLArithmeticError_BaseTokenPoolError
+	NoFeesToWithdraw_BaseTokenPoolError
+	InvalidFeeWithdrawAmount_BaseTokenPoolError
+	InsufficientFeesToWithdraw_BaseTokenPoolError
+	InvalidSourcePoolData_BaseTokenPoolError
+	ConfigAndRemotePoolDisagreeOnDecimals_BaseTokenPoolError
+	MissingFeeVaultTokenAccount_BaseTokenPoolError
+	DuplicatedKeys_BaseTokenPoolError
+)
+
+// Code returns the custom error code from the base_token_pool IDL.
+func (value BaseTokenPoolError) Code() uint32 {
+	switch value {
+	case InvalidInitPoolPermissions_BaseTokenPoolError:
+		return 6000
+	case InvalidRMNRemoteAddress_BaseTokenPoolError:
+		return 6001
+	case Unauthorized_BaseTokenPoolError:
+		return 6002
+	case InvalidInputs_BaseTokenPoolError:
+		return 6003
+	case InvalidVersion_BaseTokenPoolError:
+		return 6004
+	case InvalidPoolCaller_BaseTokenPoolError:
+		return 6005
+	case InvalidSender_BaseTokenPoolError:
+		return 6006
+	case InvalidSourcePoolAddress_BaseTokenPoolError:
+		return 6007
+	case InvalidToken_BaseTokenPoolError:
+		return 6008
+	case InvalidTokenAmountConversion_BaseTokenPoolError:
+		return 6009
+	case AllowlistKeyAlreadyExisted_BaseTokenPoolError:
+		return 6010
+	case AllowlistKeyDidNotExist_BaseTokenPoolError:
+		return 6011
+	case RemotePoolAddressAlreadyExisted_BaseTokenPoolError:
+		return 6012
+	case NonemptyPoolAddressesInit_BaseTokenPoolError:
+		return 6013
+	case InvalidDerivationStage_BaseTokenPoolError:
+		return 6014
+	case RLBucketOverfilled_BaseTokenPoolError:
+		return 6015
+	case RLMaxCapacityExceeded_BaseTokenPoolError:
+		return 6016
+	case RLRateLimitReached_BaseTokenPoolError:
+		return 6017
+	case RLInvalidRateLimitRate_BaseTokenPoolError:
+		return 6018
+	case RLDisabledNonZeroRateLimit_BaseTokenPoolError:
+		return 6019
+	case LiquidityNotAccepted_BaseTokenPoolError:
+		return 6020
+	case TransferZeroTokensNotAllowed_BaseTokenPoolError:
+		return 6021
+	case InsufficientPoolBalance_BaseTokenPoolError:
+		return 6022
+	case DuplicateCCVNotAllowed_BaseTokenPoolError:
+		return 6023
+	case MustSpecifyUnderThresholdCCVsForThresholdCCVs_BaseTokenPoolError:
+		return 6024
+	case InboundOutboundDirectionOnly_BaseTokenPoolError:
+		return 6025
+	case CcvZeroAddressNotAllowed_BaseTokenPoolError:
+		return 6026
+	case ThresholdAmountRequiredForThresholdCcvs_BaseTokenPoolError:
+		return 6027
+	case InvalidRequestedFinality_BaseTokenPoolError:
+		return 6028
+	case ZeroTokenAddress_BaseTokenPoolError:
+		return 6029
+	case InvalidTokenTransferFeeBps_BaseTokenPoolError:
+		return 6030
+	case InvalidTokenTransferFeeDestBytesOverhead_BaseTokenPoolError:
+		return 6031
+	case RLArithmeticError_BaseTokenPoolError:
+		return 6032
+	case NoFeesToWithdraw_BaseTokenPoolError:
+		return 6033
+	case InvalidFeeWithdrawAmount_BaseTokenPoolError:
+		return 6034
+	case InsufficientFeesToWithdraw_BaseTokenPoolError:
+		return 6035
+	case InvalidSourcePoolData_BaseTokenPoolError:
+		return 6036
+	case ConfigAndRemotePoolDisagreeOnDecimals_BaseTokenPoolError:
+		return 6037
+	case MissingFeeVaultTokenAccount_BaseTokenPoolError:
+		return 6038
+	case DuplicatedKeys_BaseTokenPoolError:
+		return 6039
+	default:
+		return 0
+	}
+}
+
+func (value BaseTokenPoolError) String() string {
+	switch value {
+	case InvalidInitPoolPermissions_BaseTokenPoolError:
+		return "InvalidInitPoolPermissions"
+	case InvalidRMNRemoteAddress_BaseTokenPoolError:
+		return "InvalidRMNRemoteAddress"
+	case Unauthorized_BaseTokenPoolError:
+		return "Unauthorized"
+	case InvalidInputs_BaseTokenPoolError:
+		return "InvalidInputs"
+	case InvalidVersion_BaseTokenPoolError:
+		return "InvalidVersion"
+	case InvalidPoolCaller_BaseTokenPoolError:
+		return "InvalidPoolCaller"
+	case InvalidSender_BaseTokenPoolError:
+		return "InvalidSender"
+	case InvalidSourcePoolAddress_BaseTokenPoolError:
+		return "InvalidSourcePoolAddress"
+	case InvalidToken_BaseTokenPoolError:
+		return "InvalidToken"
+	case InvalidTokenAmountConversion_BaseTokenPoolError:
+		return "InvalidTokenAmountConversion"
+	case AllowlistKeyAlreadyExisted_BaseTokenPoolError:
+		return "AllowlistKeyAlreadyExisted"
+	case AllowlistKeyDidNotExist_BaseTokenPoolError:
+		return "AllowlistKeyDidNotExist"
+	case RemotePoolAddressAlreadyExisted_BaseTokenPoolError:
+		return "RemotePoolAddressAlreadyExisted"
+	case NonemptyPoolAddressesInit_BaseTokenPoolError:
+		return "NonemptyPoolAddressesInit"
+	case InvalidDerivationStage_BaseTokenPoolError:
+		return "InvalidDerivationStage"
+	case RLBucketOverfilled_BaseTokenPoolError:
+		return "RLBucketOverfilled"
+	case RLMaxCapacityExceeded_BaseTokenPoolError:
+		return "RLMaxCapacityExceeded"
+	case RLRateLimitReached_BaseTokenPoolError:
+		return "RLRateLimitReached"
+	case RLInvalidRateLimitRate_BaseTokenPoolError:
+		return "RLInvalidRateLimitRate"
+	case RLDisabledNonZeroRateLimit_BaseTokenPoolError:
+		return "RLDisabledNonZeroRateLimit"
+	case LiquidityNotAccepted_BaseTokenPoolError:
+		return "LiquidityNotAccepted"
+	case TransferZeroTokensNotAllowed_BaseTokenPoolError:
+		return "TransferZeroTokensNotAllowed"
+	case InsufficientPoolBalance_BaseTokenPoolError:
+		return "InsufficientPoolBalance"
+	case DuplicateCCVNotAllowed_BaseTokenPoolError:
+		return "DuplicateCCVNotAllowed"
+	case MustSpecifyUnderThresholdCCVsForThresholdCCVs_BaseTokenPoolError:
+		return "MustSpecifyUnderThresholdCCVsForThresholdCCVs"
+	case InboundOutboundDirectionOnly_BaseTokenPoolError:
+		return "InboundOutboundDirectionOnly"
+	case CcvZeroAddressNotAllowed_BaseTokenPoolError:
+		return "CcvZeroAddressNotAllowed"
+	case ThresholdAmountRequiredForThresholdCcvs_BaseTokenPoolError:
+		return "ThresholdAmountRequiredForThresholdCcvs"
+	case InvalidRequestedFinality_BaseTokenPoolError:
+		return "InvalidRequestedFinality"
+	case ZeroTokenAddress_BaseTokenPoolError:
+		return "ZeroTokenAddress"
+	case InvalidTokenTransferFeeBps_BaseTokenPoolError:
+		return "InvalidTokenTransferFeeBps"
+	case InvalidTokenTransferFeeDestBytesOverhead_BaseTokenPoolError:
+		return "InvalidTokenTransferFeeDestBytesOverhead"
+	case RLArithmeticError_BaseTokenPoolError:
+		return "RLArithmeticError"
+	case NoFeesToWithdraw_BaseTokenPoolError:
+		return "NoFeesToWithdraw"
+	case InvalidFeeWithdrawAmount_BaseTokenPoolError:
+		return "InvalidFeeWithdrawAmount"
+	case InsufficientFeesToWithdraw_BaseTokenPoolError:
+		return "InsufficientFeesToWithdraw"
+	case InvalidSourcePoolData_BaseTokenPoolError:
+		return "InvalidSourcePoolData"
+	case ConfigAndRemotePoolDisagreeOnDecimals_BaseTokenPoolError:
+		return "ConfigAndRemotePoolDisagreeOnDecimals"
+	case MissingFeeVaultTokenAccount_BaseTokenPoolError:
+		return "MissingFeeVaultTokenAccount"
+	case DuplicatedKeys_BaseTokenPoolError:
+		return "DuplicatedKeys"
+	default:
+		return ""
+	}
+}
+
+// BurnmintTokenPoolError lists the errors of the burnmint_token_pool IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type BurnmintTokenPoolError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidMultisig_BurnmintTokenPoolError BurnmintTokenPoolError = iota
+	MintAuthorityAlreadySet_BurnmintTokenPoolError
+	FixedMintToken_BurnmintTokenPoolError
+	UnsupportedTokenProgram_BurnmintTokenPoolError
+	InvalidToken2022Multisig_BurnmintTokenPoolError
+	InvalidSPLTokenMultisig_BurnmintTokenPoolError
+	PoolSignerNotInMultisig_BurnmintTokenPoolError
+	MultisigMustHaveAtLeastTwoSigners_BurnmintTokenPoolError
+	MultisigMustHaveMoreThanOneSigner_BurnmintTokenPoolError
+	InvalidMultisigOwner_BurnmintTokenPoolError
+	InvalidMultisigThreshold_BurnmintTokenPoolError
+	InvalidMultisigThresholdTooHigh_BurnmintTokenPoolError
+)
+
+// Code returns the custom error code from the burnmint_token_pool IDL.
+func (value BurnmintTokenPoolError) Code() uint32 {
+	switch value {
+	case InvalidMultisig_BurnmintTokenPoolError:
+		return 6000
+	case MintAuthorityAlreadySet_BurnmintTokenPoolError:
+		return 6001
+	case FixedMintToken_BurnmintTokenPoolError:
+		return 6002
+	case UnsupportedTokenProgram_BurnmintTokenPoolError:
+		return 6003
+	case InvalidToken2022Multisig_BurnmintTokenPoolError:
+		return 6004
+	case InvalidSPLTokenMultisig_BurnmintTokenPoolError:
+		return 6005
+	case PoolSignerNotInMultisig_BurnmintTokenPoolError:
+		return 6006
+	case MultisigMustHaveAtLeastTwoSigners_BurnmintTokenPoolError:
+		return 6007
+	case MultisigMustHaveMoreThanOneSigner_BurnmintTokenPoolError:
+		return 6008
+	case InvalidMultisigOwner_BurnmintTokenPoolError:
+		return 6009
+	case InvalidMultisigThreshold_BurnmintTokenPoolError:
+		return 6010
+	case InvalidMultisigThresholdTooHigh_BurnmintTokenPoolError:
+		return 6011
+	default:
+		return 0
+	}
+}
+
+func (value BurnmintTokenPoolError) String() string {
+	switch value {
+	case InvalidMultisig_BurnmintTokenPoolError:
+		return "InvalidMultisig"
+	case MintAuthorityAlreadySet_BurnmintTokenPoolError:
+		return "MintAuthorityAlreadySet"
+	case FixedMintToken_BurnmintTokenPoolError:
+		return "FixedMintToken"
+	case UnsupportedTokenProgram_BurnmintTokenPoolError:
+		return "UnsupportedTokenProgram"
+	case InvalidToken2022Multisig_BurnmintTokenPoolError:
+		return "InvalidToken2022Multisig"
+	case InvalidSPLTokenMultisig_BurnmintTokenPoolError:
+		return "InvalidSPLTokenMultisig"
+	case PoolSignerNotInMultisig_BurnmintTokenPoolError:
+		return "PoolSignerNotInMultisig"
+	case MultisigMustHaveAtLeastTwoSigners_BurnmintTokenPoolError:
+		return "MultisigMustHaveAtLeastTwoSigners"
+	case MultisigMustHaveMoreThanOneSigner_BurnmintTokenPoolError:
+		return "MultisigMustHaveMoreThanOneSigner"
+	case InvalidMultisigOwner_BurnmintTokenPoolError:
+		return "InvalidMultisigOwner"
+	case InvalidMultisigThreshold_BurnmintTokenPoolError:
+		return "InvalidMultisigThreshold"
+	case InvalidMultisigThresholdTooHigh_BurnmintTokenPoolError:
+		return "InvalidMultisigThresholdTooHigh"
+	default:
+		return ""
+	}
+}
+
+// CcipCommonError lists the errors of the ccip_common IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type CcipCommonError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidSequenceInterval_CcipCommonError CcipCommonError = iota
+	InvalidInputsPoolAccounts_CcipCommonError
+	InvalidInputsTokenAccounts_CcipCommonError
+	InvalidInputsTokenAdminRegistryAccounts_CcipCommonError
+	InvalidInputsLookupTableAccounts_CcipCommonError
+	InvalidInputsLookupTableAccountWritable_CcipCommonError
+	InvalidInputsPoolSignerAccounts_CcipCommonError
+	InvalidChainFamilySelector_CcipCommonError
+	InvalidEncoding_CcipCommonError
+	InvalidEVMAddress_CcipCommonError
+	InvalidSVMAddress_CcipCommonError
+	InvalidTVMAddress_CcipCommonError
+	InvalidAptosAddress_CcipCommonError
+	InvalidSuiAddress_CcipCommonError
+	MessageDecodingError_CcipCommonError
+	InvalidResolutionInstructionData_CcipCommonError
+	InvalidResolutionMetadata_CcipCommonError
+	InvalidNestedResolutionSigner_CcipCommonError
+	AccountListLengthOverflow_CcipCommonError
+	InvalidCodeVersion_CcipCommonError
+	InvalidPoolInterfaceVersion_CcipCommonError
+	InvalidProtocolAmount_CcipCommonError
+	MissingCpiReturnData_CcipCommonError
+	InvalidCpiReturnProgram_CcipCommonError
+	InvalidCpiTargetProgram_CcipCommonError
+	InvalidAccountListLengths_CcipCommonError
+	InvalidAccountVersion_CcipCommonError
+	InvalidAccountData_CcipCommonError
+	InvalidReceiverVersion_CcipCommonError
+	InvalidReceiverRegistry_CcipCommonError
+	InvalidUsdConversion_CcipCommonError
+	ResolutionPageCapacityExhausted_CcipCommonError
+	TooManyCcvs_CcipCommonError
+	InvalidCantonAddress_CcipCommonError
+)
+
+// Code returns the custom error code from the ccip_common IDL.
+func (value CcipCommonError) Code() uint32 {
+	switch value {
+	case InvalidSequenceInterval_CcipCommonError:
+		return 10000
+	case InvalidInputsPoolAccounts_CcipCommonError:
+		return 10001
+	case InvalidInputsTokenAccounts_CcipCommonError:
+		return 10002
+	case InvalidInputsTokenAdminRegistryAccounts_CcipCommonError:
+		return 10003
+	case InvalidInputsLookupTableAccounts_CcipCommonError:
+		return 10004
+	case InvalidInputsLookupTableAccountWritable_CcipCommonError:
+		return 10005
+	case InvalidInputsPoolSignerAccounts_CcipCommonError:
+		return 10006
+	case InvalidChainFamilySelector_CcipCommonError:
+		return 10007
+	case InvalidEncoding_CcipCommonError:
+		return 10008
+	case InvalidEVMAddress_CcipCommonError:
+		return 10009
+	case InvalidSVMAddress_CcipCommonError:
+		return 10010
+	case InvalidTVMAddress_CcipCommonError:
+		return 10011
+	case InvalidAptosAddress_CcipCommonError:
+		return 10012
+	case InvalidSuiAddress_CcipCommonError:
+		return 10013
+	case MessageDecodingError_CcipCommonError:
+		return 10014
+	case InvalidResolutionInstructionData_CcipCommonError:
+		return 10015
+	case InvalidResolutionMetadata_CcipCommonError:
+		return 10016
+	case InvalidNestedResolutionSigner_CcipCommonError:
+		return 10017
+	case AccountListLengthOverflow_CcipCommonError:
+		return 10018
+	case InvalidCodeVersion_CcipCommonError:
+		return 10019
+	case InvalidPoolInterfaceVersion_CcipCommonError:
+		return 10020
+	case InvalidProtocolAmount_CcipCommonError:
+		return 10021
+	case MissingCpiReturnData_CcipCommonError:
+		return 10022
+	case InvalidCpiReturnProgram_CcipCommonError:
+		return 10023
+	case InvalidCpiTargetProgram_CcipCommonError:
+		return 10024
+	case InvalidAccountListLengths_CcipCommonError:
+		return 10025
+	case InvalidAccountVersion_CcipCommonError:
+		return 10026
+	case InvalidAccountData_CcipCommonError:
+		return 10027
+	case InvalidReceiverVersion_CcipCommonError:
+		return 10028
+	case InvalidReceiverRegistry_CcipCommonError:
+		return 10029
+	case InvalidUsdConversion_CcipCommonError:
+		return 10030
+	case ResolutionPageCapacityExhausted_CcipCommonError:
+		return 10031
+	case TooManyCcvs_CcipCommonError:
+		return 10032
+	case InvalidCantonAddress_CcipCommonError:
+		return 10033
+	default:
+		return 0
+	}
+}
+
+func (value CcipCommonError) String() string {
+	switch value {
+	case InvalidSequenceInterval_CcipCommonError:
+		return "InvalidSequenceInterval"
+	case InvalidInputsPoolAccounts_CcipCommonError:
+		return "InvalidInputsPoolAccounts"
+	case InvalidInputsTokenAccounts_CcipCommonError:
+		return "InvalidInputsTokenAccounts"
+	case InvalidInputsTokenAdminRegistryAccounts_CcipCommonError:
+		return "InvalidInputsTokenAdminRegistryAccounts"
+	case InvalidInputsLookupTableAccounts_CcipCommonError:
+		return "InvalidInputsLookupTableAccounts"
+	case InvalidInputsLookupTableAccountWritable_CcipCommonError:
+		return "InvalidInputsLookupTableAccountWritable"
+	case InvalidInputsPoolSignerAccounts_CcipCommonError:
+		return "InvalidInputsPoolSignerAccounts"
+	case InvalidChainFamilySelector_CcipCommonError:
+		return "InvalidChainFamilySelector"
+	case InvalidEncoding_CcipCommonError:
+		return "InvalidEncoding"
+	case InvalidEVMAddress_CcipCommonError:
+		return "InvalidEVMAddress"
+	case InvalidSVMAddress_CcipCommonError:
+		return "InvalidSVMAddress"
+	case InvalidTVMAddress_CcipCommonError:
+		return "InvalidTVMAddress"
+	case InvalidAptosAddress_CcipCommonError:
+		return "InvalidAptosAddress"
+	case InvalidSuiAddress_CcipCommonError:
+		return "InvalidSuiAddress"
+	case MessageDecodingError_CcipCommonError:
+		return "MessageDecodingError"
+	case InvalidResolutionInstructionData_CcipCommonError:
+		return "InvalidResolutionInstructionData"
+	case InvalidResolutionMetadata_CcipCommonError:
+		return "InvalidResolutionMetadata"
+	case InvalidNestedResolutionSigner_CcipCommonError:
+		return "InvalidNestedResolutionSigner"
+	case AccountListLengthOverflow_CcipCommonError:
+		return "AccountListLengthOverflow"
+	case InvalidCodeVersion_CcipCommonError:
+		return "InvalidCodeVersion"
+	case InvalidPoolInterfaceVersion_CcipCommonError:
+		return "InvalidPoolInterfaceVersion"
+	case InvalidProtocolAmount_CcipCommonError:
+		return "InvalidProtocolAmount"
+	case MissingCpiReturnData_CcipCommonError:
+		return "MissingCpiReturnData"
+	case InvalidCpiReturnProgram_CcipCommonError:
+		return "InvalidCpiReturnProgram"
+	case InvalidCpiTargetProgram_CcipCommonError:
+		return "InvalidCpiTargetProgram"
+	case InvalidAccountListLengths_CcipCommonError:
+		return "InvalidAccountListLengths"
+	case InvalidAccountVersion_CcipCommonError:
+		return "InvalidAccountVersion"
+	case InvalidAccountData_CcipCommonError:
+		return "InvalidAccountData"
+	case InvalidReceiverVersion_CcipCommonError:
+		return "InvalidReceiverVersion"
+	case InvalidReceiverRegistry_CcipCommonError:
+		return "InvalidReceiverRegistry"
+	case InvalidUsdConversion_CcipCommonError:
+		return "InvalidUsdConversion"
+	case ResolutionPageCapacityExhausted_CcipCommonError:
+		return "ResolutionPageCapacityExhausted"
+	case TooManyCcvs_CcipCommonError:
+		return "TooManyCcvs"
+	case InvalidCantonAddress_CcipCommonError:
+		return "InvalidCantonAddress"
+	default:
+		return ""
+	}
+}
+
+// CcipOfframpError lists the errors of the ccip_offramp IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type CcipOfframpError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidRMNRemoteAddress_CcipOfframpError CcipOfframpError = iota
+	Unauthorized_CcipOfframpError
+	InvalidInputsMissingWritable_CcipOfframpError
+	OnrampNotConfigured_CcipOfframpError
+	InvalidVersion_CcipOfframpError
+	RedundantOwnerProposal_CcipOfframpError
+	UnsupportedSourceChainSelector_CcipOfframpError
+	InvalidMessageDestChainSelector_CcipOfframpError
+	InvalidInputsPoolAccounts_CcipOfframpError
+	InvalidInputsSysvarAccount_CcipOfframpError
+	InvalidInputsAllowedOfframpAccount_CcipOfframpError
+	OfframpReleaseMintBalanceMismatch_CcipOfframpError
+	OfframpInvalidDataLength_CcipOfframpError
+	InvalidCodeVersion_CcipOfframpError
+	InvalidOnrampAddress_CcipOfframpError
+	InvalidOfframpAddress_CcipOfframpError
+	BufferAlreadyContainsChunk_CcipOfframpError
+	BufferAlreadyInitialized_CcipOfframpError
+	BufferInvalidLength_CcipOfframpError
+	BufferInvalidChunkIndex_CcipOfframpError
+	BufferInvalidChunkNumber_CcipOfframpError
+	BufferInvalidChunkSize_CcipOfframpError
+	BufferIncomplete_CcipOfframpError
+	BufferUnavailable_CcipOfframpError
+	InvalidTokenPoolAccountDerivationResponse_CcipOfframpError
+	DefaultOwnerProposal_CcipOfframpError
+	InvalidAccountListLengths_CcipOfframpError
+	InvalidInstructionData_CcipOfframpError
+	InvalidDestBlob_CcipOfframpError
+	InvalidReceiverAddress_CcipOfframpError
+	InvalidMetadata_CcipOfframpError
+	MissingCpiReturnData_CcipOfframpError
+	InvalidCpiReturnProgram_CcipOfframpError
+	InvalidInputsNumberOfCCVs_CcipOfframpError
+	InvalidCCVAccountDerivationResponse_CcipOfframpError
+	InvalidInputPubkeyBytes_CcipOfframpError
+	InvalidCCVAccountResolutionResponse_CcipOfframpError
+	InvalidInputsUnexpectedSigner_CcipOfframpError
+	TooManyMessagingAccounts_CcipOfframpError
+	FailedToDeserializeBuffer_CcipOfframpError
+	MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError
+	ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError
+	DuplicateCCVNotAllowed_CcipOfframpError
+	RequiredCCVMissing_CcipOfframpError
+	OptionalCCVQuorumNotReached_CcipOfframpError
+	InvalidOptionalThreshold_CcipOfframpError
+	RequestedFinalityNotAllowed_CcipOfframpError
+	UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError
+	InvalidInputAssociatedTokenAccountProgram_CcipOfframpError
+	UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError
+	InvalidExternalExecutionSigner_CcipOfframpError
+	InvalidMessage_CcipOfframpError
+	InvalidReceiverAccounts_CcipOfframpError
+	DuplicateOnRampNotAllowed_CcipOfframpError
+	TooManyOnRamps_CcipOfframpError
+	WrongBufferAuthority_CcipOfframpError
+	RedundantBuffer_CcipOfframpError
+	InvalidMessageSourceChainSelector_CcipOfframpError
+	ReceiverRegistryAccountMissing_CcipOfframpError
+	InvalidSourcePoolAddress_CcipOfframpError
+	InvalidLegacyAddressLength_CcipOfframpError
+	SenderAddressIncompatibleWithSourceChain_CcipOfframpError
+)
+
+// Code returns the custom error code from the ccip_offramp IDL.
+func (value CcipOfframpError) Code() uint32 {
+	switch value {
+	case InvalidRMNRemoteAddress_CcipOfframpError:
+		return 9000
+	case Unauthorized_CcipOfframpError:
+		return 9001
+	case InvalidInputsMissingWritable_CcipOfframpError:
+		return 9002
+	case OnrampNotConfigured_CcipOfframpError:
+		return 9003
+	case InvalidVersion_CcipOfframpError:
+		return 9004
+	case RedundantOwnerProposal_CcipOfframpError:
+		return 9005
+	case UnsupportedSourceChainSelector_CcipOfframpError:
+		return 9006
+	case InvalidMessageDestChainSelector_CcipOfframpError:
+		return 9007
+	case InvalidInputsPoolAccounts_CcipOfframpError:
+		return 9008
+	case InvalidInputsSysvarAccount_CcipOfframpError:
+		return 9009
+	case InvalidInputsAllowedOfframpAccount_CcipOfframpError:
+		return 9010
+	case OfframpReleaseMintBalanceMismatch_CcipOfframpError:
+		return 9011
+	case OfframpInvalidDataLength_CcipOfframpError:
+		return 9012
+	case InvalidCodeVersion_CcipOfframpError:
+		return 9013
+	case InvalidOnrampAddress_CcipOfframpError:
+		return 9014
+	case InvalidOfframpAddress_CcipOfframpError:
+		return 9015
+	case BufferAlreadyContainsChunk_CcipOfframpError:
+		return 9016
+	case BufferAlreadyInitialized_CcipOfframpError:
+		return 9017
+	case BufferInvalidLength_CcipOfframpError:
+		return 9018
+	case BufferInvalidChunkIndex_CcipOfframpError:
+		return 9019
+	case BufferInvalidChunkNumber_CcipOfframpError:
+		return 9020
+	case BufferInvalidChunkSize_CcipOfframpError:
+		return 9021
+	case BufferIncomplete_CcipOfframpError:
+		return 9022
+	case BufferUnavailable_CcipOfframpError:
+		return 9023
+	case InvalidTokenPoolAccountDerivationResponse_CcipOfframpError:
+		return 9024
+	case DefaultOwnerProposal_CcipOfframpError:
+		return 9025
+	case InvalidAccountListLengths_CcipOfframpError:
+		return 9026
+	case InvalidInstructionData_CcipOfframpError:
+		return 9027
+	case InvalidDestBlob_CcipOfframpError:
+		return 9028
+	case InvalidReceiverAddress_CcipOfframpError:
+		return 9029
+	case InvalidMetadata_CcipOfframpError:
+		return 9030
+	case MissingCpiReturnData_CcipOfframpError:
+		return 9031
+	case InvalidCpiReturnProgram_CcipOfframpError:
+		return 9032
+	case InvalidInputsNumberOfCCVs_CcipOfframpError:
+		return 9033
+	case InvalidCCVAccountDerivationResponse_CcipOfframpError:
+		return 9034
+	case InvalidInputPubkeyBytes_CcipOfframpError:
+		return 9035
+	case InvalidCCVAccountResolutionResponse_CcipOfframpError:
+		return 9036
+	case InvalidInputsUnexpectedSigner_CcipOfframpError:
+		return 9037
+	case TooManyMessagingAccounts_CcipOfframpError:
+		return 9038
+	case FailedToDeserializeBuffer_CcipOfframpError:
+		return 9039
+	case MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError:
+		return 9040
+	case ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError:
+		return 9041
+	case DuplicateCCVNotAllowed_CcipOfframpError:
+		return 9042
+	case RequiredCCVMissing_CcipOfframpError:
+		return 9043
+	case OptionalCCVQuorumNotReached_CcipOfframpError:
+		return 9044
+	case InvalidOptionalThreshold_CcipOfframpError:
+		return 9045
+	case RequestedFinalityNotAllowed_CcipOfframpError:
+		return 9046
+	case UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError:
+		return 9047
+	case InvalidInputAssociatedTokenAccountProgram_CcipOfframpError:
+		return 9048
+	case UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError:
+		return 9049
+	case InvalidExternalExecutionSigner_CcipOfframpError:
+		return 9050
+	case InvalidMessage_CcipOfframpError:
+		return 9051
+	case InvalidReceiverAccounts_CcipOfframpError:
+		return 9052
+	case DuplicateOnRampNotAllowed_CcipOfframpError:
+		return 9053
+	case TooManyOnRamps_CcipOfframpError:
+		return 9054
+	case WrongBufferAuthority_CcipOfframpError:
+		return 9055
+	case RedundantBuffer_CcipOfframpError:
+		return 9056
+	case InvalidMessageSourceChainSelector_CcipOfframpError:
+		return 9057
+	case ReceiverRegistryAccountMissing_CcipOfframpError:
+		return 9058
+	case InvalidSourcePoolAddress_CcipOfframpError:
+		return 9059
+	case InvalidLegacyAddressLength_CcipOfframpError:
+		return 9060
+	case SenderAddressIncompatibleWithSourceChain_CcipOfframpError:
+		return 9061
+	default:
+		return 0
+	}
+}
+
+func (value CcipOfframpError) String() string {
+	switch value {
+	case InvalidRMNRemoteAddress_CcipOfframpError:
+		return "InvalidRMNRemoteAddress"
+	case Unauthorized_CcipOfframpError:
+		return "Unauthorized"
+	case InvalidInputsMissingWritable_CcipOfframpError:
+		return "InvalidInputsMissingWritable"
+	case OnrampNotConfigured_CcipOfframpError:
+		return "OnrampNotConfigured"
+	case InvalidVersion_CcipOfframpError:
+		return "InvalidVersion"
+	case RedundantOwnerProposal_CcipOfframpError:
+		return "RedundantOwnerProposal"
+	case UnsupportedSourceChainSelector_CcipOfframpError:
+		return "UnsupportedSourceChainSelector"
+	case InvalidMessageDestChainSelector_CcipOfframpError:
+		return "InvalidMessageDestChainSelector"
+	case InvalidInputsPoolAccounts_CcipOfframpError:
+		return "InvalidInputsPoolAccounts"
+	case InvalidInputsSysvarAccount_CcipOfframpError:
+		return "InvalidInputsSysvarAccount"
+	case InvalidInputsAllowedOfframpAccount_CcipOfframpError:
+		return "InvalidInputsAllowedOfframpAccount"
+	case OfframpReleaseMintBalanceMismatch_CcipOfframpError:
+		return "OfframpReleaseMintBalanceMismatch"
+	case OfframpInvalidDataLength_CcipOfframpError:
+		return "OfframpInvalidDataLength"
+	case InvalidCodeVersion_CcipOfframpError:
+		return "InvalidCodeVersion"
+	case InvalidOnrampAddress_CcipOfframpError:
+		return "InvalidOnrampAddress"
+	case InvalidOfframpAddress_CcipOfframpError:
+		return "InvalidOfframpAddress"
+	case BufferAlreadyContainsChunk_CcipOfframpError:
+		return "BufferAlreadyContainsChunk"
+	case BufferAlreadyInitialized_CcipOfframpError:
+		return "BufferAlreadyInitialized"
+	case BufferInvalidLength_CcipOfframpError:
+		return "BufferInvalidLength"
+	case BufferInvalidChunkIndex_CcipOfframpError:
+		return "BufferInvalidChunkIndex"
+	case BufferInvalidChunkNumber_CcipOfframpError:
+		return "BufferInvalidChunkNumber"
+	case BufferInvalidChunkSize_CcipOfframpError:
+		return "BufferInvalidChunkSize"
+	case BufferIncomplete_CcipOfframpError:
+		return "BufferIncomplete"
+	case BufferUnavailable_CcipOfframpError:
+		return "BufferUnavailable"
+	case InvalidTokenPoolAccountDerivationResponse_CcipOfframpError:
+		return "InvalidTokenPoolAccountDerivationResponse"
+	case DefaultOwnerProposal_CcipOfframpError:
+		return "DefaultOwnerProposal"
+	case InvalidAccountListLengths_CcipOfframpError:
+		return "InvalidAccountListLengths"
+	case InvalidInstructionData_CcipOfframpError:
+		return "InvalidInstructionData"
+	case InvalidDestBlob_CcipOfframpError:
+		return "InvalidDestBlob"
+	case InvalidReceiverAddress_CcipOfframpError:
+		return "InvalidReceiverAddress"
+	case InvalidMetadata_CcipOfframpError:
+		return "InvalidMetadata"
+	case MissingCpiReturnData_CcipOfframpError:
+		return "MissingCpiReturnData"
+	case InvalidCpiReturnProgram_CcipOfframpError:
+		return "InvalidCpiReturnProgram"
+	case InvalidInputsNumberOfCCVs_CcipOfframpError:
+		return "InvalidInputsNumberOfCCVs"
+	case InvalidCCVAccountDerivationResponse_CcipOfframpError:
+		return "InvalidCCVAccountDerivationResponse"
+	case InvalidInputPubkeyBytes_CcipOfframpError:
+		return "InvalidInputPubkeyBytes"
+	case InvalidCCVAccountResolutionResponse_CcipOfframpError:
+		return "InvalidCCVAccountResolutionResponse"
+	case InvalidInputsUnexpectedSigner_CcipOfframpError:
+		return "InvalidInputsUnexpectedSigner"
+	case TooManyMessagingAccounts_CcipOfframpError:
+		return "TooManyMessagingAccounts"
+	case FailedToDeserializeBuffer_CcipOfframpError:
+		return "FailedToDeserializeBuffer"
+	case MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError:
+		return "MustSpecifyDefaultOrMandatedCCVs"
+	case ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError:
+		return "ZeroPubkeyNotAllowedInCCVConfig"
+	case DuplicateCCVNotAllowed_CcipOfframpError:
+		return "DuplicateCCVNotAllowed"
+	case RequiredCCVMissing_CcipOfframpError:
+		return "RequiredCCVMissing"
+	case OptionalCCVQuorumNotReached_CcipOfframpError:
+		return "OptionalCCVQuorumNotReached"
+	case InvalidOptionalThreshold_CcipOfframpError:
+		return "InvalidOptionalThreshold"
+	case RequestedFinalityNotAllowed_CcipOfframpError:
+		return "RequestedFinalityNotAllowed"
+	case UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError:
+		return "UnsupportedPoolV1ResolutionOnLaneV2"
+	case InvalidInputAssociatedTokenAccountProgram_CcipOfframpError:
+		return "InvalidInputAssociatedTokenAccountProgram"
+	case UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError:
+		return "UnsupportedTokenReceiverUseAsIsForPoolV1"
+	case InvalidExternalExecutionSigner_CcipOfframpError:
+		return "InvalidExternalExecutionSigner"
+	case InvalidMessage_CcipOfframpError:
+		return "InvalidMessage"
+	case InvalidReceiverAccounts_CcipOfframpError:
+		return "InvalidReceiverAccounts"
+	case DuplicateOnRampNotAllowed_CcipOfframpError:
+		return "DuplicateOnRampNotAllowed"
+	case TooManyOnRamps_CcipOfframpError:
+		return "TooManyOnRamps"
+	case WrongBufferAuthority_CcipOfframpError:
+		return "WrongBufferAuthority"
+	case RedundantBuffer_CcipOfframpError:
+		return "RedundantBuffer"
+	case InvalidMessageSourceChainSelector_CcipOfframpError:
+		return "InvalidMessageSourceChainSelector"
+	case ReceiverRegistryAccountMissing_CcipOfframpError:
+		return "ReceiverRegistryAccountMissing"
+	case InvalidSourcePoolAddress_CcipOfframpError:
+		return "InvalidSourcePoolAddress"
+	case InvalidLegacyAddressLength_CcipOfframpError:
+		return "InvalidLegacyAddressLength"
+	case SenderAddressIncompatibleWithSourceChain_CcipOfframpError:
+		return "SenderAddressIncompatibleWithSourceChain"
+	default:
+		return ""
+	}
+}
+
 // CcipRouterError lists the errors of the ccip_router IDL.
 //
 //nolint:revive // generated enum names match on-chain error variants
@@ -375,6 +1240,954 @@ func (value CcipRouterError) String() string {
 	}
 }
 
+// CctpTokenPoolError lists the errors of the cctp_token_pool IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type CctpTokenPoolError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidTokenData_CctpTokenPoolError CctpTokenPoolError = iota
+	InvalidReceiver_CctpTokenPoolError
+	InvalidSourceDomain_CctpTokenPoolError
+	InvalidDestDomain_CctpTokenPoolError
+	InvalidNonce_CctpTokenPoolError
+	MalformedCctpV1Message_CctpTokenPoolError
+	InvalidCctpV1MessageVersion_CctpTokenPoolError
+	InvalidTokenMessengerMinter_CctpTokenPoolError
+	InvalidMessageTransmitter_CctpTokenPoolError
+	InvalidMessageSentEventAccount_CctpTokenPoolError
+	InvalidTokenPoolExtraData_CctpTokenPoolError
+	FailedCctpCpi_CctpTokenPoolError
+	InvalidFundManager_CctpTokenPoolError
+	InvalidReclaimDestination_CctpTokenPoolError
+	InsufficientFunds_CctpTokenPoolError
+	InvalidSolAmount_CctpTokenPoolError
+	MissingCpiReturnData_CctpTokenPoolError
+	InvalidCpiReturnDataLength_CctpTokenPoolError
+	InvalidCpiReturnProgram_CctpTokenPoolError
+	MissingConfigurationRequiredCctpCcv_CctpTokenPoolError
+	UnsupportedBpsFee_CctpTokenPoolError
+	Unauthorized_CctpTokenPoolError
+	InvalidVersion_CctpTokenPoolError
+	InvalidInstructionData_CctpTokenPoolError
+	InvalidMessage_CctpTokenPoolError
+	DefaultOwnerProposal_CctpTokenPoolError
+	RedundantOwnerProposal_CctpTokenPoolError
+	DefaultStorageLocationAdminProposal_CctpTokenPoolError
+	RedundantStorageLocationAdminProposal_CctpTokenPoolError
+	InvalidAllowedSenderPDA_CctpTokenPoolError
+	SourceNotConfigured_CctpTokenPoolError
+	InvalidVersionTag_CctpTokenPoolError
+	MalformedVerifierResults_CctpTokenPoolError
+	SenderNotAllowed_CctpTokenPoolError
+	ZeroRouter_CctpTokenPoolError
+	InvalidFinality_CctpTokenPoolError
+	InvalidAccountForMigration_CctpTokenPoolError
+	UnknownDomain_CctpTokenPoolError
+	UnsupportedTokenForDomain_CctpTokenPoolError
+	MissingTokenTransfer_CctpTokenPoolError
+	InvalidNoncePDAOwner_CctpTokenPoolError
+	InvalidNonceAccountData_CctpTokenPoolError
+	WrongEventAccount_CctpTokenPoolError
+	InvalidTransferAmount_CctpTokenPoolError
+	InvalidDestTokenAddress_CctpTokenPoolError
+	InvalidSourceTokenAddress_CctpTokenPoolError
+	InvalidVerifierArgs_CctpTokenPoolError
+	InvalidResolutionInputs_CctpTokenPoolError
+	InvalidResolutionAccountOwner_CctpTokenPoolError
+	InvalidPubkeyBytes_CctpTokenPoolError
+	InvalidCctpMessageVersion_CctpTokenPoolError
+	InvalidCctpSender_CctpTokenPoolError
+	InvalidCctpRecipient_CctpTokenPoolError
+	InvalidCctpHookData_CctpTokenPoolError
+	InvalidCctpSourceDomain_CctpTokenPoolError
+	InvalidCctpDestinationDomain_CctpTokenPoolError
+	InvalidCctpMessage_CctpTokenPoolError
+	InvalidCctpMintAmount_CctpTokenPoolError
+	FeeGreaterThanAmount_CctpTokenPoolError
+	UnexpectedSourcePool_CctpTokenPoolError
+	CctpAllowedCallersInvalidZero_CctpTokenPoolError
+	FeeAggregatorNotSet_CctpTokenPoolError
+)
+
+// Code returns the custom error code from the cctp_token_pool IDL.
+func (value CctpTokenPoolError) Code() uint32 {
+	switch value {
+	case InvalidTokenData_CctpTokenPoolError:
+		return 12000
+	case InvalidReceiver_CctpTokenPoolError:
+		return 12001
+	case InvalidSourceDomain_CctpTokenPoolError:
+		return 12002
+	case InvalidDestDomain_CctpTokenPoolError:
+		return 12003
+	case InvalidNonce_CctpTokenPoolError:
+		return 12004
+	case MalformedCctpV1Message_CctpTokenPoolError:
+		return 12005
+	case InvalidCctpV1MessageVersion_CctpTokenPoolError:
+		return 12006
+	case InvalidTokenMessengerMinter_CctpTokenPoolError:
+		return 12007
+	case InvalidMessageTransmitter_CctpTokenPoolError:
+		return 12008
+	case InvalidMessageSentEventAccount_CctpTokenPoolError:
+		return 12009
+	case InvalidTokenPoolExtraData_CctpTokenPoolError:
+		return 12010
+	case FailedCctpCpi_CctpTokenPoolError:
+		return 12011
+	case InvalidFundManager_CctpTokenPoolError:
+		return 12012
+	case InvalidReclaimDestination_CctpTokenPoolError:
+		return 12013
+	case InsufficientFunds_CctpTokenPoolError:
+		return 12014
+	case InvalidSolAmount_CctpTokenPoolError:
+		return 12015
+	case MissingCpiReturnData_CctpTokenPoolError:
+		return 12016
+	case InvalidCpiReturnDataLength_CctpTokenPoolError:
+		return 12017
+	case InvalidCpiReturnProgram_CctpTokenPoolError:
+		return 12018
+	case MissingConfigurationRequiredCctpCcv_CctpTokenPoolError:
+		return 12019
+	case UnsupportedBpsFee_CctpTokenPoolError:
+		return 12020
+	case Unauthorized_CctpTokenPoolError:
+		return 13000
+	case InvalidVersion_CctpTokenPoolError:
+		return 13001
+	case InvalidInstructionData_CctpTokenPoolError:
+		return 13002
+	case InvalidMessage_CctpTokenPoolError:
+		return 13003
+	case DefaultOwnerProposal_CctpTokenPoolError:
+		return 13004
+	case RedundantOwnerProposal_CctpTokenPoolError:
+		return 13005
+	case DefaultStorageLocationAdminProposal_CctpTokenPoolError:
+		return 13006
+	case RedundantStorageLocationAdminProposal_CctpTokenPoolError:
+		return 13007
+	case InvalidAllowedSenderPDA_CctpTokenPoolError:
+		return 13008
+	case SourceNotConfigured_CctpTokenPoolError:
+		return 13009
+	case InvalidVersionTag_CctpTokenPoolError:
+		return 13010
+	case MalformedVerifierResults_CctpTokenPoolError:
+		return 13011
+	case SenderNotAllowed_CctpTokenPoolError:
+		return 13012
+	case ZeroRouter_CctpTokenPoolError:
+		return 13013
+	case InvalidFinality_CctpTokenPoolError:
+		return 13014
+	case InvalidAccountForMigration_CctpTokenPoolError:
+		return 13015
+	case UnknownDomain_CctpTokenPoolError:
+		return 13016
+	case UnsupportedTokenForDomain_CctpTokenPoolError:
+		return 13017
+	case MissingTokenTransfer_CctpTokenPoolError:
+		return 13018
+	case InvalidNoncePDAOwner_CctpTokenPoolError:
+		return 13019
+	case InvalidNonceAccountData_CctpTokenPoolError:
+		return 13020
+	case WrongEventAccount_CctpTokenPoolError:
+		return 13021
+	case InvalidTransferAmount_CctpTokenPoolError:
+		return 13022
+	case InvalidDestTokenAddress_CctpTokenPoolError:
+		return 13023
+	case InvalidSourceTokenAddress_CctpTokenPoolError:
+		return 13024
+	case InvalidVerifierArgs_CctpTokenPoolError:
+		return 13025
+	case InvalidResolutionInputs_CctpTokenPoolError:
+		return 13026
+	case InvalidResolutionAccountOwner_CctpTokenPoolError:
+		return 13027
+	case InvalidPubkeyBytes_CctpTokenPoolError:
+		return 13028
+	case InvalidCctpMessageVersion_CctpTokenPoolError:
+		return 13029
+	case InvalidCctpSender_CctpTokenPoolError:
+		return 13030
+	case InvalidCctpRecipient_CctpTokenPoolError:
+		return 13031
+	case InvalidCctpHookData_CctpTokenPoolError:
+		return 13032
+	case InvalidCctpSourceDomain_CctpTokenPoolError:
+		return 13033
+	case InvalidCctpDestinationDomain_CctpTokenPoolError:
+		return 13034
+	case InvalidCctpMessage_CctpTokenPoolError:
+		return 13035
+	case InvalidCctpMintAmount_CctpTokenPoolError:
+		return 13036
+	case FeeGreaterThanAmount_CctpTokenPoolError:
+		return 13037
+	case UnexpectedSourcePool_CctpTokenPoolError:
+		return 13038
+	case CctpAllowedCallersInvalidZero_CctpTokenPoolError:
+		return 13039
+	case FeeAggregatorNotSet_CctpTokenPoolError:
+		return 13040
+	default:
+		return 0
+	}
+}
+
+func (value CctpTokenPoolError) String() string {
+	switch value {
+	case InvalidTokenData_CctpTokenPoolError:
+		return "InvalidTokenData"
+	case InvalidReceiver_CctpTokenPoolError:
+		return "InvalidReceiver"
+	case InvalidSourceDomain_CctpTokenPoolError:
+		return "InvalidSourceDomain"
+	case InvalidDestDomain_CctpTokenPoolError:
+		return "InvalidDestDomain"
+	case InvalidNonce_CctpTokenPoolError:
+		return "InvalidNonce"
+	case MalformedCctpV1Message_CctpTokenPoolError:
+		return "MalformedCctpV1Message"
+	case InvalidCctpV1MessageVersion_CctpTokenPoolError:
+		return "InvalidCctpV1MessageVersion"
+	case InvalidTokenMessengerMinter_CctpTokenPoolError:
+		return "InvalidTokenMessengerMinter"
+	case InvalidMessageTransmitter_CctpTokenPoolError:
+		return "InvalidMessageTransmitter"
+	case InvalidMessageSentEventAccount_CctpTokenPoolError:
+		return "InvalidMessageSentEventAccount"
+	case InvalidTokenPoolExtraData_CctpTokenPoolError:
+		return "InvalidTokenPoolExtraData"
+	case FailedCctpCpi_CctpTokenPoolError:
+		return "FailedCctpCpi"
+	case InvalidFundManager_CctpTokenPoolError:
+		return "InvalidFundManager"
+	case InvalidReclaimDestination_CctpTokenPoolError:
+		return "InvalidReclaimDestination"
+	case InsufficientFunds_CctpTokenPoolError:
+		return "InsufficientFunds"
+	case InvalidSolAmount_CctpTokenPoolError:
+		return "InvalidSolAmount"
+	case MissingCpiReturnData_CctpTokenPoolError:
+		return "MissingCpiReturnData"
+	case InvalidCpiReturnDataLength_CctpTokenPoolError:
+		return "InvalidCpiReturnDataLength"
+	case InvalidCpiReturnProgram_CctpTokenPoolError:
+		return "InvalidCpiReturnProgram"
+	case MissingConfigurationRequiredCctpCcv_CctpTokenPoolError:
+		return "MissingConfigurationRequiredCctpCcv"
+	case UnsupportedBpsFee_CctpTokenPoolError:
+		return "UnsupportedBpsFee"
+	case Unauthorized_CctpTokenPoolError:
+		return "Unauthorized"
+	case InvalidVersion_CctpTokenPoolError:
+		return "InvalidVersion"
+	case InvalidInstructionData_CctpTokenPoolError:
+		return "InvalidInstructionData"
+	case InvalidMessage_CctpTokenPoolError:
+		return "InvalidMessage"
+	case DefaultOwnerProposal_CctpTokenPoolError:
+		return "DefaultOwnerProposal"
+	case RedundantOwnerProposal_CctpTokenPoolError:
+		return "RedundantOwnerProposal"
+	case DefaultStorageLocationAdminProposal_CctpTokenPoolError:
+		return "DefaultStorageLocationAdminProposal"
+	case RedundantStorageLocationAdminProposal_CctpTokenPoolError:
+		return "RedundantStorageLocationAdminProposal"
+	case InvalidAllowedSenderPDA_CctpTokenPoolError:
+		return "InvalidAllowedSenderPDA"
+	case SourceNotConfigured_CctpTokenPoolError:
+		return "SourceNotConfigured"
+	case InvalidVersionTag_CctpTokenPoolError:
+		return "InvalidVersionTag"
+	case MalformedVerifierResults_CctpTokenPoolError:
+		return "MalformedVerifierResults"
+	case SenderNotAllowed_CctpTokenPoolError:
+		return "SenderNotAllowed"
+	case ZeroRouter_CctpTokenPoolError:
+		return "ZeroRouter"
+	case InvalidFinality_CctpTokenPoolError:
+		return "InvalidFinality"
+	case InvalidAccountForMigration_CctpTokenPoolError:
+		return "InvalidAccountForMigration"
+	case UnknownDomain_CctpTokenPoolError:
+		return "UnknownDomain"
+	case UnsupportedTokenForDomain_CctpTokenPoolError:
+		return "UnsupportedTokenForDomain"
+	case MissingTokenTransfer_CctpTokenPoolError:
+		return "MissingTokenTransfer"
+	case InvalidNoncePDAOwner_CctpTokenPoolError:
+		return "InvalidNoncePDAOwner"
+	case InvalidNonceAccountData_CctpTokenPoolError:
+		return "InvalidNonceAccountData"
+	case WrongEventAccount_CctpTokenPoolError:
+		return "WrongEventAccount"
+	case InvalidTransferAmount_CctpTokenPoolError:
+		return "InvalidTransferAmount"
+	case InvalidDestTokenAddress_CctpTokenPoolError:
+		return "InvalidDestTokenAddress"
+	case InvalidSourceTokenAddress_CctpTokenPoolError:
+		return "InvalidSourceTokenAddress"
+	case InvalidVerifierArgs_CctpTokenPoolError:
+		return "InvalidVerifierArgs"
+	case InvalidResolutionInputs_CctpTokenPoolError:
+		return "InvalidResolutionInputs"
+	case InvalidResolutionAccountOwner_CctpTokenPoolError:
+		return "InvalidResolutionAccountOwner"
+	case InvalidPubkeyBytes_CctpTokenPoolError:
+		return "InvalidPubkeyBytes"
+	case InvalidCctpMessageVersion_CctpTokenPoolError:
+		return "InvalidCctpMessageVersion"
+	case InvalidCctpSender_CctpTokenPoolError:
+		return "InvalidCctpSender"
+	case InvalidCctpRecipient_CctpTokenPoolError:
+		return "InvalidCctpRecipient"
+	case InvalidCctpHookData_CctpTokenPoolError:
+		return "InvalidCctpHookData"
+	case InvalidCctpSourceDomain_CctpTokenPoolError:
+		return "InvalidCctpSourceDomain"
+	case InvalidCctpDestinationDomain_CctpTokenPoolError:
+		return "InvalidCctpDestinationDomain"
+	case InvalidCctpMessage_CctpTokenPoolError:
+		return "InvalidCctpMessage"
+	case InvalidCctpMintAmount_CctpTokenPoolError:
+		return "InvalidCctpMintAmount"
+	case FeeGreaterThanAmount_CctpTokenPoolError:
+		return "FeeGreaterThanAmount"
+	case UnexpectedSourcePool_CctpTokenPoolError:
+		return "UnexpectedSourcePool"
+	case CctpAllowedCallersInvalidZero_CctpTokenPoolError:
+		return "CctpAllowedCallersInvalidZero"
+	case FeeAggregatorNotSet_CctpTokenPoolError:
+		return "FeeAggregatorNotSet"
+	default:
+		return ""
+	}
+}
+
+// CommitteeVerifierError lists the errors of the committee_verifier IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type CommitteeVerifierError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	Unauthorized_CommitteeVerifierError CommitteeVerifierError = iota
+	InvalidVersion_CommitteeVerifierError
+	InvalidInstructionData_CommitteeVerifierError
+	InvalidMessage_CommitteeVerifierError
+	DefaultOwnerProposal_CommitteeVerifierError
+	RedundantOwnerProposal_CommitteeVerifierError
+	InvalidCodeVersion_CommitteeVerifierError
+	DefaultStorageLocationAdminProposal_CommitteeVerifierError
+	RedundantStorageLocationAdminProposal_CommitteeVerifierError
+	InvalidAllowedSenderPDA_CommitteeVerifierError
+	InvalidSignerThreshold_CommitteeVerifierError
+	ZeroAddressSigner_CommitteeVerifierError
+	DuplicateSigner_CommitteeVerifierError
+	SourceNotConfigured_CommitteeVerifierError
+	InvalidVersionTag_CommitteeVerifierError
+	MalformedVerifierResults_CommitteeVerifierError
+	InsufficientSignatures_CommitteeVerifierError
+	InvalidSignature_CommitteeVerifierError
+	UnauthorizedSigner_CommitteeVerifierError
+	SignaturesNotSorted_CommitteeVerifierError
+	SenderNotAllowed_CommitteeVerifierError
+	ZeroRouterSigner_CommitteeVerifierError
+	InvalidFinality_CommitteeVerifierError
+	InvalidAccountForMigration_CommitteeVerifierError
+	FeeAggregatorNotSet_CommitteeVerifierError
+	InsufficientFunds_CommitteeVerifierError
+)
+
+// Code returns the custom error code from the committee_verifier IDL.
+func (value CommitteeVerifierError) Code() uint32 {
+	switch value {
+	case Unauthorized_CommitteeVerifierError:
+		return 13000
+	case InvalidVersion_CommitteeVerifierError:
+		return 13001
+	case InvalidInstructionData_CommitteeVerifierError:
+		return 13002
+	case InvalidMessage_CommitteeVerifierError:
+		return 13003
+	case DefaultOwnerProposal_CommitteeVerifierError:
+		return 13004
+	case RedundantOwnerProposal_CommitteeVerifierError:
+		return 13005
+	case InvalidCodeVersion_CommitteeVerifierError:
+		return 13006
+	case DefaultStorageLocationAdminProposal_CommitteeVerifierError:
+		return 13007
+	case RedundantStorageLocationAdminProposal_CommitteeVerifierError:
+		return 13008
+	case InvalidAllowedSenderPDA_CommitteeVerifierError:
+		return 13009
+	case InvalidSignerThreshold_CommitteeVerifierError:
+		return 13010
+	case ZeroAddressSigner_CommitteeVerifierError:
+		return 13011
+	case DuplicateSigner_CommitteeVerifierError:
+		return 13012
+	case SourceNotConfigured_CommitteeVerifierError:
+		return 13013
+	case InvalidVersionTag_CommitteeVerifierError:
+		return 13014
+	case MalformedVerifierResults_CommitteeVerifierError:
+		return 13015
+	case InsufficientSignatures_CommitteeVerifierError:
+		return 13016
+	case InvalidSignature_CommitteeVerifierError:
+		return 13017
+	case UnauthorizedSigner_CommitteeVerifierError:
+		return 13018
+	case SignaturesNotSorted_CommitteeVerifierError:
+		return 13019
+	case SenderNotAllowed_CommitteeVerifierError:
+		return 13020
+	case ZeroRouterSigner_CommitteeVerifierError:
+		return 13021
+	case InvalidFinality_CommitteeVerifierError:
+		return 13022
+	case InvalidAccountForMigration_CommitteeVerifierError:
+		return 13023
+	case FeeAggregatorNotSet_CommitteeVerifierError:
+		return 13024
+	case InsufficientFunds_CommitteeVerifierError:
+		return 13025
+	default:
+		return 0
+	}
+}
+
+func (value CommitteeVerifierError) String() string {
+	switch value {
+	case Unauthorized_CommitteeVerifierError:
+		return "Unauthorized"
+	case InvalidVersion_CommitteeVerifierError:
+		return "InvalidVersion"
+	case InvalidInstructionData_CommitteeVerifierError:
+		return "InvalidInstructionData"
+	case InvalidMessage_CommitteeVerifierError:
+		return "InvalidMessage"
+	case DefaultOwnerProposal_CommitteeVerifierError:
+		return "DefaultOwnerProposal"
+	case RedundantOwnerProposal_CommitteeVerifierError:
+		return "RedundantOwnerProposal"
+	case InvalidCodeVersion_CommitteeVerifierError:
+		return "InvalidCodeVersion"
+	case DefaultStorageLocationAdminProposal_CommitteeVerifierError:
+		return "DefaultStorageLocationAdminProposal"
+	case RedundantStorageLocationAdminProposal_CommitteeVerifierError:
+		return "RedundantStorageLocationAdminProposal"
+	case InvalidAllowedSenderPDA_CommitteeVerifierError:
+		return "InvalidAllowedSenderPDA"
+	case InvalidSignerThreshold_CommitteeVerifierError:
+		return "InvalidSignerThreshold"
+	case ZeroAddressSigner_CommitteeVerifierError:
+		return "ZeroAddressSigner"
+	case DuplicateSigner_CommitteeVerifierError:
+		return "DuplicateSigner"
+	case SourceNotConfigured_CommitteeVerifierError:
+		return "SourceNotConfigured"
+	case InvalidVersionTag_CommitteeVerifierError:
+		return "InvalidVersionTag"
+	case MalformedVerifierResults_CommitteeVerifierError:
+		return "MalformedVerifierResults"
+	case InsufficientSignatures_CommitteeVerifierError:
+		return "InsufficientSignatures"
+	case InvalidSignature_CommitteeVerifierError:
+		return "InvalidSignature"
+	case UnauthorizedSigner_CommitteeVerifierError:
+		return "UnauthorizedSigner"
+	case SignaturesNotSorted_CommitteeVerifierError:
+		return "SignaturesNotSorted"
+	case SenderNotAllowed_CommitteeVerifierError:
+		return "SenderNotAllowed"
+	case ZeroRouterSigner_CommitteeVerifierError:
+		return "ZeroRouterSigner"
+	case InvalidFinality_CommitteeVerifierError:
+		return "InvalidFinality"
+	case InvalidAccountForMigration_CommitteeVerifierError:
+		return "InvalidAccountForMigration"
+	case FeeAggregatorNotSet_CommitteeVerifierError:
+		return "FeeAggregatorNotSet"
+	case InsufficientFunds_CommitteeVerifierError:
+		return "InsufficientFunds"
+	default:
+		return ""
+	}
+}
+
+// ExampleCcipReceiverError lists the errors of the example_ccip_receiver IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ExampleCcipReceiverError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	OnlyRouter_ExampleCcipReceiverError ExampleCcipReceiverError = iota
+	InvalidRouter_ExampleCcipReceiverError
+	InvalidChainAndSender_ExampleCcipReceiverError
+	OnlyOwner_ExampleCcipReceiverError
+	OnlyProposedOwner_ExampleCcipReceiverError
+	InvalidCaller_ExampleCcipReceiverError
+	InvalidProposedOwner_ExampleCcipReceiverError
+	SenderAddressTooLong_ExampleCcipReceiverError
+	Unauthorized_ExampleCcipReceiverError
+)
+
+// Code returns the custom error code from the example_ccip_receiver IDL.
+func (value ExampleCcipReceiverError) Code() uint32 {
+	switch value {
+	case OnlyRouter_ExampleCcipReceiverError:
+		return 6000
+	case InvalidRouter_ExampleCcipReceiverError:
+		return 6001
+	case InvalidChainAndSender_ExampleCcipReceiverError:
+		return 6002
+	case OnlyOwner_ExampleCcipReceiverError:
+		return 6003
+	case OnlyProposedOwner_ExampleCcipReceiverError:
+		return 6004
+	case InvalidCaller_ExampleCcipReceiverError:
+		return 6005
+	case InvalidProposedOwner_ExampleCcipReceiverError:
+		return 6006
+	case SenderAddressTooLong_ExampleCcipReceiverError:
+		return 6007
+	case Unauthorized_ExampleCcipReceiverError:
+		return 6008
+	default:
+		return 0
+	}
+}
+
+func (value ExampleCcipReceiverError) String() string {
+	switch value {
+	case OnlyRouter_ExampleCcipReceiverError:
+		return "OnlyRouter"
+	case InvalidRouter_ExampleCcipReceiverError:
+		return "InvalidRouter"
+	case InvalidChainAndSender_ExampleCcipReceiverError:
+		return "InvalidChainAndSender"
+	case OnlyOwner_ExampleCcipReceiverError:
+		return "OnlyOwner"
+	case OnlyProposedOwner_ExampleCcipReceiverError:
+		return "OnlyProposedOwner"
+	case InvalidCaller_ExampleCcipReceiverError:
+		return "InvalidCaller"
+	case InvalidProposedOwner_ExampleCcipReceiverError:
+		return "InvalidProposedOwner"
+	case SenderAddressTooLong_ExampleCcipReceiverError:
+		return "SenderAddressTooLong"
+	case Unauthorized_ExampleCcipReceiverError:
+		return "Unauthorized"
+	default:
+		return ""
+	}
+}
+
+// ExampleCcipReceiverV2Error lists the errors of the example_ccip_receiver_v2 IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ExampleCcipReceiverV2Error ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidRouter_ExampleCcipReceiverV2Error ExampleCcipReceiverV2Error = iota
+	OnlyOwner_ExampleCcipReceiverV2Error
+	OnlyProposedOwner_ExampleCcipReceiverV2Error
+	InvalidCaller_ExampleCcipReceiverV2Error
+	InvalidProposedOwner_ExampleCcipReceiverV2Error
+	SenderAddressTooLong_ExampleCcipReceiverV2Error
+	DuplicateCCV_ExampleCcipReceiverV2Error
+	InvalidOptionalThreshold_ExampleCcipReceiverV2Error
+	ZeroPubkeyNotAllowedAsOptional_ExampleCcipReceiverV2Error
+	InvalidFinalityConfig_ExampleCcipReceiverV2Error
+	TooManyCCVs_ExampleCcipReceiverV2Error
+	UnsupportedConfigVersion_ExampleCcipReceiverV2Error
+	Unauthorized_ExampleCcipReceiverV2Error
+)
+
+// Code returns the custom error code from the example_ccip_receiver_v2 IDL.
+func (value ExampleCcipReceiverV2Error) Code() uint32 {
+	switch value {
+	case InvalidRouter_ExampleCcipReceiverV2Error:
+		return 6000
+	case OnlyOwner_ExampleCcipReceiverV2Error:
+		return 6001
+	case OnlyProposedOwner_ExampleCcipReceiverV2Error:
+		return 6002
+	case InvalidCaller_ExampleCcipReceiverV2Error:
+		return 6003
+	case InvalidProposedOwner_ExampleCcipReceiverV2Error:
+		return 6004
+	case SenderAddressTooLong_ExampleCcipReceiverV2Error:
+		return 6005
+	case DuplicateCCV_ExampleCcipReceiverV2Error:
+		return 6100
+	case InvalidOptionalThreshold_ExampleCcipReceiverV2Error:
+		return 6101
+	case ZeroPubkeyNotAllowedAsOptional_ExampleCcipReceiverV2Error:
+		return 6102
+	case InvalidFinalityConfig_ExampleCcipReceiverV2Error:
+		return 6103
+	case TooManyCCVs_ExampleCcipReceiverV2Error:
+		return 6104
+	case UnsupportedConfigVersion_ExampleCcipReceiverV2Error:
+		return 6105
+	case Unauthorized_ExampleCcipReceiverV2Error:
+		return 6106
+	default:
+		return 0
+	}
+}
+
+func (value ExampleCcipReceiverV2Error) String() string {
+	switch value {
+	case InvalidRouter_ExampleCcipReceiverV2Error:
+		return "InvalidRouter"
+	case OnlyOwner_ExampleCcipReceiverV2Error:
+		return "OnlyOwner"
+	case OnlyProposedOwner_ExampleCcipReceiverV2Error:
+		return "OnlyProposedOwner"
+	case InvalidCaller_ExampleCcipReceiverV2Error:
+		return "InvalidCaller"
+	case InvalidProposedOwner_ExampleCcipReceiverV2Error:
+		return "InvalidProposedOwner"
+	case SenderAddressTooLong_ExampleCcipReceiverV2Error:
+		return "SenderAddressTooLong"
+	case DuplicateCCV_ExampleCcipReceiverV2Error:
+		return "DuplicateCCV"
+	case InvalidOptionalThreshold_ExampleCcipReceiverV2Error:
+		return "InvalidOptionalThreshold"
+	case ZeroPubkeyNotAllowedAsOptional_ExampleCcipReceiverV2Error:
+		return "ZeroPubkeyNotAllowedAsOptional"
+	case InvalidFinalityConfig_ExampleCcipReceiverV2Error:
+		return "InvalidFinalityConfig"
+	case TooManyCCVs_ExampleCcipReceiverV2Error:
+		return "TooManyCCVs"
+	case UnsupportedConfigVersion_ExampleCcipReceiverV2Error:
+		return "UnsupportedConfigVersion"
+	case Unauthorized_ExampleCcipReceiverV2Error:
+		return "Unauthorized"
+	default:
+		return ""
+	}
+}
+
+// ExampleCcipSenderError lists the errors of the example_ccip_sender IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ExampleCcipSenderError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	TransferTokenDuplicated_ExampleCcipSenderError ExampleCcipSenderError = iota
+	InvalidRouter_ExampleCcipSenderError
+	OnlyOwner_ExampleCcipSenderError
+	OnlyProposedOwner_ExampleCcipSenderError
+	InvalidProposedOwner_ExampleCcipSenderError
+	InvalidMessageId_ExampleCcipSenderError
+	MissingCpiReturnData_ExampleCcipSenderError
+	InvalidCpiReturnProgram_ExampleCcipSenderError
+	Unauthorized_ExampleCcipSenderError
+)
+
+// Code returns the custom error code from the example_ccip_sender IDL.
+func (value ExampleCcipSenderError) Code() uint32 {
+	switch value {
+	case TransferTokenDuplicated_ExampleCcipSenderError:
+		return 6000
+	case InvalidRouter_ExampleCcipSenderError:
+		return 6001
+	case OnlyOwner_ExampleCcipSenderError:
+		return 6002
+	case OnlyProposedOwner_ExampleCcipSenderError:
+		return 6003
+	case InvalidProposedOwner_ExampleCcipSenderError:
+		return 6004
+	case InvalidMessageId_ExampleCcipSenderError:
+		return 6005
+	case MissingCpiReturnData_ExampleCcipSenderError:
+		return 6006
+	case InvalidCpiReturnProgram_ExampleCcipSenderError:
+		return 6007
+	case Unauthorized_ExampleCcipSenderError:
+		return 6008
+	default:
+		return 0
+	}
+}
+
+func (value ExampleCcipSenderError) String() string {
+	switch value {
+	case TransferTokenDuplicated_ExampleCcipSenderError:
+		return "TransferTokenDuplicated"
+	case InvalidRouter_ExampleCcipSenderError:
+		return "InvalidRouter"
+	case OnlyOwner_ExampleCcipSenderError:
+		return "OnlyOwner"
+	case OnlyProposedOwner_ExampleCcipSenderError:
+		return "OnlyProposedOwner"
+	case InvalidProposedOwner_ExampleCcipSenderError:
+		return "InvalidProposedOwner"
+	case InvalidMessageId_ExampleCcipSenderError:
+		return "InvalidMessageId"
+	case MissingCpiReturnData_ExampleCcipSenderError:
+		return "MissingCpiReturnData"
+	case InvalidCpiReturnProgram_ExampleCcipSenderError:
+		return "InvalidCpiReturnProgram"
+	case Unauthorized_ExampleCcipSenderError:
+		return "Unauthorized"
+	default:
+		return ""
+	}
+}
+
+// ExampleCcipSenderV2Error lists the errors of the example_ccip_sender_v2 IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ExampleCcipSenderV2Error ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	InvalidRouter_ExampleCcipSenderV2Error ExampleCcipSenderV2Error = iota
+	OnlyOwner_ExampleCcipSenderV2Error
+	OnlyProposedOwner_ExampleCcipSenderV2Error
+	InvalidProposedOwner_ExampleCcipSenderV2Error
+	InvalidForwardedAccounts_ExampleCcipSenderV2Error
+	InvalidSourceTokenAccount_ExampleCcipSenderV2Error
+	InvalidFeeTokenAccount_ExampleCcipSenderV2Error
+	InvalidCcipSenderAta_ExampleCcipSenderV2Error
+	FeeOverflow_ExampleCcipSenderV2Error
+	FeeAccountingFailed_ExampleCcipSenderV2Error
+	MissingCpiReturnData_ExampleCcipSenderV2Error
+	InvalidCpiReturnProgram_ExampleCcipSenderV2Error
+	InvalidResolutionInstructionData_ExampleCcipSenderV2Error
+	InvalidChainConfig_ExampleCcipSenderV2Error
+	InvalidRouterConfig_ExampleCcipSenderV2Error
+	MissingTransferTokenMint_ExampleCcipSenderV2Error
+	InvalidResolutionResponse_ExampleCcipSenderV2Error
+	MaxFeeExceeded_ExampleCcipSenderV2Error
+	SerializationFailed_ExampleCcipSenderV2Error
+	InvalidMessageId_ExampleCcipSenderV2Error
+	Unauthorized_ExampleCcipSenderV2Error
+)
+
+// Code returns the custom error code from the example_ccip_sender_v2 IDL.
+func (value ExampleCcipSenderV2Error) Code() uint32 {
+	switch value {
+	case InvalidRouter_ExampleCcipSenderV2Error:
+		return 6000
+	case OnlyOwner_ExampleCcipSenderV2Error:
+		return 6001
+	case OnlyProposedOwner_ExampleCcipSenderV2Error:
+		return 6002
+	case InvalidProposedOwner_ExampleCcipSenderV2Error:
+		return 6003
+	case InvalidForwardedAccounts_ExampleCcipSenderV2Error:
+		return 6004
+	case InvalidSourceTokenAccount_ExampleCcipSenderV2Error:
+		return 6005
+	case InvalidFeeTokenAccount_ExampleCcipSenderV2Error:
+		return 6006
+	case InvalidCcipSenderAta_ExampleCcipSenderV2Error:
+		return 6007
+	case FeeOverflow_ExampleCcipSenderV2Error:
+		return 6008
+	case FeeAccountingFailed_ExampleCcipSenderV2Error:
+		return 6009
+	case MissingCpiReturnData_ExampleCcipSenderV2Error:
+		return 6010
+	case InvalidCpiReturnProgram_ExampleCcipSenderV2Error:
+		return 6011
+	case InvalidResolutionInstructionData_ExampleCcipSenderV2Error:
+		return 6012
+	case InvalidChainConfig_ExampleCcipSenderV2Error:
+		return 6013
+	case InvalidRouterConfig_ExampleCcipSenderV2Error:
+		return 6014
+	case MissingTransferTokenMint_ExampleCcipSenderV2Error:
+		return 6015
+	case InvalidResolutionResponse_ExampleCcipSenderV2Error:
+		return 6016
+	case MaxFeeExceeded_ExampleCcipSenderV2Error:
+		return 6017
+	case SerializationFailed_ExampleCcipSenderV2Error:
+		return 6018
+	case InvalidMessageId_ExampleCcipSenderV2Error:
+		return 6019
+	case Unauthorized_ExampleCcipSenderV2Error:
+		return 6020
+	default:
+		return 0
+	}
+}
+
+func (value ExampleCcipSenderV2Error) String() string {
+	switch value {
+	case InvalidRouter_ExampleCcipSenderV2Error:
+		return "InvalidRouter"
+	case OnlyOwner_ExampleCcipSenderV2Error:
+		return "OnlyOwner"
+	case OnlyProposedOwner_ExampleCcipSenderV2Error:
+		return "OnlyProposedOwner"
+	case InvalidProposedOwner_ExampleCcipSenderV2Error:
+		return "InvalidProposedOwner"
+	case InvalidForwardedAccounts_ExampleCcipSenderV2Error:
+		return "InvalidForwardedAccounts"
+	case InvalidSourceTokenAccount_ExampleCcipSenderV2Error:
+		return "InvalidSourceTokenAccount"
+	case InvalidFeeTokenAccount_ExampleCcipSenderV2Error:
+		return "InvalidFeeTokenAccount"
+	case InvalidCcipSenderAta_ExampleCcipSenderV2Error:
+		return "InvalidCcipSenderAta"
+	case FeeOverflow_ExampleCcipSenderV2Error:
+		return "FeeOverflow"
+	case FeeAccountingFailed_ExampleCcipSenderV2Error:
+		return "FeeAccountingFailed"
+	case MissingCpiReturnData_ExampleCcipSenderV2Error:
+		return "MissingCpiReturnData"
+	case InvalidCpiReturnProgram_ExampleCcipSenderV2Error:
+		return "InvalidCpiReturnProgram"
+	case InvalidResolutionInstructionData_ExampleCcipSenderV2Error:
+		return "InvalidResolutionInstructionData"
+	case InvalidChainConfig_ExampleCcipSenderV2Error:
+		return "InvalidChainConfig"
+	case InvalidRouterConfig_ExampleCcipSenderV2Error:
+		return "InvalidRouterConfig"
+	case MissingTransferTokenMint_ExampleCcipSenderV2Error:
+		return "MissingTransferTokenMint"
+	case InvalidResolutionResponse_ExampleCcipSenderV2Error:
+		return "InvalidResolutionResponse"
+	case MaxFeeExceeded_ExampleCcipSenderV2Error:
+		return "MaxFeeExceeded"
+	case SerializationFailed_ExampleCcipSenderV2Error:
+		return "SerializationFailed"
+	case InvalidMessageId_ExampleCcipSenderV2Error:
+		return "InvalidMessageId"
+	case Unauthorized_ExampleCcipSenderV2Error:
+		return "Unauthorized"
+	default:
+		return ""
+	}
+}
+
+// ExecutorError lists the errors of the executor IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type ExecutorError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	Unauthorized_ExecutorError ExecutorError = iota
+	InvalidVersion_ExecutorError
+	InvalidInstructionData_ExecutorError
+	DefaultOwnerProposal_ExecutorError
+	RedundantOwnerProposal_ExecutorError
+	InvalidCodeVersion_ExecutorError
+	InvalidDestChain_ExecutorError
+	DuplicateCCV_ExecutorError
+	ExceedsMaxCCVs_ExecutorError
+	InvalidMaxCCVs_ExecutorError
+	InvalidFinality_ExecutorError
+	InvalidCCV_ExecutorError
+	FeeAggregatorNotSet_ExecutorError
+	InsufficientFunds_ExecutorError
+	TooManyCCVUpdates_ExecutorError
+	TooManyCCVs_ExecutorError
+)
+
+// Code returns the custom error code from the executor IDL.
+func (value ExecutorError) Code() uint32 {
+	switch value {
+	case Unauthorized_ExecutorError:
+		return 14000
+	case InvalidVersion_ExecutorError:
+		return 14001
+	case InvalidInstructionData_ExecutorError:
+		return 14002
+	case DefaultOwnerProposal_ExecutorError:
+		return 14003
+	case RedundantOwnerProposal_ExecutorError:
+		return 14004
+	case InvalidCodeVersion_ExecutorError:
+		return 14005
+	case InvalidDestChain_ExecutorError:
+		return 14006
+	case DuplicateCCV_ExecutorError:
+		return 14007
+	case ExceedsMaxCCVs_ExecutorError:
+		return 14008
+	case InvalidMaxCCVs_ExecutorError:
+		return 14009
+	case InvalidFinality_ExecutorError:
+		return 14010
+	case InvalidCCV_ExecutorError:
+		return 14011
+	case FeeAggregatorNotSet_ExecutorError:
+		return 14012
+	case InsufficientFunds_ExecutorError:
+		return 14013
+	case TooManyCCVUpdates_ExecutorError:
+		return 14014
+	case TooManyCCVs_ExecutorError:
+		return 14015
+	default:
+		return 0
+	}
+}
+
+func (value ExecutorError) String() string {
+	switch value {
+	case Unauthorized_ExecutorError:
+		return "Unauthorized"
+	case InvalidVersion_ExecutorError:
+		return "InvalidVersion"
+	case InvalidInstructionData_ExecutorError:
+		return "InvalidInstructionData"
+	case DefaultOwnerProposal_ExecutorError:
+		return "DefaultOwnerProposal"
+	case RedundantOwnerProposal_ExecutorError:
+		return "RedundantOwnerProposal"
+	case InvalidCodeVersion_ExecutorError:
+		return "InvalidCodeVersion"
+	case InvalidDestChain_ExecutorError:
+		return "InvalidDestChain"
+	case DuplicateCCV_ExecutorError:
+		return "DuplicateCCV"
+	case ExceedsMaxCCVs_ExecutorError:
+		return "ExceedsMaxCCVs"
+	case InvalidMaxCCVs_ExecutorError:
+		return "InvalidMaxCCVs"
+	case InvalidFinality_ExecutorError:
+		return "InvalidFinality"
+	case InvalidCCV_ExecutorError:
+		return "InvalidCCV"
+	case FeeAggregatorNotSet_ExecutorError:
+		return "FeeAggregatorNotSet"
+	case InsufficientFunds_ExecutorError:
+		return "InsufficientFunds"
+	case TooManyCCVUpdates_ExecutorError:
+		return "TooManyCCVUpdates"
+	case TooManyCCVs_ExecutorError:
+		return "TooManyCCVs"
+	default:
+		return ""
+	}
+}
+
 // FeeQuoterError lists the errors of the fee_quoter IDL.
 //
 //nolint:revive // generated enum names match on-chain error variants
@@ -619,335 +2432,273 @@ func (value FeeQuoterError) String() string {
 	}
 }
 
-// CcipOfframpError lists the errors of the ccip_offramp IDL.
+// LombardTokenPoolError lists the errors of the lombard_token_pool IDL.
 //
 //nolint:revive // generated enum names match on-chain error variants
-type CcipOfframpError ag_binary.BorshEnum
+type LombardTokenPoolError ag_binary.BorshEnum
 
 //nolint:revive // generated enum names match on-chain error variants
 const (
-	InvalidRMNRemoteAddress_CcipOfframpError CcipOfframpError = iota
-	Unauthorized_CcipOfframpError
-	InvalidInputsMissingWritable_CcipOfframpError
-	OnrampNotConfigured_CcipOfframpError
-	InvalidVersion_CcipOfframpError
-	RedundantOwnerProposal_CcipOfframpError
-	UnsupportedSourceChainSelector_CcipOfframpError
-	InvalidMessageDestChainSelector_CcipOfframpError
-	InvalidInputsPoolAccounts_CcipOfframpError
-	InvalidInputsSysvarAccount_CcipOfframpError
-	InvalidInputsAllowedOfframpAccount_CcipOfframpError
-	OfframpReleaseMintBalanceMismatch_CcipOfframpError
-	OfframpInvalidDataLength_CcipOfframpError
-	InvalidCodeVersion_CcipOfframpError
-	InvalidOnrampAddress_CcipOfframpError
-	InvalidOfframpAddress_CcipOfframpError
-	BufferAlreadyContainsChunk_CcipOfframpError
-	BufferAlreadyInitialized_CcipOfframpError
-	BufferInvalidLength_CcipOfframpError
-	BufferInvalidChunkIndex_CcipOfframpError
-	BufferInvalidChunkNumber_CcipOfframpError
-	BufferInvalidChunkSize_CcipOfframpError
-	BufferIncomplete_CcipOfframpError
-	BufferUnavailable_CcipOfframpError
-	InvalidTokenPoolAccountDerivationResponse_CcipOfframpError
-	DefaultOwnerProposal_CcipOfframpError
-	InvalidAccountListLengths_CcipOfframpError
-	InvalidInstructionData_CcipOfframpError
-	InvalidDestBlob_CcipOfframpError
-	InvalidReceiverAddress_CcipOfframpError
-	InvalidMetadata_CcipOfframpError
-	MissingCpiReturnData_CcipOfframpError
-	InvalidCpiReturnProgram_CcipOfframpError
-	InvalidInputsNumberOfCCVs_CcipOfframpError
-	InvalidCCVAccountDerivationResponse_CcipOfframpError
-	InvalidInputPubkeyBytes_CcipOfframpError
-	InvalidCCVAccountResolutionResponse_CcipOfframpError
-	InvalidInputsUnexpectedSigner_CcipOfframpError
-	TooManyMessagingAccounts_CcipOfframpError
-	FailedToDeserializeBuffer_CcipOfframpError
-	MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError
-	ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError
-	DuplicateCCVNotAllowed_CcipOfframpError
-	RequiredCCVMissing_CcipOfframpError
-	OptionalCCVQuorumNotReached_CcipOfframpError
-	InvalidOptionalThreshold_CcipOfframpError
-	RequestedFinalityNotAllowed_CcipOfframpError
-	UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError
-	InvalidInputAssociatedTokenAccountProgram_CcipOfframpError
-	UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError
-	InvalidExternalExecutionSigner_CcipOfframpError
-	InvalidMessage_CcipOfframpError
-	InvalidReceiverAccounts_CcipOfframpError
-	DuplicateOnRampNotAllowed_CcipOfframpError
-	TooManyOnRamps_CcipOfframpError
-	WrongBufferAuthority_CcipOfframpError
-	RedundantBuffer_CcipOfframpError
-	InvalidMessageSourceChainSelector_CcipOfframpError
-	ReceiverRegistryAccountMissing_CcipOfframpError
-	InvalidSourcePoolAddress_CcipOfframpError
-	InvalidLegacyAddressLength_CcipOfframpError
-	SenderAddressIncompatibleWithSourceChain_CcipOfframpError
+	InvalidTokenData_LombardTokenPoolError LombardTokenPoolError = iota
+	InvalidReceiver_LombardTokenPoolError
+	InvalidSourceDomain_LombardTokenPoolError
+	InvalidDestDomain_LombardTokenPoolError
+	InvalidNonce_LombardTokenPoolError
+	InvalidTokenMessengerMinter_LombardTokenPoolError
+	InvalidBridge_LombardTokenPoolError
+	InvalidMessageSentEventAccount_LombardTokenPoolError
+	InvalidTokenPoolExtraData_LombardTokenPoolError
+	FailedGmpMessageHandle_LombardTokenPoolError
+	InvalidFundManager_LombardTokenPoolError
+	InvalidReclaimDestination_LombardTokenPoolError
+	InsufficientFunds_LombardTokenPoolError
+	InvalidSolAmount_LombardTokenPoolError
+	MalformedAttestationData_LombardTokenPoolError
+	RemoteChainMismatch_LombardTokenPoolError
+	AmountMismatch_LombardTokenPoolError
+	InvalidPayloadLength_LombardTokenPoolError
+	InvalidPayload_LombardTokenPoolError
+	AbiWordOverflow_LombardTokenPoolError
+	MalformedReceiver_LombardTokenPoolError
+	DefaultAdminProposal_LombardTokenPoolError
+	RedundantAdminProposal_LombardTokenPoolError
+	ZeroRouterSigner_LombardTokenPoolError
+	PathNotConfigured_LombardTokenPoolError
+	InvalidPath_LombardTokenPoolError
+	UnsupportedToken_LombardTokenPoolError
+	SenderNotAllowed_LombardTokenPoolError
+	DuplicateOrZeroCcv_LombardTokenPoolError
+	InvalidResolutionInputs_LombardTokenPoolError
+	RemoteTokenOrAdapterMismatch_LombardTokenPoolError
+	LocalAdapterNotSupported_LombardTokenPoolError
+	UnsupportedBpsFee_LombardTokenPoolError
+	UnexpectedSourcePool_LombardTokenPoolError
+	FeeAggregatorNotSet_LombardTokenPoolError
+	InvalidResolutionAccountOwner_LombardTokenPoolError
 )
 
-// Code returns the custom error code from the ccip_offramp IDL.
-func (value CcipOfframpError) Code() uint32 {
+// Code returns the custom error code from the lombard_token_pool IDL.
+func (value LombardTokenPoolError) Code() uint32 {
 	switch value {
-	case InvalidRMNRemoteAddress_CcipOfframpError:
-		return 9000
-	case Unauthorized_CcipOfframpError:
-		return 9001
-	case InvalidInputsMissingWritable_CcipOfframpError:
-		return 9002
-	case OnrampNotConfigured_CcipOfframpError:
-		return 9003
-	case InvalidVersion_CcipOfframpError:
-		return 9004
-	case RedundantOwnerProposal_CcipOfframpError:
-		return 9005
-	case UnsupportedSourceChainSelector_CcipOfframpError:
-		return 9006
-	case InvalidMessageDestChainSelector_CcipOfframpError:
-		return 9007
-	case InvalidInputsPoolAccounts_CcipOfframpError:
-		return 9008
-	case InvalidInputsSysvarAccount_CcipOfframpError:
-		return 9009
-	case InvalidInputsAllowedOfframpAccount_CcipOfframpError:
-		return 9010
-	case OfframpReleaseMintBalanceMismatch_CcipOfframpError:
-		return 9011
-	case OfframpInvalidDataLength_CcipOfframpError:
-		return 9012
-	case InvalidCodeVersion_CcipOfframpError:
-		return 9013
-	case InvalidOnrampAddress_CcipOfframpError:
-		return 9014
-	case InvalidOfframpAddress_CcipOfframpError:
-		return 9015
-	case BufferAlreadyContainsChunk_CcipOfframpError:
-		return 9016
-	case BufferAlreadyInitialized_CcipOfframpError:
-		return 9017
-	case BufferInvalidLength_CcipOfframpError:
-		return 9018
-	case BufferInvalidChunkIndex_CcipOfframpError:
-		return 9019
-	case BufferInvalidChunkNumber_CcipOfframpError:
-		return 9020
-	case BufferInvalidChunkSize_CcipOfframpError:
-		return 9021
-	case BufferIncomplete_CcipOfframpError:
-		return 9022
-	case BufferUnavailable_CcipOfframpError:
-		return 9023
-	case InvalidTokenPoolAccountDerivationResponse_CcipOfframpError:
-		return 9024
-	case DefaultOwnerProposal_CcipOfframpError:
-		return 9025
-	case InvalidAccountListLengths_CcipOfframpError:
-		return 9026
-	case InvalidInstructionData_CcipOfframpError:
-		return 9027
-	case InvalidDestBlob_CcipOfframpError:
-		return 9028
-	case InvalidReceiverAddress_CcipOfframpError:
-		return 9029
-	case InvalidMetadata_CcipOfframpError:
-		return 9030
-	case MissingCpiReturnData_CcipOfframpError:
-		return 9031
-	case InvalidCpiReturnProgram_CcipOfframpError:
-		return 9032
-	case InvalidInputsNumberOfCCVs_CcipOfframpError:
-		return 9033
-	case InvalidCCVAccountDerivationResponse_CcipOfframpError:
-		return 9034
-	case InvalidInputPubkeyBytes_CcipOfframpError:
-		return 9035
-	case InvalidCCVAccountResolutionResponse_CcipOfframpError:
-		return 9036
-	case InvalidInputsUnexpectedSigner_CcipOfframpError:
-		return 9037
-	case TooManyMessagingAccounts_CcipOfframpError:
-		return 9038
-	case FailedToDeserializeBuffer_CcipOfframpError:
-		return 9039
-	case MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError:
-		return 9040
-	case ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError:
-		return 9041
-	case DuplicateCCVNotAllowed_CcipOfframpError:
-		return 9042
-	case RequiredCCVMissing_CcipOfframpError:
-		return 9043
-	case OptionalCCVQuorumNotReached_CcipOfframpError:
-		return 9044
-	case InvalidOptionalThreshold_CcipOfframpError:
-		return 9045
-	case RequestedFinalityNotAllowed_CcipOfframpError:
-		return 9046
-	case UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError:
-		return 9047
-	case InvalidInputAssociatedTokenAccountProgram_CcipOfframpError:
-		return 9048
-	case UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError:
-		return 9049
-	case InvalidExternalExecutionSigner_CcipOfframpError:
-		return 9050
-	case InvalidMessage_CcipOfframpError:
-		return 9051
-	case InvalidReceiverAccounts_CcipOfframpError:
-		return 9052
-	case DuplicateOnRampNotAllowed_CcipOfframpError:
-		return 9053
-	case TooManyOnRamps_CcipOfframpError:
-		return 9054
-	case WrongBufferAuthority_CcipOfframpError:
-		return 9055
-	case RedundantBuffer_CcipOfframpError:
-		return 9056
-	case InvalidMessageSourceChainSelector_CcipOfframpError:
-		return 9057
-	case ReceiverRegistryAccountMissing_CcipOfframpError:
-		return 9058
-	case InvalidSourcePoolAddress_CcipOfframpError:
-		return 9059
-	case InvalidLegacyAddressLength_CcipOfframpError:
-		return 9060
-	case SenderAddressIncompatibleWithSourceChain_CcipOfframpError:
-		return 9061
+	case InvalidTokenData_LombardTokenPoolError:
+		return 12000
+	case InvalidReceiver_LombardTokenPoolError:
+		return 12001
+	case InvalidSourceDomain_LombardTokenPoolError:
+		return 12002
+	case InvalidDestDomain_LombardTokenPoolError:
+		return 12003
+	case InvalidNonce_LombardTokenPoolError:
+		return 12004
+	case InvalidTokenMessengerMinter_LombardTokenPoolError:
+		return 12005
+	case InvalidBridge_LombardTokenPoolError:
+		return 12006
+	case InvalidMessageSentEventAccount_LombardTokenPoolError:
+		return 12007
+	case InvalidTokenPoolExtraData_LombardTokenPoolError:
+		return 12008
+	case FailedGmpMessageHandle_LombardTokenPoolError:
+		return 12009
+	case InvalidFundManager_LombardTokenPoolError:
+		return 12010
+	case InvalidReclaimDestination_LombardTokenPoolError:
+		return 12011
+	case InsufficientFunds_LombardTokenPoolError:
+		return 12012
+	case InvalidSolAmount_LombardTokenPoolError:
+		return 12013
+	case MalformedAttestationData_LombardTokenPoolError:
+		return 12014
+	case RemoteChainMismatch_LombardTokenPoolError:
+		return 12015
+	case AmountMismatch_LombardTokenPoolError:
+		return 12016
+	case InvalidPayloadLength_LombardTokenPoolError:
+		return 12017
+	case InvalidPayload_LombardTokenPoolError:
+		return 12018
+	case AbiWordOverflow_LombardTokenPoolError:
+		return 12019
+	case MalformedReceiver_LombardTokenPoolError:
+		return 12020
+	case DefaultAdminProposal_LombardTokenPoolError:
+		return 12021
+	case RedundantAdminProposal_LombardTokenPoolError:
+		return 12022
+	case ZeroRouterSigner_LombardTokenPoolError:
+		return 12023
+	case PathNotConfigured_LombardTokenPoolError:
+		return 12024
+	case InvalidPath_LombardTokenPoolError:
+		return 12025
+	case UnsupportedToken_LombardTokenPoolError:
+		return 12026
+	case SenderNotAllowed_LombardTokenPoolError:
+		return 12027
+	case DuplicateOrZeroCcv_LombardTokenPoolError:
+		return 12028
+	case InvalidResolutionInputs_LombardTokenPoolError:
+		return 12029
+	case RemoteTokenOrAdapterMismatch_LombardTokenPoolError:
+		return 12030
+	case LocalAdapterNotSupported_LombardTokenPoolError:
+		return 12031
+	case UnsupportedBpsFee_LombardTokenPoolError:
+		return 12032
+	case UnexpectedSourcePool_LombardTokenPoolError:
+		return 12033
+	case FeeAggregatorNotSet_LombardTokenPoolError:
+		return 12034
+	case InvalidResolutionAccountOwner_LombardTokenPoolError:
+		return 12035
 	default:
 		return 0
 	}
 }
 
-func (value CcipOfframpError) String() string {
+func (value LombardTokenPoolError) String() string {
 	switch value {
-	case InvalidRMNRemoteAddress_CcipOfframpError:
-		return "InvalidRMNRemoteAddress"
-	case Unauthorized_CcipOfframpError:
-		return "Unauthorized"
-	case InvalidInputsMissingWritable_CcipOfframpError:
-		return "InvalidInputsMissingWritable"
-	case OnrampNotConfigured_CcipOfframpError:
-		return "OnrampNotConfigured"
-	case InvalidVersion_CcipOfframpError:
-		return "InvalidVersion"
-	case RedundantOwnerProposal_CcipOfframpError:
-		return "RedundantOwnerProposal"
-	case UnsupportedSourceChainSelector_CcipOfframpError:
-		return "UnsupportedSourceChainSelector"
-	case InvalidMessageDestChainSelector_CcipOfframpError:
-		return "InvalidMessageDestChainSelector"
-	case InvalidInputsPoolAccounts_CcipOfframpError:
-		return "InvalidInputsPoolAccounts"
-	case InvalidInputsSysvarAccount_CcipOfframpError:
-		return "InvalidInputsSysvarAccount"
-	case InvalidInputsAllowedOfframpAccount_CcipOfframpError:
-		return "InvalidInputsAllowedOfframpAccount"
-	case OfframpReleaseMintBalanceMismatch_CcipOfframpError:
-		return "OfframpReleaseMintBalanceMismatch"
-	case OfframpInvalidDataLength_CcipOfframpError:
-		return "OfframpInvalidDataLength"
-	case InvalidCodeVersion_CcipOfframpError:
-		return "InvalidCodeVersion"
-	case InvalidOnrampAddress_CcipOfframpError:
-		return "InvalidOnrampAddress"
-	case InvalidOfframpAddress_CcipOfframpError:
-		return "InvalidOfframpAddress"
-	case BufferAlreadyContainsChunk_CcipOfframpError:
-		return "BufferAlreadyContainsChunk"
-	case BufferAlreadyInitialized_CcipOfframpError:
-		return "BufferAlreadyInitialized"
-	case BufferInvalidLength_CcipOfframpError:
-		return "BufferInvalidLength"
-	case BufferInvalidChunkIndex_CcipOfframpError:
-		return "BufferInvalidChunkIndex"
-	case BufferInvalidChunkNumber_CcipOfframpError:
-		return "BufferInvalidChunkNumber"
-	case BufferInvalidChunkSize_CcipOfframpError:
-		return "BufferInvalidChunkSize"
-	case BufferIncomplete_CcipOfframpError:
-		return "BufferIncomplete"
-	case BufferUnavailable_CcipOfframpError:
-		return "BufferUnavailable"
-	case InvalidTokenPoolAccountDerivationResponse_CcipOfframpError:
-		return "InvalidTokenPoolAccountDerivationResponse"
-	case DefaultOwnerProposal_CcipOfframpError:
-		return "DefaultOwnerProposal"
-	case InvalidAccountListLengths_CcipOfframpError:
-		return "InvalidAccountListLengths"
-	case InvalidInstructionData_CcipOfframpError:
-		return "InvalidInstructionData"
-	case InvalidDestBlob_CcipOfframpError:
-		return "InvalidDestBlob"
-	case InvalidReceiverAddress_CcipOfframpError:
-		return "InvalidReceiverAddress"
-	case InvalidMetadata_CcipOfframpError:
-		return "InvalidMetadata"
-	case MissingCpiReturnData_CcipOfframpError:
-		return "MissingCpiReturnData"
-	case InvalidCpiReturnProgram_CcipOfframpError:
-		return "InvalidCpiReturnProgram"
-	case InvalidInputsNumberOfCCVs_CcipOfframpError:
-		return "InvalidInputsNumberOfCCVs"
-	case InvalidCCVAccountDerivationResponse_CcipOfframpError:
-		return "InvalidCCVAccountDerivationResponse"
-	case InvalidInputPubkeyBytes_CcipOfframpError:
-		return "InvalidInputPubkeyBytes"
-	case InvalidCCVAccountResolutionResponse_CcipOfframpError:
-		return "InvalidCCVAccountResolutionResponse"
-	case InvalidInputsUnexpectedSigner_CcipOfframpError:
-		return "InvalidInputsUnexpectedSigner"
-	case TooManyMessagingAccounts_CcipOfframpError:
-		return "TooManyMessagingAccounts"
-	case FailedToDeserializeBuffer_CcipOfframpError:
-		return "FailedToDeserializeBuffer"
-	case MustSpecifyDefaultOrMandatedCCVs_CcipOfframpError:
-		return "MustSpecifyDefaultOrMandatedCCVs"
-	case ZeroPubkeyNotAllowedInCCVConfig_CcipOfframpError:
-		return "ZeroPubkeyNotAllowedInCCVConfig"
-	case DuplicateCCVNotAllowed_CcipOfframpError:
-		return "DuplicateCCVNotAllowed"
-	case RequiredCCVMissing_CcipOfframpError:
-		return "RequiredCCVMissing"
-	case OptionalCCVQuorumNotReached_CcipOfframpError:
-		return "OptionalCCVQuorumNotReached"
-	case InvalidOptionalThreshold_CcipOfframpError:
-		return "InvalidOptionalThreshold"
-	case RequestedFinalityNotAllowed_CcipOfframpError:
-		return "RequestedFinalityNotAllowed"
-	case UnsupportedPoolV1ResolutionOnLaneV2_CcipOfframpError:
-		return "UnsupportedPoolV1ResolutionOnLaneV2"
-	case InvalidInputAssociatedTokenAccountProgram_CcipOfframpError:
-		return "InvalidInputAssociatedTokenAccountProgram"
-	case UnsupportedTokenReceiverUseAsIsForPoolV1_CcipOfframpError:
-		return "UnsupportedTokenReceiverUseAsIsForPoolV1"
-	case InvalidExternalExecutionSigner_CcipOfframpError:
-		return "InvalidExternalExecutionSigner"
-	case InvalidMessage_CcipOfframpError:
-		return "InvalidMessage"
-	case InvalidReceiverAccounts_CcipOfframpError:
-		return "InvalidReceiverAccounts"
-	case DuplicateOnRampNotAllowed_CcipOfframpError:
-		return "DuplicateOnRampNotAllowed"
-	case TooManyOnRamps_CcipOfframpError:
-		return "TooManyOnRamps"
-	case WrongBufferAuthority_CcipOfframpError:
-		return "WrongBufferAuthority"
-	case RedundantBuffer_CcipOfframpError:
-		return "RedundantBuffer"
-	case InvalidMessageSourceChainSelector_CcipOfframpError:
-		return "InvalidMessageSourceChainSelector"
-	case ReceiverRegistryAccountMissing_CcipOfframpError:
-		return "ReceiverRegistryAccountMissing"
-	case InvalidSourcePoolAddress_CcipOfframpError:
-		return "InvalidSourcePoolAddress"
-	case InvalidLegacyAddressLength_CcipOfframpError:
-		return "InvalidLegacyAddressLength"
-	case SenderAddressIncompatibleWithSourceChain_CcipOfframpError:
-		return "SenderAddressIncompatibleWithSourceChain"
+	case InvalidTokenData_LombardTokenPoolError:
+		return "InvalidTokenData"
+	case InvalidReceiver_LombardTokenPoolError:
+		return "InvalidReceiver"
+	case InvalidSourceDomain_LombardTokenPoolError:
+		return "InvalidSourceDomain"
+	case InvalidDestDomain_LombardTokenPoolError:
+		return "InvalidDestDomain"
+	case InvalidNonce_LombardTokenPoolError:
+		return "InvalidNonce"
+	case InvalidTokenMessengerMinter_LombardTokenPoolError:
+		return "InvalidTokenMessengerMinter"
+	case InvalidBridge_LombardTokenPoolError:
+		return "InvalidBridge"
+	case InvalidMessageSentEventAccount_LombardTokenPoolError:
+		return "InvalidMessageSentEventAccount"
+	case InvalidTokenPoolExtraData_LombardTokenPoolError:
+		return "InvalidTokenPoolExtraData"
+	case FailedGmpMessageHandle_LombardTokenPoolError:
+		return "FailedGmpMessageHandle"
+	case InvalidFundManager_LombardTokenPoolError:
+		return "InvalidFundManager"
+	case InvalidReclaimDestination_LombardTokenPoolError:
+		return "InvalidReclaimDestination"
+	case InsufficientFunds_LombardTokenPoolError:
+		return "InsufficientFunds"
+	case InvalidSolAmount_LombardTokenPoolError:
+		return "InvalidSolAmount"
+	case MalformedAttestationData_LombardTokenPoolError:
+		return "MalformedAttestationData"
+	case RemoteChainMismatch_LombardTokenPoolError:
+		return "RemoteChainMismatch"
+	case AmountMismatch_LombardTokenPoolError:
+		return "AmountMismatch"
+	case InvalidPayloadLength_LombardTokenPoolError:
+		return "InvalidPayloadLength"
+	case InvalidPayload_LombardTokenPoolError:
+		return "InvalidPayload"
+	case AbiWordOverflow_LombardTokenPoolError:
+		return "AbiWordOverflow"
+	case MalformedReceiver_LombardTokenPoolError:
+		return "MalformedReceiver"
+	case DefaultAdminProposal_LombardTokenPoolError:
+		return "DefaultAdminProposal"
+	case RedundantAdminProposal_LombardTokenPoolError:
+		return "RedundantAdminProposal"
+	case ZeroRouterSigner_LombardTokenPoolError:
+		return "ZeroRouterSigner"
+	case PathNotConfigured_LombardTokenPoolError:
+		return "PathNotConfigured"
+	case InvalidPath_LombardTokenPoolError:
+		return "InvalidPath"
+	case UnsupportedToken_LombardTokenPoolError:
+		return "UnsupportedToken"
+	case SenderNotAllowed_LombardTokenPoolError:
+		return "SenderNotAllowed"
+	case DuplicateOrZeroCcv_LombardTokenPoolError:
+		return "DuplicateOrZeroCcv"
+	case InvalidResolutionInputs_LombardTokenPoolError:
+		return "InvalidResolutionInputs"
+	case RemoteTokenOrAdapterMismatch_LombardTokenPoolError:
+		return "RemoteTokenOrAdapterMismatch"
+	case LocalAdapterNotSupported_LombardTokenPoolError:
+		return "LocalAdapterNotSupported"
+	case UnsupportedBpsFee_LombardTokenPoolError:
+		return "UnsupportedBpsFee"
+	case UnexpectedSourcePool_LombardTokenPoolError:
+		return "UnexpectedSourcePool"
+	case FeeAggregatorNotSet_LombardTokenPoolError:
+		return "FeeAggregatorNotSet"
+	case InvalidResolutionAccountOwner_LombardTokenPoolError:
+		return "InvalidResolutionAccountOwner"
+	default:
+		return ""
+	}
+}
+
+// MockLombardBridgeError lists the errors of the mock_lombard_bridge IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type MockLombardBridgeError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	RecipientMismatch_MockLombardBridgeError MockLombardBridgeError = iota
+)
+
+// Code returns the custom error code from the mock_lombard_bridge IDL.
+func (value MockLombardBridgeError) Code() uint32 {
+	switch value {
+	case RecipientMismatch_MockLombardBridgeError:
+		return 6000
+	default:
+		return 0
+	}
+}
+
+func (value MockLombardBridgeError) String() string {
+	switch value {
+	case RecipientMismatch_MockLombardBridgeError:
+		return "RecipientMismatch"
+	default:
+		return ""
+	}
+}
+
+// MockLombardMailboxError lists the errors of the mock_lombard_mailbox IDL.
+//
+//nolint:revive // generated enum names match on-chain error variants
+type MockLombardMailboxError ag_binary.BorshEnum
+
+//nolint:revive // generated enum names match on-chain error variants
+const (
+	AlreadyHandled_MockLombardMailboxError MockLombardMailboxError = iota
+	MissingRemainingAccounts_MockLombardMailboxError
+	InvalidDestinationCaller_MockLombardMailboxError
+)
+
+// Code returns the custom error code from the mock_lombard_mailbox IDL.
+func (value MockLombardMailboxError) Code() uint32 {
+	switch value {
+	case AlreadyHandled_MockLombardMailboxError:
+		return 6000
+	case MissingRemainingAccounts_MockLombardMailboxError:
+		return 6001
+	case InvalidDestinationCaller_MockLombardMailboxError:
+		return 6002
+	default:
+		return 0
+	}
+}
+
+func (value MockLombardMailboxError) String() string {
+	switch value {
+	case AlreadyHandled_MockLombardMailboxError:
+		return "AlreadyHandled"
+	case MissingRemainingAccounts_MockLombardMailboxError:
+		return "MissingRemainingAccounts"
+	case InvalidDestinationCaller_MockLombardMailboxError:
+		return "InvalidDestinationCaller"
 	default:
 		return ""
 	}
@@ -1027,195 +2778,30 @@ func (value RmnRemoteError) String() string {
 	}
 }
 
-// CcipCommonError lists the errors of the ccip_common IDL.
+// TestCcipReceiverError lists the errors of the test_ccip_receiver IDL.
 //
 //nolint:revive // generated enum names match on-chain error variants
-type CcipCommonError ag_binary.BorshEnum
+type TestCcipReceiverError ag_binary.BorshEnum
 
 //nolint:revive // generated enum names match on-chain error variants
 const (
-	InvalidSequenceInterval_CcipCommonError CcipCommonError = iota
-	InvalidInputsPoolAccounts_CcipCommonError
-	InvalidInputsTokenAccounts_CcipCommonError
-	InvalidInputsTokenAdminRegistryAccounts_CcipCommonError
-	InvalidInputsLookupTableAccounts_CcipCommonError
-	InvalidInputsLookupTableAccountWritable_CcipCommonError
-	InvalidInputsPoolSignerAccounts_CcipCommonError
-	InvalidChainFamilySelector_CcipCommonError
-	InvalidEncoding_CcipCommonError
-	InvalidEVMAddress_CcipCommonError
-	InvalidSVMAddress_CcipCommonError
-	InvalidTVMAddress_CcipCommonError
-	InvalidAptosAddress_CcipCommonError
-	InvalidSuiAddress_CcipCommonError
-	MessageDecodingError_CcipCommonError
-	InvalidResolutionInstructionData_CcipCommonError
-	InvalidResolutionMetadata_CcipCommonError
-	InvalidNestedResolutionSigner_CcipCommonError
-	AccountListLengthOverflow_CcipCommonError
-	InvalidCodeVersion_CcipCommonError
-	InvalidPoolInterfaceVersion_CcipCommonError
-	InvalidProtocolAmount_CcipCommonError
-	MissingCpiReturnData_CcipCommonError
-	InvalidCpiReturnProgram_CcipCommonError
-	InvalidCpiTargetProgram_CcipCommonError
-	InvalidAccountListLengths_CcipCommonError
-	InvalidAccountVersion_CcipCommonError
-	InvalidAccountData_CcipCommonError
-	InvalidReceiverVersion_CcipCommonError
-	InvalidReceiverRegistry_CcipCommonError
-	InvalidUsdConversion_CcipCommonError
-	ResolutionPageCapacityExhausted_CcipCommonError
-	TooManyCcvs_CcipCommonError
-	InvalidCantonAddress_CcipCommonError
+	RejectAll_TestCcipReceiverError TestCcipReceiverError = iota
 )
 
-// Code returns the custom error code from the ccip_common IDL.
-func (value CcipCommonError) Code() uint32 {
+// Code returns the custom error code from the test_ccip_receiver IDL.
+func (value TestCcipReceiverError) Code() uint32 {
 	switch value {
-	case InvalidSequenceInterval_CcipCommonError:
-		return 10000
-	case InvalidInputsPoolAccounts_CcipCommonError:
-		return 10001
-	case InvalidInputsTokenAccounts_CcipCommonError:
-		return 10002
-	case InvalidInputsTokenAdminRegistryAccounts_CcipCommonError:
-		return 10003
-	case InvalidInputsLookupTableAccounts_CcipCommonError:
-		return 10004
-	case InvalidInputsLookupTableAccountWritable_CcipCommonError:
-		return 10005
-	case InvalidInputsPoolSignerAccounts_CcipCommonError:
-		return 10006
-	case InvalidChainFamilySelector_CcipCommonError:
-		return 10007
-	case InvalidEncoding_CcipCommonError:
-		return 10008
-	case InvalidEVMAddress_CcipCommonError:
-		return 10009
-	case InvalidSVMAddress_CcipCommonError:
-		return 10010
-	case InvalidTVMAddress_CcipCommonError:
-		return 10011
-	case InvalidAptosAddress_CcipCommonError:
-		return 10012
-	case InvalidSuiAddress_CcipCommonError:
-		return 10013
-	case MessageDecodingError_CcipCommonError:
-		return 10014
-	case InvalidResolutionInstructionData_CcipCommonError:
-		return 10015
-	case InvalidResolutionMetadata_CcipCommonError:
-		return 10016
-	case InvalidNestedResolutionSigner_CcipCommonError:
-		return 10017
-	case AccountListLengthOverflow_CcipCommonError:
-		return 10018
-	case InvalidCodeVersion_CcipCommonError:
-		return 10019
-	case InvalidPoolInterfaceVersion_CcipCommonError:
-		return 10020
-	case InvalidProtocolAmount_CcipCommonError:
-		return 10021
-	case MissingCpiReturnData_CcipCommonError:
-		return 10022
-	case InvalidCpiReturnProgram_CcipCommonError:
-		return 10023
-	case InvalidCpiTargetProgram_CcipCommonError:
-		return 10024
-	case InvalidAccountListLengths_CcipCommonError:
-		return 10025
-	case InvalidAccountVersion_CcipCommonError:
-		return 10026
-	case InvalidAccountData_CcipCommonError:
-		return 10027
-	case InvalidReceiverVersion_CcipCommonError:
-		return 10028
-	case InvalidReceiverRegistry_CcipCommonError:
-		return 10029
-	case InvalidUsdConversion_CcipCommonError:
-		return 10030
-	case ResolutionPageCapacityExhausted_CcipCommonError:
-		return 10031
-	case TooManyCcvs_CcipCommonError:
-		return 10032
-	case InvalidCantonAddress_CcipCommonError:
-		return 10033
+	case RejectAll_TestCcipReceiverError:
+		return 6000
 	default:
 		return 0
 	}
 }
 
-func (value CcipCommonError) String() string {
+func (value TestCcipReceiverError) String() string {
 	switch value {
-	case InvalidSequenceInterval_CcipCommonError:
-		return "InvalidSequenceInterval"
-	case InvalidInputsPoolAccounts_CcipCommonError:
-		return "InvalidInputsPoolAccounts"
-	case InvalidInputsTokenAccounts_CcipCommonError:
-		return "InvalidInputsTokenAccounts"
-	case InvalidInputsTokenAdminRegistryAccounts_CcipCommonError:
-		return "InvalidInputsTokenAdminRegistryAccounts"
-	case InvalidInputsLookupTableAccounts_CcipCommonError:
-		return "InvalidInputsLookupTableAccounts"
-	case InvalidInputsLookupTableAccountWritable_CcipCommonError:
-		return "InvalidInputsLookupTableAccountWritable"
-	case InvalidInputsPoolSignerAccounts_CcipCommonError:
-		return "InvalidInputsPoolSignerAccounts"
-	case InvalidChainFamilySelector_CcipCommonError:
-		return "InvalidChainFamilySelector"
-	case InvalidEncoding_CcipCommonError:
-		return "InvalidEncoding"
-	case InvalidEVMAddress_CcipCommonError:
-		return "InvalidEVMAddress"
-	case InvalidSVMAddress_CcipCommonError:
-		return "InvalidSVMAddress"
-	case InvalidTVMAddress_CcipCommonError:
-		return "InvalidTVMAddress"
-	case InvalidAptosAddress_CcipCommonError:
-		return "InvalidAptosAddress"
-	case InvalidSuiAddress_CcipCommonError:
-		return "InvalidSuiAddress"
-	case MessageDecodingError_CcipCommonError:
-		return "MessageDecodingError"
-	case InvalidResolutionInstructionData_CcipCommonError:
-		return "InvalidResolutionInstructionData"
-	case InvalidResolutionMetadata_CcipCommonError:
-		return "InvalidResolutionMetadata"
-	case InvalidNestedResolutionSigner_CcipCommonError:
-		return "InvalidNestedResolutionSigner"
-	case AccountListLengthOverflow_CcipCommonError:
-		return "AccountListLengthOverflow"
-	case InvalidCodeVersion_CcipCommonError:
-		return "InvalidCodeVersion"
-	case InvalidPoolInterfaceVersion_CcipCommonError:
-		return "InvalidPoolInterfaceVersion"
-	case InvalidProtocolAmount_CcipCommonError:
-		return "InvalidProtocolAmount"
-	case MissingCpiReturnData_CcipCommonError:
-		return "MissingCpiReturnData"
-	case InvalidCpiReturnProgram_CcipCommonError:
-		return "InvalidCpiReturnProgram"
-	case InvalidCpiTargetProgram_CcipCommonError:
-		return "InvalidCpiTargetProgram"
-	case InvalidAccountListLengths_CcipCommonError:
-		return "InvalidAccountListLengths"
-	case InvalidAccountVersion_CcipCommonError:
-		return "InvalidAccountVersion"
-	case InvalidAccountData_CcipCommonError:
-		return "InvalidAccountData"
-	case InvalidReceiverVersion_CcipCommonError:
-		return "InvalidReceiverVersion"
-	case InvalidReceiverRegistry_CcipCommonError:
-		return "InvalidReceiverRegistry"
-	case InvalidUsdConversion_CcipCommonError:
-		return "InvalidUsdConversion"
-	case ResolutionPageCapacityExhausted_CcipCommonError:
-		return "ResolutionPageCapacityExhausted"
-	case TooManyCcvs_CcipCommonError:
-		return "TooManyCcvs"
-	case InvalidCantonAddress_CcipCommonError:
-		return "InvalidCantonAddress"
+	case RejectAll_TestCcipReceiverError:
+		return "RejectAll"
 	default:
 		return ""
 	}
