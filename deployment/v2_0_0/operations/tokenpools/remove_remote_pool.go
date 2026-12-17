@@ -101,7 +101,13 @@ func GetRemoteChainConfigOverride(b operations.Bundle, chain cldf_solana.Chain, 
 // removeRemotePool rewrites the remote chain config without the target pools. The rewrite replaces
 // the whole pool list, so all removals for one remote chain must go through a single call: under
 // MCMS each call reads the state before the proposal executes, and a second call would restore the
-// addresses the first one removed. Targets that are not configured are rejected.
+// addresses the first one removed.
+//
+// Absent pairings are not an error, so re-running is idempotent: a lane this pool was never
+// configured for is skipped with a warning, and a chain config that is absent or that is not a chain
+// config (a pre-funded PDA) counts as nothing to remove. A target pool missing from the stored list
+// is likewise simply not rewritten into it. Only a genuine read or decode failure of an existing
+// config is returned as an error.
 func removeRemotePool(
 	b operations.Bundle,
 	chain cldf_solana.Chain,
@@ -110,24 +116,46 @@ func removeRemotePool(
 	getAuthority func(context.Context, cldf_solana.Chain, solana.PublicKey, solana.PublicKey) (solana.PublicKey, error),
 	buildEditIx func(cfg burnmint_token_pool.RemoteConfig, poolConfigPDA, remoteChainConfigPDA, authority solana.PublicKey) (solana.Instruction, error),
 ) (sequences.OnChainOutput, error) {
+	// A PDA can exist without being a chain config: anyone can send lamports to the address, which
+	// leaves a System-owned account with no data. Decoding that fails, so check owner and
+	// discriminator first and treat "not a chain config" as the same idempotent no-op as "absent".
+	remoteChainConfigPDA, _, pdaErr := tokens.TokenPoolChainConfigPDA(input.RemoteSelector, input.TokenMint, input.TokenPool)
+	if pdaErr != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive remote chain config PDA: %w", pdaErr)
+	}
+	initialized, err := common.IsAccountInitialized(b.GetContext(), chain.Client, remoteChainConfigPDA, input.TokenPool, cldf_solana.SolDefaultCommitment, burnmint_token_pool.Account_ChainConfig)
+	if err != nil {
+		return sequences.OnChainOutput{}, fmt.Errorf("failed to read remote chain config PDA %s on chain %d for remote %d: %w", remoteChainConfigPDA, chain.Selector, input.RemoteSelector, err)
+	}
+	if !initialized {
+		b.Logger.Warnf("skipping removal of remote pools %x for remote chain %d from pool %s on chain %d: remote chain not configured on this pool", input.RemotePoolAddresses, input.RemoteSelector, input.TokenPool, chain.Selector)
+		return sequences.OnChainOutput{}, nil
+	}
+
 	current, found, err := GetRemoteChainConfig(b, chain, poolType, input.TokenPool, input.TokenMint, input.RemoteSelector)
 	if err != nil {
 		return sequences.OnChainOutput{}, err
 	}
 	if !found {
-		return sequences.OnChainOutput{}, fmt.Errorf("remote chain %d is not configured on pool %s for mint %s", input.RemoteSelector, input.TokenPool, input.TokenMint)
+		// A missing chain config means the pool was never configured for this remote chain, so
+		// there is nothing to remove (idempotent, like an absent pairing).
+		b.Logger.Warnf("skipping removal of remote pools %x for remote chain %d from pool %s on chain %d: remote chain not configured on this pool", input.RemotePoolAddresses, input.RemoteSelector, input.TokenPool, chain.Selector)
+		return sequences.OnChainOutput{}, nil
 	}
 	existing := current.Remote.PoolAddresses
-	for _, target := range input.RemotePoolAddresses {
-		if !slices.ContainsFunc(existing, func(addr burnmint_token_pool.RemoteAddress) bool { return bytes.Equal(addr.Address, target) }) {
-			return sequences.OnChainOutput{}, fmt.Errorf("remote pool %x is not configured for remote chain %d on pool %s", target, input.RemoteSelector, input.TokenPool)
-		}
-	}
 	retained := make([]burnmint_token_pool.RemoteAddress, 0, len(existing))
 	for _, addr := range existing {
 		if !slices.ContainsFunc(input.RemotePoolAddresses, func(target []byte) bool { return bytes.Equal(addr.Address, target) }) {
 			retained = append(retained, addr)
 		}
+	}
+	for _, target := range input.RemotePoolAddresses {
+		if !slices.ContainsFunc(existing, func(addr burnmint_token_pool.RemoteAddress) bool { return bytes.Equal(addr.Address, target) }) {
+			b.Logger.Warnf("skipping removal of remote pool %x for remote chain %d from pool %s on chain %d: pairing already absent", target, input.RemoteSelector, input.TokenPool, chain.Selector)
+		}
+	}
+	if len(retained) == len(existing) {
+		return sequences.OnChainOutput{}, nil
 	}
 
 	authority, err := getAuthority(b.GetContext(), chain, input.TokenPool, input.TokenMint)
@@ -137,10 +165,6 @@ func removeRemotePool(
 	poolConfigPDA, err := tokens.TokenPoolConfigAddress(input.TokenMint, input.TokenPool)
 	if err != nil {
 		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive token pool config address: %w", err)
-	}
-	remoteChainConfigPDA, _, err := tokens.TokenPoolChainConfigPDA(input.RemoteSelector, input.TokenMint, input.TokenPool)
-	if err != nil {
-		return sequences.OnChainOutput{}, fmt.Errorf("failed to derive remote chain config PDA: %w", err)
 	}
 	ixn, err := buildEditIx(burnmint_token_pool.RemoteConfig{
 		PoolAddresses: retained,

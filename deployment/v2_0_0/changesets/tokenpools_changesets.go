@@ -49,7 +49,7 @@ func updateSelfServedAllowedVerify(env cldf.Environment, input UpdateSelfServedA
 		return errors.New("tokenPoolRef must not be empty")
 	}
 
-	fullRef, err := solcommon.FindAndFormatCompatibleRef(env.DataStore, input.TokenPoolRef, input.ChainSelector, datastore_utils.FullRef)
+	fullRef, err := solcommon.FindAndFormatCompatiblePoolRef(env.DataStore, input.TokenPoolRef, input.ChainSelector, datastore_utils.FullRef)
 	if err != nil {
 		return fmt.Errorf("failed to resolve token pool ref: %w", err)
 	}
@@ -68,7 +68,7 @@ func updateSelfServedAllowedVerify(env cldf.Environment, input UpdateSelfServedA
 }
 
 func updateSelfServedAllowedApply(e cldf.Environment, input UpdateSelfServedAllowedChangesetInput) (cldf.ChangesetOutput, error) {
-	fullRef, err := solcommon.FindAndFormatCompatibleRef(e.DataStore, input.TokenPoolRef, input.ChainSelector, datastore_utils.FullRef)
+	fullRef, err := solcommon.FindAndFormatCompatiblePoolRef(e.DataStore, input.TokenPoolRef, input.ChainSelector, datastore_utils.FullRef)
 	if err != nil {
 		return cldf.ChangesetOutput{}, fmt.Errorf("failed to resolve token pool ref: %w", err)
 	}

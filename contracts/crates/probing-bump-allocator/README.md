@@ -4,9 +4,13 @@ A deliberately minimal Solana program heap allocator: an upward bump allocator t
 reclaims, and that probes the top of every allocation before returning it. See the crate
 docs in `src/lib.rs` for the design; this file covers the verification tools.
 
-It is installed as the `#[global_allocator]` of `ccip-router`, `ccip-offramp` and
-`test-ccip-receiver`, replacing [`suffix-eater-allocator`](../suffix-eater-allocator), which
-is kept for comparison.
+It is installed as the `#[global_allocator]` of every production program in
+`contracts/programs` (the router, offramp, fee quoter, RMN remote, committee verifier,
+executor and all token pools), of the example senders and receivers, and of
+`test-ccip-receiver`. The mocks and the other test programs keep Solana's default 32KB bump
+allocator. Each program enables it through a `custom-heap` feature, which is on by
+default. It replaces [`suffix-eater-allocator`](../suffix-eater-allocator), which is kept for
+comparison.
 
 ## The design in three lines
 

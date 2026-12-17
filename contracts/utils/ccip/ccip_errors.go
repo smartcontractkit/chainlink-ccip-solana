@@ -947,6 +947,7 @@ const (
 	TokenReceiverNotAllowed_CcipRouterError
 	TokenOwnedByMultisig_CcipRouterError
 	PoolV2RequiresWithoutExtendedLookupTable_CcipRouterError
+	InvalidInputsAllowedOfframpAccount_CcipRouterError
 )
 
 // Code returns the custom error code from the ccip_router IDL.
@@ -1090,6 +1091,8 @@ func (value CcipRouterError) Code() uint32 {
 		return 7067
 	case PoolV2RequiresWithoutExtendedLookupTable_CcipRouterError:
 		return 7068
+	case InvalidInputsAllowedOfframpAccount_CcipRouterError:
+		return 7069
 	default:
 		return 0
 	}
@@ -1235,6 +1238,8 @@ func (value CcipRouterError) String() string {
 		return "TokenOwnedByMultisig"
 	case PoolV2RequiresWithoutExtendedLookupTable_CcipRouterError:
 		return "PoolV2RequiresWithoutExtendedLookupTable"
+	case InvalidInputsAllowedOfframpAccount_CcipRouterError:
+		return "InvalidInputsAllowedOfframpAccount"
 	default:
 		return ""
 	}

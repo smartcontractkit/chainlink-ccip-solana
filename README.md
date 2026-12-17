@@ -45,8 +45,8 @@ Before running individual tests with `go test`, run `make build-solana-validator
 The custom heap allocators have extra verification that is too slow for CI and is run by
 hand:
 
-- `probing-bump-allocator`, the non-reclaiming one installed in `ccip-router`,
-  `ccip-offramp` and `test-ccip-receiver`: `make miri-probing-bump` and
+- `probing-bump-allocator`, the non-reclaiming one installed in every production and
+  example program and in `test-ccip-receiver`: `make miri-probing-bump` and
   `make fuzz-probing-bump`. See
   [`contracts/crates/probing-bump-allocator/README.md`](contracts/crates/probing-bump-allocator/README.md).
 - `suffix-eater-allocator`, the reclaiming alternative, kept for comparison:
