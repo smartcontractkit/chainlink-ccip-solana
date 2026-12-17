@@ -113,8 +113,12 @@ format:
 	cd ./contracts/gobindings/v2 && go fmt ./... 2>/dev/null; cd $(CURDIR)/contracts && cargo fmt
 
 .PHONY: go-tests-contracts
-go-tests-contracts:
+go-tests-contracts: build-solana-validator-image
 	cd contracts && go test -p 1 -parallel 1 -v ./... -json -covermode=atomic -coverpkg=./... -coverprofile=integration_coverage.txt 2>&1 | tee /tmp/gotest.log | gotestloghelper -ci=true -singlepackage=true -hidepassingtests=false -hidepassinglogs=false
+
+.PHONY: go-integration-tests
+go-integration-tests: build-solana-validator-image
+	cd integration-tests && go test -count=1 -p=1 ./...
 
 .PHONY: go-unit-tests
 go-unit-tests:
@@ -124,11 +128,11 @@ go-unit-tests:
 	cd deployment && go test ./... -count=1 -p 1
 
 .PHONY: ccip-router-contracts-go-tests
-ccip-router-contracts-go-tests:
+ccip-router-contracts-go-tests: build-solana-validator-image
 	go test -run TestCCIPRouter -v -failfast ./... -json -covermode=atomic -coverpkg=./... -coverprofile=integration_coverage.txt 2>&1 | tee /tmp/gotest.log | gotestloghelper -ci=true -singlepackage=true -hidepassingtests=false -hidepassinglogs=false
 
 .PHONY: test-token-pool-contracts-go-tests
-test-token-pool-contracts-go-tests:
+test-token-pool-contracts-go-tests: build-solana-validator-image
 	go test -run TestBaseTokenPoolHappyPath -run TestTokenPool -v -failfast ./... -json -covermode=atomic -coverpkg=./... -coverprofile=integration_coverage.txt 2>&1 | tee /tmp/gotest.log | gotestloghelper -ci=true -singlepackage=true -hidepassingtests=false -hidepassinglogs=false
 
 .PHONY: build-contracts
@@ -244,7 +248,7 @@ build-solana-executor-image:
 	docker build -f cmd/executor/Dockerfile -t solana-executor:latest .
 
 # Always native: Agave needs io_uring, which Rosetta doesn't support.
-# Keep AGAVE_VERSION in sync with the image tag in devenv/env-*.toml.
+# Keep AGAVE_VERSION in sync with contracts/tests/testutils/localnet.go and devenv/env-*.toml.
 AGAVE_VERSION ?= 4.4.1
 SOLANA_VALIDATOR_ARCH := $(if $(filter arm64 aarch64,$(shell uname -m)),arm64,amd64)
 SOLANA_VALIDATOR_TARGET := $(if $(filter arm64,$(SOLANA_VALIDATOR_ARCH)),source,release)
