@@ -46,7 +46,8 @@ func ExecuteV2InstructionReverted(execIxIndex int, txErr any) bool {
 	if !ok || len(failed) != 2 {
 		return false
 	}
-	if s, ok := failed[1].(string); ok && s == "ComputationalBudgetExceeded" {
+	var s string
+	if s, ok = failed[1].(string); ok && s == "ComputationalBudgetExceeded" {
 		// A compute-budget error stays retryable.
 		return false
 	}
