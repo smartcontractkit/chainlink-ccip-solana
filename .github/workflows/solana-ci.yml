@@ -43,6 +43,7 @@ jobs:
           filters: |
             contracts:
               - 'contracts/**'
+              - 'devenv/images/solana-validator/**'
             pkg:
               - 'pkg/**'
               - 'internal/**'
@@ -357,6 +358,9 @@ jobs:
       - name: Download Go dependencies
         working-directory: integration-tests
         run: go mod download
+
+      - name: Build Solana validator image
+        run: make build-solana-validator-image
 
       # CTF handles validator lifecycle; mounts artifacts from contracts/target.
       - name: Run ${{ matrix.component.name }} integration tests

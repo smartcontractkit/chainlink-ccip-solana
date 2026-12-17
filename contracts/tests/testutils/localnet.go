@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,19 +14,26 @@ import (
 	"github.com/smartcontractkit/freeport"
 )
 
-// DefaultValidatorFlags are the base flags for all Solana test validators.
-// These match mainnet conditions and should be used consistently across
-// contract tests, integration tests, and devenv.
+// DefaultValidatorFlags are shared by contract tests and integration tests.
+// The phased devenv starts its validator through CTF directly; set its flags in devenv/env-phased.toml.
 var DefaultValidatorFlags = []string{
-	"--ticks-per-slot", "8", // faster slots (mainnet: 64)
-	"--limit-ledger-size", "200000000", // this prevents the validator from dropping historical blocks too quickly
+	"--alpenglow",            // Activate Alpenglow consensus at genesis.
+	"--ticks-per-slot", "16", // 100ms slots. Alpenglow needs more than 56ms slot time; 8 ticks is 50ms.
+	"--limit-ledger-size", "200000000", // Retain blocks for backfill and finality checks.
 }
+
+// CTF v0.17.0 rewrites a package-level config template during Solana startup.
+var validatorStart sync.Mutex
 
 // NewLocalValidator starts a local Solana validator via CTF Docker.
 // It injects DefaultValidatorFlags and fixes the CTF ChainID propagation bug.
-// Shared by contract tests (DeployAllPrograms) and devenv (DeployLocalNetwork).
+// Shared by contract tests (DeployAllPrograms) and integration tests.
 func NewLocalValidator(ctx context.Context, input *blockchain.Input) (*blockchain.Output, error) {
 	input.Type = "solana"
+	if input.Image == "" {
+		// Match the native image built by make build-solana-validator-image.
+		input.Image = "solana-validator:agave-4.4.1"
+	}
 	input.DockerCmdParamsOverrides = append(DefaultValidatorFlags, input.DockerCmdParamsOverrides...)
 
 	// Assign a random free port when not explicitly set to avoid collisions
@@ -39,7 +47,9 @@ func NewLocalValidator(ctx context.Context, input *blockchain.Input) (*blockchai
 		input.Port = strconv.Itoa(ports[0])
 	}
 
+	validatorStart.Lock()
 	out, err := blockchain.NewBlockchainNetwork(input)
+	validatorStart.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Solana blockchain network: %w", err)
 	}
