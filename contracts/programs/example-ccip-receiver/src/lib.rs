@@ -1,6 +1,10 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{Mint, TokenAccount};
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("22441JJX6T5G5TiPGjfkFPEuUqdtfbMD77zSuzf8x5Di");
 
 pub const EXTERNAL_EXECUTION_CONFIG_SEED: &[u8] = b"external_execution_config";

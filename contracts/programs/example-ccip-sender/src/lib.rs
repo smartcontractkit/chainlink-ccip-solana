@@ -8,6 +8,10 @@ use anchor_spl::token_2022::spl_token_2022::{self, instruction::transfer_checked
 
 use ccip_router::messages::{GetFeeResult, SVM2AnyMessage, SVMTokenAmount};
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("E67f8sC5GbpeKCm3595t7sYVzd2k5frcqZAZZ1v4QECo");
 
 pub mod context;
