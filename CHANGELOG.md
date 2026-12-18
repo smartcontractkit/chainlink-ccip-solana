@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* Add custom heap allocator to all programs ([#74](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/74)) ([999b523](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/999b52395a342cd7edb7c922826c34461c5a8e7c))
+
+
+### Bug Fixes
+
+* double registration ([#44](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/44)) ([7d19488](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/7d194882e7003b48554ae2323904de31343de345))
+* **tooling:** change some types to match onchain + update some defaults ([#61](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/61)) ([11093f1](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/11093f1ccd2cec07639a2e11bb78bf6391966f48))
+
 ## [0.4.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
