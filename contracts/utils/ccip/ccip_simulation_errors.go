@@ -1,30 +1,26 @@
 package ccip
 
-// Anchor error 9046: 6000 base + 3000 enum offset + RequestedFinalityNotAllowed variant 46.
-const requestedFinalityNotAllowedErrorCode = 9046
-
 // IsRequestedFinalityNotAllowedError reports whether the simulation returned error 9046.
 func IsRequestedFinalityNotAllowedError(simErr any) bool {
-	return customErrorCode(simErr) == requestedFinalityNotAllowedErrorCode
+	_, code, ok := ParseInstructionError(simErr)
+	return ok && code == RequestedFinalityNotAllowed_CcipOfframpError.Code()
 }
 
-// Decode {"InstructionError":[ix,{"Custom":code}]}; unknown shapes return 0.
-func customErrorCode(simErr any) uint64 {
+// ParseInstructionError returns the instruction index, custom code, and whether the input is valid.
+func ParseInstructionError(simErr any) (index int, customCode uint32, ok bool) {
 	errMap, ok := simErr.(map[string]any)
 	if !ok {
-		return 0
+		return 0, 0, false
 	}
 	failed, ok := errMap["InstructionError"].([]any)
 	if !ok || len(failed) != 2 {
-		return 0
+		return 0, 0, false
 	}
-	details, ok := failed[1].(map[string]any)
+	indexFloat, ok := failed[0].(float64)
 	if !ok {
-		return 0
+		return 0, 0, false
 	}
-	code, ok := details["Custom"].(float64)
-	if !ok {
-		return 0
-	}
-	return uint64(code)
+	details, _ := failed[1].(map[string]any)
+	code, _ := details["Custom"].(float64)
+	return int(indexFloat), uint32(code), true
 }
