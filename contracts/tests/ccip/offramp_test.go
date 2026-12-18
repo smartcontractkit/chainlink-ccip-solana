@@ -2489,8 +2489,8 @@ func TestOffRamp(t *testing.T) {
 
 		t.Run("programmable transfer with a large payload", func(t *testing.T) {
 			// Mirrors a mainnet USDC transfer from Polygon (NONEVM-7091): committee and CCTP verifiers
-			// and a payload of this size. The CCTP verifier's nested account resolution needs more
-			// than Anchor's fixed 32KB heap for it, so this relies on cctp_token_pool's allocator.
+			// and a payload of this size, which the CCTP verifier's nested account resolution must
+			// handle alongside the full encoded message and both verifier results.
 			const payloadBytes = 1367
 			ensureCommitteeVerifierLane(t, 1)
 
