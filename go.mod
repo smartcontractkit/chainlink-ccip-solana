@@ -24,7 +24,7 @@ require (
 	github.com/smartcontractkit/anchor-go v1.0.0
 	github.com/smartcontractkit/chain-selectors v1.0.114
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 v2.0.0-00010101000000-000000000000
-	github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409
+	github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40
 	github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d
 	github.com/smartcontractkit/chainlink-framework/metrics v0.0.0-20260814143946-b5a88c16af02

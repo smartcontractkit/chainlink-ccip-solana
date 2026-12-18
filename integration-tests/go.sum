@@ -971,8 +971,10 @@ github.com/smartcontractkit/chainlink-ccip/chains/solana/gobindings v0.0.0-20261
 github.com/smartcontractkit/chainlink-ccip/chains/solana/gobindings v0.0.0-20261111022900-00fb975f4acb/go.mod h1:c++Ed0jeYn4w8WIfiAboRwN6ClRRVGglL0qwB/QjJvM=
 github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261215225744-8116bd8aa584 h1:OqYP9CdwQUFz5AFCPtKlKT0Y2P7bA730m9G+i681ijg=
 github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261215225744-8116bd8aa584/go.mod h1:wn4q40Bez1ikQMGbtEbL4ajMTFsmI5hmDhGgO6GPbBA=
-github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409 h1:G58ZFd+/5SRqEPPiVkB/vAJuIYwO2zvjyIli566FtRM=
-github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409/go.mod h1:yGkfMiA43Wftp15l4i74flsPfIu2t4MuEF+7VZOL+Eo=
+github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80 h1:ReFefht0kbh6+GksGme+Fxi8iRTN+uTIdCB+LPZVsdY=
+github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80/go.mod h1:yGkfMiA43Wftp15l4i74flsPfIu2t4MuEF+7VZOL+Eo=
+github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1 h1:wm1dTFn0P74U/WK9rB6CvDTsTpDwwOFIHTpaFmFsSYk=
+github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1/go.mod h1:suI4racEgrGOECL6M67DlBdwdH/AIg09HhMbzXLehlI=
 github.com/smartcontractkit/chainlink-common v0.11.2-0.20261207175139-c5164e0f09e2 h1:mHDbMG9j86cSBim6IUhk+8JM0qIT9SMxk62uQMmWkTM=
 github.com/smartcontractkit/chainlink-common v0.11.2-0.20261207175139-c5164e0f09e2/go.mod h1:Gv+qglZ5Kxtf4pvpYIx/FBbntZDuvxVH0a6zFNuG+e8=
 github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d h1:M9xuiIvdiHtim4nlxCVajyC/Mk63tAg9ESWb/biAhNA=

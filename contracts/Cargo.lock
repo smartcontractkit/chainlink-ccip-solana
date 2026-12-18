@@ -452,6 +452,7 @@ dependencies = [
  "build_commit",
  "ccip_common",
  "ethnum",
+ "probing-bump-allocator",
  "rmn_remote",
  "solana-security-txt",
 ]
@@ -592,6 +593,7 @@ dependencies = [
  "base-token-pool",
  "build_commit",
  "ccip_common",
+ "probing-bump-allocator",
  "solana-security-txt",
 ]
 
@@ -626,6 +628,7 @@ dependencies = [
  "build_commit",
  "ccip_common",
  "k256",
+ "probing-bump-allocator",
  "solana-keccak-hasher",
  "solana-secp256k1-recover",
  "solana-security-txt",
@@ -878,6 +881,7 @@ version = "2.1.1"
 dependencies = [
  "anchor-lang",
  "anchor-spl",
+ "probing-bump-allocator",
 ]
 
 [[package]]
@@ -888,6 +892,7 @@ dependencies = [
  "anchor-spl",
  "anchor_discriminator",
  "ccip_common",
+ "probing-bump-allocator",
 ]
 
 [[package]]
@@ -898,6 +903,7 @@ dependencies = [
  "anchor-spl",
  "anchor_discriminator",
  "ccip_router",
+ "probing-bump-allocator",
  "solana-address-lookup-table-interface",
 ]
 
@@ -909,6 +915,7 @@ dependencies = [
  "anchor-spl",
  "ccip_common",
  "ccip_router",
+ "probing-bump-allocator",
 ]
 
 [[package]]
@@ -920,6 +927,7 @@ dependencies = [
  "anchor_discriminator",
  "build_commit",
  "ccip_common",
+ "probing-bump-allocator",
  "solana-security-txt",
 ]
 
@@ -940,6 +948,7 @@ dependencies = [
  "ccip_common",
  "ethnum",
  "hex",
+ "probing-bump-allocator",
  "solana-sdk-ids",
  "solana-security-txt",
  "solana-sysvar",
@@ -1181,6 +1190,7 @@ dependencies = [
  "build_commit",
  "ccip_common",
  "ethnum",
+ "probing-bump-allocator",
  "rmn_remote",
  "solana-security-txt",
 ]
@@ -1202,6 +1212,7 @@ dependencies = [
  "build_commit",
  "ccip_common",
  "hex",
+ "probing-bump-allocator",
  "solana-keccak-hasher",
  "solana-security-txt",
  "solana-sha256-hasher",
@@ -1526,6 +1537,7 @@ dependencies = [
  "build_commit",
  "bytemuck",
  "ccip_common",
+ "probing-bump-allocator",
  "solana-security-txt",
 ]
 

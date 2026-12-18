@@ -33,10 +33,12 @@ import (
 
 var (
 	_ tokenapi.RemotePoolRemover             = (*SolanaAdapter)(nil)
+	_ tokenapi.RemoteChainConfigRemover      = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolDynamicConfigAdapter = (*SolanaAdapter)(nil)
 	_ tokenapi.RateLimitReaderAdapter        = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenRefResolver              = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolMigrator             = (*SolanaAdapter)(nil)
+	_ tokenapi.TokenPoolOwnershipChecker     = (*SolanaAdapter)(nil)
 )
 
 // RemoveRemotePools removes remote pool entries from a Solana token pool. The pool address is a
@@ -98,6 +100,61 @@ func (a *SolanaAdapter) RemoveRemotePools() *operations.Sequence[tokenapi.Remove
 	)
 }
 
+// RemoveRemoteChainConfigs closes the base ChainConfig for each selector, the Solana equivalent of
+// EVM's applyChainUpdates([selector], []) (the lane's ChainConfigV2 and any fast-finality override are
+// left in place). The pool address is a program ID shared across mints, so the token mint comes from
+// input.TokenRef and the pool type from input.TokenPoolRef.
+func (a *SolanaAdapter) RemoveRemoteChainConfigs() *operations.Sequence[tokenapi.RemoveRemoteChainConfigsSequenceInput, sequences.OnChainOutput, cldf_chain.BlockChains] {
+	return operations.NewSequence(
+		"RemoveRemoteChainConfigs",
+		solcommon.Version2_0_0,
+		"Removes remote chain configs from a Solana token pool",
+		func(b operations.Bundle, chains cldf_chain.BlockChains, input tokenapi.RemoveRemoteChainConfigsSequenceInput) (sequences.OnChainOutput, error) {
+			chain, ok := chains.SolanaChains()[input.Selector]
+			if !ok {
+				return sequences.OnChainOutput{}, fmt.Errorf("solana chain with selector %d not defined", input.Selector)
+			}
+
+			var op *operations.Operation[tokenpoolops.DeleteChainConfigInput, sequences.OnChainOutput, cldf_solana.Chain]
+			switch input.TokenPoolRef.Type.String() {
+			case common_utils.LockReleaseTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLockRelease
+			case common_utils.BurnMintTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigBurnMint
+			case tokenpoolops.LombardTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLombard
+			case common_utils.CCTPTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigCctp
+			default:
+				return sequences.OnChainOutput{}, unsupportedTokenPoolTypeError(input.TokenPoolRef.Type.String())
+			}
+
+			tokenPool, tokenMint, err := poolAndMint(input.Selector, input.TokenPoolRef, input.TokenRef)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+
+			var result sequences.OnChainOutput
+			for _, remoteSelector := range slices.Sorted(slices.Values(input.RemoteChainSelectors)) {
+				out, err := operations.ExecuteOperation(b, op, chain, tokenpoolops.DeleteChainConfigInput{
+					TokenPool:      tokenPool,
+					TokenMint:      tokenMint,
+					RemoteSelector: remoteSelector,
+				})
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("failed to delete remote chain config for remote chain %d from pool %s on chain %d: %w", remoteSelector, tokenPool, input.Selector, err)
+				}
+				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
+			}
+
+			return result, nil
+		},
+	)
+}
+
+// SupportsRemoteChainConfigRemoval reports that Solana pools can delete remote chain configs.
+func (a *SolanaAdapter) SupportsRemoteChainConfigRemoval() bool { return true }
+
 // SetTokenPoolDynamicConfig sets the router and rate limit admin of a Solana token pool. Solana
 // pools have no fee admin (fees are managed by the pool owner), so a non-nil FeeAdmin is rejected.
 // set_router needs a signer that is both the pool owner and the pool program's upgrade authority;
@@ -139,12 +196,36 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				return sequences.OnChainOutput{}, err
 			}
 
-			var result sequences.OnChainOutput
+			// Parse and validate both inputs before running either operation, so a bad input never
+			// leaves a partial update on-chain.
+			var router solana.PublicKey
 			if input.Router != nil {
-				router, err := solana.PublicKeyFromBase58(*input.Router)
+				parsed, err := solana.PublicKeyFromBase58(*input.Router)
 				if err != nil {
 					return sequences.OnChainOutput{}, fmt.Errorf("invalid router address for chain %d: %s: %w", input.Selector, *input.Router, err)
 				}
+				// The pool program reverts on a zero router, so fail here with a message that names the
+				// input rather than surfacing an opaque on-chain error.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("router for chain %d must not be the zero address", input.Selector)
+				}
+				router = parsed
+			}
+			var rlAdmin solana.PublicKey
+			if input.RateLimitAdmin != nil {
+				parsed, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
+				}
+				// The pool program rejects a zero rate limit admin, and Solana pools cannot clear it.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("rate limit admin for chain %d must not be the zero address: Solana pools cannot clear the rate limit admin", input.Selector)
+				}
+				rlAdmin = parsed
+			}
+
+			var result sequences.OnChainOutput
+			if input.Router != nil {
 				out, err := operations.ExecuteOperation(b, routerOp, chain, tokenpoolops.SetPoolRouterInput{
 					TokenPool: tokenPool,
 					TokenMint: tokenMint,
@@ -156,10 +237,6 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
 			}
 			if input.RateLimitAdmin != nil {
-				rlAdmin, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
-				if err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
-				}
 				out, err := operations.ExecuteOperation(b, rlAdminOp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
 					Program:   tokenPool,
 					TokenMint: tokenMint,

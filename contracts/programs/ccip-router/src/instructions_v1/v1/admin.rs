@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface;
+use ccip_common::account_management;
 
 use crate::context::UpdateDestChainSelectorConfigNoRealloc;
 use crate::events::admin as events;
@@ -9,7 +10,7 @@ use crate::{
     TransferOwnership, UpdateConfigCCIPRouter, UpdateDestChainSelectorConfig, WithdrawBilledFunds,
     MAX_CHAINSTATE_V,
 };
-use crate::{AddOfframp, RemoveOfframp};
+use crate::{AddOfframp, AllowedOfframp, RemoveOfframp};
 
 use super::super::interfaces::Admin;
 use super::fees::do_billing_transfer;
@@ -203,10 +204,16 @@ impl Admin for Impl {
 
     fn add_offramp(
         &self,
-        _ctx: Context<AddOfframp>,
+        ctx: Context<AddOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()> {
+        // Stored so that clients can list offramps.
+        ctx.accounts.allowed_offramp.set_inner(AllowedOfframp {
+            source_chain_selector,
+            offramp,
+        });
+
         emit!(events::OfframpAdded {
             source_chain_selector,
             offramp,
@@ -216,10 +223,15 @@ impl Admin for Impl {
 
     fn remove_offramp(
         &self,
-        _ctx: Context<RemoveOfframp>,
+        ctx: Context<RemoveOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()> {
+        account_management::close(
+            &ctx.accounts.allowed_offramp.to_account_info(),
+            &ctx.accounts.authority.to_account_info(),
+        )?;
+
         emit!(events::OfframpRemoved {
             source_chain_selector,
             offramp,

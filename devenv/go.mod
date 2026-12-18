@@ -25,7 +25,7 @@ require (
 	github.com/smartcontractkit/chainlink-ccip-solana/deployment v0.0.0-00010101000000-000000000000
 	github.com/smartcontractkit/chainlink-ccip/chains/evm v0.0.0-20261215225744-8116bd8aa584
 	github.com/smartcontractkit/chainlink-ccip/deployment v0.0.0-20261215225744-8116bd8aa584
-	github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409
+	github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80
 	github.com/smartcontractkit/chainlink-ccv/build/devenv v0.8.1-0.20261204144120-4e8a763ebd64
 	github.com/smartcontractkit/chainlink-ccv/deployment v0.2.1-0.20261130174830-26b309aa94d1
 	github.com/smartcontractkit/chainlink-common v0.11.2-0.20261207175139-c5164e0f09e2

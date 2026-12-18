@@ -4388,8 +4388,8 @@ github.com/smartcontractkit/chainlink-ccip/chains/evm v0.0.0-20261118202929-c7b9
 github.com/smartcontractkit/chainlink-ccip/chains/evm v0.0.0-20261118202929-c7b9800ee1e6/go.mod h1:XS+qrc1k22gcFV45fHaovBcgy4SU6ON632qNym7JL58=
 github.com/smartcontractkit/chainlink-ccip/chains/solana v0.0.0-20261111022900-00fb975f4acb h1:2cfiGbe5UZSPvjmzuE1GK4XQHSWpJ7NJ9WQGfz9AMpw=
 github.com/smartcontractkit/chainlink-ccip/chains/solana v0.0.0-20261111022900-00fb975f4acb/go.mod h1:5snE6Mg2+wYIddLZ5NIUPno3mYa9edyV3EyXJnE54vw=
-github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409 h1:G58ZFd+/5SRqEPPiVkB/vAJuIYwO2zvjyIli566FtRM=
-github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261216152758-b15c49ce5409/go.mod h1:yGkfMiA43Wftp15l4i74flsPfIu2t4MuEF+7VZOL+Eo=
+github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80 h1:ReFefht0kbh6+GksGme+Fxi8iRTN+uTIdCB+LPZVsdY=
+github.com/smartcontractkit/chainlink-ccv v0.24.3-0.20261218170625-e86176ddbb80/go.mod h1:yGkfMiA43Wftp15l4i74flsPfIu2t4MuEF+7VZOL+Eo=
 github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40 h1:n5bAdx8lPNZ4JixleeIugVGcBHmVQO5f2c5Lv9OAzd4=
 github.com/smartcontractkit/chainlink-common v0.11.2-0.20260923013458-b69abd283d40/go.mod h1:BniOJQOh52lgDDNyfOQJEmQUVQ68txTSeT0Qxwt0zQI=
 github.com/smartcontractkit/chainlink-common/keystore v1.3.1-0.20260903141829-ef07b52a737d h1:M9xuiIvdiHtim4nlxCVajyC/Mk63tAg9ESWb/biAhNA=

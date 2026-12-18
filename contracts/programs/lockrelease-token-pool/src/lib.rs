@@ -9,6 +9,11 @@ use base_token_pool::{rate_limiter::*, state::*, v1::*, v2::*};
 use ccip_common::{resolution::*, state::PoolChainConfigOverrideType};
 
 use ccip_common::ccvs::{GetRequiredCCVsIn, GetRequiredCCVsOut};
+
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("8eqh8wppT9c5rw4ERqNCffvU6cNFJWff9WmkcYtmGiqC");
 
 pub mod state;

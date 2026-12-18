@@ -8,6 +8,10 @@ use base_token_pool::observe::{
 use base_token_pool::{rate_limiter::*, state::*, v1::*, v2::*};
 use ccip_common::{resolution::*, state::PoolChainConfigOverrideType};
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("41FGToCmdaWa1dgZLKFAjvmx6e6AjVTX7SVRibvsMGVB");
 
 mod error;

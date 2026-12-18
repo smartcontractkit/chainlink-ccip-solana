@@ -253,13 +253,14 @@ pub struct AddOfframp<'info> {
 #[derive(Accounts)]
 #[instruction(source_chain_selector: u64, offramp: Pubkey)]
 pub struct RemoveOfframp<'info> {
+    /// CHECK: unchecked so that discriminator-only accounts can be removed too; closed manually.
     #[account(
         mut,
         seeds = [seed::ALLOWED_OFFRAMP, source_chain_selector.to_le_bytes().as_ref(), offramp.as_ref()],
         bump,
-        close = authority,
+        owner = crate::ID, // this checks it was initialized
     )]
-    pub allowed_offramp: Account<'info, AllowedOfframp>,
+    pub allowed_offramp: UncheckedAccount<'info>,
 
     #[account(
         seeds = [seed::CONFIG],
@@ -274,10 +275,19 @@ pub struct RemoveOfframp<'info> {
     pub system_program: Program<'info, System>,
 }
 
-// PDA seeds: [ALLOWED_OFFRAMP, source_chain_selector, offramp] — marker account, existence is the data
+// PDA seeds: [ALLOWED_OFFRAMP, source_chain_selector, offramp]
+// The fields mirror the seeds so clients can list offramps with a memcmp filter: keep their offsets.
 #[account]
 #[derive(Copy, Debug, InitSpace)]
-pub struct AllowedOfframp {}
+pub struct AllowedOfframp {
+    pub source_chain_selector: u64,
+    pub offramp: Pubkey,
+}
+
+impl AllowedOfframp {
+    /// Discriminator only, until `upgrade_allowed_offramp` runs.
+    pub const LEGACY_SIZE: usize = ANCHOR_DISCRIMINATOR;
+}
 
 #[derive(Accounts)]
 #[instruction(dest_chain_selector: u64, message: SVM2AnyMessage)]
