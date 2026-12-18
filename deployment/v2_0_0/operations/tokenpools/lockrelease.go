@@ -322,7 +322,7 @@ var UpsertRateLimitsLockRelease = operations.NewOperation(
 			Rate:     inboundRate,
 		}
 		if !input.OutboundRateLimiterConfig.Capacity.IsUint64() || !input.OutboundRateLimiterConfig.Rate.IsUint64() {
-			return sequences.OnChainOutput{}, errors.New("invalid outbound capacity/inbound rate")
+			return sequences.OnChainOutput{}, errors.New("invalid outbound capacity/outbound rate")
 		}
 		outboundCapacity := input.OutboundRateLimiterConfig.Capacity.Uint64()
 		outboundRate := input.OutboundRateLimiterConfig.Rate.Uint64()

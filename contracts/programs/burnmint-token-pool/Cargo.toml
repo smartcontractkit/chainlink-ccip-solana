@@ -12,7 +12,9 @@ name = "burnmint_token_pool"
 [features]
 no-entrypoint = []
 cpi = ["no-entrypoint"]
-default = []
+# `entrypoint!` omits its own 32KB bump allocator when this feature is enabled.
+custom-heap = []
+default = ["custom-heap"]
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "ccip_common/idl-build"]
 
 [dependencies]
@@ -27,6 +29,7 @@ rmn_remote = { path = "../rmn-remote", features = [
 ] }
 ccip_common = { path = "../ccip-common" }
 solana-security-txt = "1.1.1"
+probing-bump-allocator = { path = "../../crates/probing-bump-allocator" }
 
 [build-dependencies]
 build_commit = { path = "../../crates/build-commit" }

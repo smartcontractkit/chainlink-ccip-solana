@@ -43,16 +43,11 @@ Once running, the environment config is written to `env-phased-out.toml` at the 
 
 Agave only ships x86_64 Linux binaries, so on Apple Silicon the validator image is compiled from source. The first build takes a while.
 
-### Startup modes (phased vs. legacy)
+### Startup mode
 
-`make start-devenv` runs **phased mode**, the default and forward path. The CCV CLI's `--env-mode` flag selects the orchestrator:
+`make start-devenv` runs the CCV CLI in **phased mode** (`--env-mode phased`) with `devenv/env-phased.toml` and writes `env-phased-out.toml`.
 
-| Mode | Flag | Config file | Output file |
-| --- | --- | --- | --- |
-| Phased (default) | `--env-mode phased` | `devenv/env-phased.toml` | `env-phased-out.toml` |
-| Legacy / monolith | `--env-mode legacy` | `devenv/env-monolith.toml` | `env-monolith-out.toml` |
-
-Phased mode (`NewPhasedEnvironment`) brings the stack up in ordered phases — blockchains → JD + node registration → standalone verifiers → contract deploy → lane config → aggregator/indexer → job-spec generation → write output TOML. The legacy monolith path is being retired; new work should target phased.
+Phased mode (`NewPhasedEnvironment`) brings the stack up in ordered phases — blockchains → JD + node registration → standalone verifiers → contract deploy → lane config → aggregator/indexer → job-spec generation → write output TOML.
 
 ## Stopping the devenv
 

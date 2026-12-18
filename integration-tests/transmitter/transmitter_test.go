@@ -38,6 +38,8 @@ const committeeThreshold = 3
 // TestBufferedFlow runs the real transmitter against a local validator with payloads that are
 // too big to execute inline, so every message takes the buffered flow.
 func TestBufferedFlow(t *testing.T) {
+	t.Parallel()
+
 	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
 	ctx := env.Ctx()
 	signers := configureCommitteeVerifier(ctx, t, env.Client)
@@ -74,34 +76,6 @@ func TestBufferedFlow(t *testing.T) {
 		err = tr.ConvertAndWriteMessageToChain(ctx, report)
 		require.ErrorIs(t, err, executor.ErrMessageRejectedByTransmitter)
 		require.ErrorContains(t, err, "still oversized after buffering")
-		requireNoBuffer(ctx, t, env, tr, report)
-	})
-
-	// A message that the program rejects after the buffer writes: the exec tx is sent and fails, and the
-	// transmitter closes the buffer before it returns, so a retry of the same message can reuse the
-	// buffer PDA. After the cause is gone, the retry executes.
-	t.Run("rejected attempt closes the buffer, then the same message executes", func(t *testing.T) {
-		setCurse(ctx, t, env, true)
-		cursed := true
-		t.Cleanup(func() {
-			if cursed {
-				setCurse(context.Background(), t, env, false)
-			}
-		})
-		report := newReport(t, signers, 5, validBlob(t), 1500)
-
-		err := tr.ConvertAndWriteMessageToChain(ctx, report)
-		require.ErrorContains(t, err, "failed with status")
-		require.NotErrorIs(t, err, executor.ErrMessageRejectedByTransmitter)
-		requireNoBuffer(ctx, t, env, tr, report)
-
-		err = tr.ConvertAndWriteMessageToChain(ctx, report)
-		require.ErrorContains(t, err, "failed with status")
-		requireNoBuffer(ctx, t, env, tr, report)
-
-		setCurse(ctx, t, env, false)
-		cursed = false
-		require.NoError(t, tr.ConvertAndWriteMessageToChain(ctx, report))
 		requireNoBuffer(ctx, t, env, tr, report)
 	})
 
@@ -171,6 +145,39 @@ func TestBufferedFlow(t *testing.T) {
 		require.NoError(t, tr.ConvertAndWriteMessageToChain(ctx, report))
 		requireNoBuffer(ctx, t, env, tr, report)
 	})
+}
+
+// The curse affects the whole lane, so retries need their own validator.
+func TestBufferedFlowRejectedRetry(t *testing.T) {
+	t.Parallel()
+
+	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	ctx := env.Ctx()
+	signers := configureCommitteeVerifier(ctx, t, env.Client)
+	tr, _, _ := newTransmitter(ctx, t, env)
+
+	setCurse(ctx, t, env, true)
+	cursed := true
+	t.Cleanup(func() {
+		if cursed {
+			setCurse(context.Background(), t, env, false)
+		}
+	})
+	report := newReport(t, signers, 5, validBlob(t), 1500)
+
+	err := tr.ConvertAndWriteMessageToChain(ctx, report)
+	require.ErrorContains(t, err, "failed with status")
+	require.NotErrorIs(t, err, executor.ErrMessageRejectedByTransmitter)
+	requireNoBuffer(ctx, t, env, tr, report)
+
+	err = tr.ConvertAndWriteMessageToChain(ctx, report)
+	require.ErrorContains(t, err, "failed with status")
+	requireNoBuffer(ctx, t, env, tr, report)
+
+	setCurse(ctx, t, env, false)
+	cursed = false
+	require.NoError(t, tr.ConvertAndWriteMessageToChain(ctx, report))
+	requireNoBuffer(ctx, t, env, tr, report)
 }
 
 // writeLeftoverBuffer writes one chunk of other data to the buffer PDA of the message, signed by the

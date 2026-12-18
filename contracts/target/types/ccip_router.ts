@@ -3952,6 +3952,104 @@ export type CcipRouter = {
       ]
     },
     {
+      "name": "upgradeAllowedOfframp",
+      "docs": [
+        "Fills in the fields of a discriminator-only `AllowedOfframp`. Permissionless, as the values",
+        "written are the account's seeds; the caller pays the extra rent.",
+        "",
+        "# Arguments",
+        "",
+        "* `ctx` - The context containing the accounts required for the upgrade.",
+        "* `source_chain_selector` - The source chain for the offramp's lane.",
+        "* `offramp` - The offramp's address."
+      ],
+      "discriminator": [
+        158,
+        131,
+        187,
+        70,
+        135,
+        122,
+        227,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "allowedOfframp",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  108,
+                  108,
+                  111,
+                  119,
+                  101,
+                  100,
+                  95,
+                  111,
+                  102,
+                  102,
+                  114,
+                  97,
+                  109,
+                  112
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "sourceChainSelector"
+              },
+              {
+                "kind": "arg",
+                "path": "offramp"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "sourceChainSelector",
+          "type": "u64"
+        },
+        {
+          "name": "offramp",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "upgradeTokenAdminRegistry",
       "docs": [
         "Upgrades the Token Admin Registry from version 1 or 2 to the current version.",
@@ -4970,6 +5068,11 @@ export type CcipRouter = {
       "code": 7068,
       "name": "poolV2RequiresWithoutExtendedLookupTable",
       "msg": "Pool interface version 2 requires the WithoutExtendedLookupTable account resolution"
+    },
+    {
+      "code": 7069,
+      "name": "invalidInputsAllowedOfframpAccount",
+      "msg": "Invalid AllowedOfframp account: not a legacy-layout AllowedOfframp"
     }
   ],
   "types": [
@@ -5033,7 +5136,16 @@ export type CcipRouter = {
       "name": "allowedOfframp",
       "type": {
         "kind": "struct",
-        "fields": []
+        "fields": [
+          {
+            "name": "sourceChainSelector",
+            "type": "u64"
+          },
+          {
+            "name": "offramp",
+            "type": "pubkey"
+          }
+        ]
       }
     },
     {

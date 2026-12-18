@@ -27,6 +27,16 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 )
 
+// Bound Docker memory even when go test defaults to one parallel test per CPU.
+var validatorSlots = make(chan struct{}, 2)
+
+func newTestEnv(t *testing.T) *testutils.TestEnv {
+	t.Helper()
+	validatorSlots <- struct{}{}
+	t.Cleanup(func() { <-validatorSlots })
+	return testutils.NewTestEnv(t).WithTrafficConfig().Build()
+}
+
 // TestExecutionAttemptPoller_HonestRace pins the multi-submitter property: two
 // executors submit execute_v2 for the same message at the same moment. On-chain the
 // winner executes the message; the loser finds the message already Successful and
@@ -34,7 +44,9 @@ import (
 // The poller must therefore cache exactly one attempt for the message, and no failed
 // attempt can exist, so GetAttempts returns a single entry.
 func TestExecutionAttemptPoller_HonestRace(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -113,7 +125,9 @@ func TestExecutionAttemptPoller_HonestRace(t *testing.T) {
 // TestExecutionAttemptPoller_BatchedBufferedExecute sends one transaction with two buffered
 // execute_v2 instructions. The poller must match each InProgress event to its own instruction.
 func TestExecutionAttemptPoller_BatchedBufferedExecute(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -179,7 +193,9 @@ func TestExecutionAttemptPoller_BatchedBufferedExecute(t *testing.T) {
 }
 
 func TestExecutionAttemptPoller_MultiSlotIngestion(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -306,7 +322,9 @@ func (c directRPC) GetTransaction(ctx context.Context, sig solana.Signature) (*r
 // A planted execute_v2 with foreign blobs that fails is not terminal evidence; the
 // executor's own attempt then succeeds and is terminal evidence.
 func TestDestinationReader_PlantThenHonest(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -399,7 +417,9 @@ func TestDestinationReader_PlantThenHonest(t *testing.T) {
 // is not terminal evidence when the CCV verification reverts: the failure is not at the
 // receiver, so the executor retries (EVM parity: only a receiver-caused failure stops the pool).
 func TestDestinationReader_VerificationRevertIsNotHonest(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -471,7 +491,9 @@ func TestDestinationReader_VerificationRevertIsNotHonest(t *testing.T) {
 // terminal evidence when the receiver program rejects the message, classified from the
 // landed tx logs with no simulation.
 func TestDestinationReader_ReceiverRevertIsHonest(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)
@@ -531,7 +553,9 @@ func TestDestinationReader_ReceiverRevertIsHonest(t *testing.T) {
 // is not terminal evidence when a trailing instruction fails the tx after a successful
 // execute_v2: the tx error is not at an execute_v2 position, so the executor retries.
 func TestDestinationReader_AppendedInstructionFailureIsNotHonest(t *testing.T) {
-	env := testutils.NewTestEnv(t).WithTrafficConfig().Build()
+	t.Parallel()
+
+	env := newTestEnv(t)
 	ctx := env.Ctx()
 	client := env.Client
 	lggr := logger.Test(t)

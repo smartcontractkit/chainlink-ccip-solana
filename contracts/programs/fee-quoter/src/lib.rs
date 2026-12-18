@@ -3,6 +3,10 @@ use anchor_lang::prelude::*;
 
 pub mod security;
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 declare_id!("FeeQPGkKDeRV1MgoYfMH6L8o3KeuYjwUZrgn4LRKfjHi");
 
 pub mod context;

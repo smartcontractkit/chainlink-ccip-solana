@@ -33,10 +33,12 @@ import (
 
 var (
 	_ tokenapi.RemotePoolRemover             = (*SolanaAdapter)(nil)
+	_ tokenapi.RemoteChainConfigRemover      = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolDynamicConfigAdapter = (*SolanaAdapter)(nil)
 	_ tokenapi.RateLimitReaderAdapter        = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenRefResolver              = (*SolanaAdapter)(nil)
 	_ tokenapi.TokenPoolMigrator             = (*SolanaAdapter)(nil)
+	_ tokenapi.TokenPoolOwnershipChecker     = (*SolanaAdapter)(nil)
 )
 
 // RemoveRemotePools removes remote pool entries from a Solana token pool. The pool address is a
@@ -98,6 +100,61 @@ func (a *SolanaAdapter) RemoveRemotePools() *operations.Sequence[tokenapi.Remove
 	)
 }
 
+// RemoveRemoteChainConfigs closes the base ChainConfig for each selector, the Solana equivalent of
+// EVM's applyChainUpdates([selector], []) (the lane's ChainConfigV2 and any fast-finality override are
+// left in place). The pool address is a program ID shared across mints, so the token mint comes from
+// input.TokenRef and the pool type from input.TokenPoolRef.
+func (a *SolanaAdapter) RemoveRemoteChainConfigs() *operations.Sequence[tokenapi.RemoveRemoteChainConfigsSequenceInput, sequences.OnChainOutput, cldf_chain.BlockChains] {
+	return operations.NewSequence(
+		"RemoveRemoteChainConfigs",
+		solcommon.Version2_0_0,
+		"Removes remote chain configs from a Solana token pool",
+		func(b operations.Bundle, chains cldf_chain.BlockChains, input tokenapi.RemoveRemoteChainConfigsSequenceInput) (sequences.OnChainOutput, error) {
+			chain, ok := chains.SolanaChains()[input.Selector]
+			if !ok {
+				return sequences.OnChainOutput{}, fmt.Errorf("solana chain with selector %d not defined", input.Selector)
+			}
+
+			var op *operations.Operation[tokenpoolops.DeleteChainConfigInput, sequences.OnChainOutput, cldf_solana.Chain]
+			switch input.TokenPoolRef.Type.String() {
+			case common_utils.LockReleaseTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLockRelease
+			case common_utils.BurnMintTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigBurnMint
+			case tokenpoolops.LombardTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigLombard
+			case common_utils.CCTPTokenPool.String():
+				op = tokenpoolops.DeleteChainConfigCctp
+			default:
+				return sequences.OnChainOutput{}, unsupportedTokenPoolTypeError(input.TokenPoolRef.Type.String())
+			}
+
+			tokenPool, tokenMint, err := poolAndMint(input.Selector, input.TokenPoolRef, input.TokenRef)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+
+			var result sequences.OnChainOutput
+			for _, remoteSelector := range slices.Sorted(slices.Values(input.RemoteChainSelectors)) {
+				out, err := operations.ExecuteOperation(b, op, chain, tokenpoolops.DeleteChainConfigInput{
+					TokenPool:      tokenPool,
+					TokenMint:      tokenMint,
+					RemoteSelector: remoteSelector,
+				})
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("failed to delete remote chain config for remote chain %d from pool %s on chain %d: %w", remoteSelector, tokenPool, input.Selector, err)
+				}
+				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
+			}
+
+			return result, nil
+		},
+	)
+}
+
+// SupportsRemoteChainConfigRemoval reports that Solana pools can delete remote chain configs.
+func (a *SolanaAdapter) SupportsRemoteChainConfigRemoval() bool { return true }
+
 // SetTokenPoolDynamicConfig sets the router and rate limit admin of a Solana token pool. Solana
 // pools have no fee admin (fees are managed by the pool owner), so a non-nil FeeAdmin is rejected.
 // set_router needs a signer that is both the pool owner and the pool program's upgrade authority;
@@ -139,12 +196,36 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				return sequences.OnChainOutput{}, err
 			}
 
-			var result sequences.OnChainOutput
+			// Parse and validate both inputs before running either operation, so a bad input never
+			// leaves a partial update on-chain.
+			var router solana.PublicKey
 			if input.Router != nil {
-				router, err := solana.PublicKeyFromBase58(*input.Router)
+				parsed, err := solana.PublicKeyFromBase58(*input.Router)
 				if err != nil {
 					return sequences.OnChainOutput{}, fmt.Errorf("invalid router address for chain %d: %s: %w", input.Selector, *input.Router, err)
 				}
+				// The pool program reverts on a zero router, so fail here with a message that names the
+				// input rather than surfacing an opaque on-chain error.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("router for chain %d must not be the zero address", input.Selector)
+				}
+				router = parsed
+			}
+			var rlAdmin solana.PublicKey
+			if input.RateLimitAdmin != nil {
+				parsed, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
+				if err != nil {
+					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
+				}
+				// The pool program rejects a zero rate limit admin, and Solana pools cannot clear it.
+				if parsed.IsZero() {
+					return sequences.OnChainOutput{}, fmt.Errorf("rate limit admin for chain %d must not be the zero address: Solana pools cannot clear the rate limit admin", input.Selector)
+				}
+				rlAdmin = parsed
+			}
+
+			var result sequences.OnChainOutput
+			if input.Router != nil {
 				out, err := operations.ExecuteOperation(b, routerOp, chain, tokenpoolops.SetPoolRouterInput{
 					TokenPool: tokenPool,
 					TokenMint: tokenMint,
@@ -156,10 +237,6 @@ func (a *SolanaAdapter) SetTokenPoolDynamicConfig() *operations.Sequence[tokenap
 				result.BatchOps = append(result.BatchOps, out.Output.BatchOps...)
 			}
 			if input.RateLimitAdmin != nil {
-				rlAdmin, err := solana.PublicKeyFromBase58(*input.RateLimitAdmin)
-				if err != nil {
-					return sequences.OnChainOutput{}, fmt.Errorf("invalid rate limit admin address for chain %d: %s: %w", input.Selector, *input.RateLimitAdmin, err)
-				}
 				out, err := operations.ExecuteOperation(b, rlAdminOp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
 					Program:   tokenPool,
 					TokenMint: tokenMint,
@@ -348,7 +425,7 @@ func (a *SolanaAdapter) GetOnchainRateLimits(
 	if err != nil {
 		return tokenapi.OnchainRateLimits{}, err
 	}
-	fullPoolRef, err := solcommon.FindAndFormatCompatibleRef(ds, poolRef, chainSelector, datastore_utils.FullRef)
+	fullPoolRef, err := solcommon.FindAndFormatCompatiblePoolRef(ds, poolRef, chainSelector, datastore_utils.FullRef)
 	if err != nil {
 		return tokenapi.OnchainRateLimits{}, fmt.Errorf("failed to resolve pool ref (%s): %w", datastore_utils.SprintRef(poolRef), err)
 	}
@@ -400,23 +477,40 @@ func (a *SolanaAdapter) ResolveTokenPoolRef(b operations.Bundle, chains cldf_cha
 	if acct == nil || acct.Value == nil {
 		return datastore.AddressRef{}, fmt.Errorf("account %q not found", address)
 	}
-	poolProgramID, poolPDA := pubKey, (*solana.PublicKey)(nil)
-	if !acct.Value.Executable {
-		poolProgramID, poolPDA = acct.Value.Owner, &pubKey
+
+	// Case 1: the `pubKey` is the pool program ID - in this case, DeriveTokenAddress
+	// doesn't have enough info to derive the associated mint, so we fall back to the
+	// datastore to find the pool ref
+	if acct.Value.Executable {
+		poolRef, selectErr := latestRefByAddress(ds, chainSelector, pubKey.String())
+		if selectErr != nil {
+			return datastore.AddressRef{}, fmt.Errorf("failed to find token pool program ref for program id %s: %w", pubKey, selectErr)
+		}
+		return poolRef, nil
 	}
 
+	// Case 2: the `pubKey` is the pool config PDA - in this case, DeriveTokenAddress
+	// can use the PDA to get the associated mint for the pool
+	poolProgramID := acct.Value.Owner
+	if poolProgramID == solana.SystemProgramID {
+		return datastore.AddressRef{}, fmt.Errorf("account %q is owned by the System Program, so it is not a pool config PDA", address)
+	}
 	poolRef, err := latestRefByAddress(ds, chainSelector, poolProgramID.String())
 	if err != nil {
 		return datastore.AddressRef{}, fmt.Errorf("failed to find token pool program ref for program id %s: %w", poolProgramID, err)
 	}
-	if poolPDA != nil {
-		poolRef.Labels = datastore.NewLabelSet(append(poolRef.Labels.List(), encodeArtificialPoolAddressRefLabel(*poolPDA))...)
-	}
+
+	// If we have a datastore match and we have the pool PDA, then we encode this info as a
+	// single label so that DeriveTokenAddress can use it
+	poolRef.Labels = datastore.NewLabelSet(append(poolRef.Labels.List(), encodeArtificialPoolAddressRefLabel(pubKey))...)
+
 	return poolRef, nil
 }
 
-// ResolveTokenRef builds a token ref from the on-chain mint. The qualifier is the Metaplex symbol
-// when available, otherwise "<mint>-<token program type>".
+// ResolveTokenRef accepts a token mint public key and builds an AddressRef from on-chain data. It
+// does not consult the datastore. It reads the mint's token program and, best effort, its Metaplex
+// symbol for the qualifier, falling back to "<mint>-<token program type>" when the symbol is
+// unavailable. It returns an error if the mint cannot be resolved on chain.
 func (a *SolanaAdapter) ResolveTokenRef(b operations.Bundle, chains cldf_chain.BlockChains, _ datastore.DataStore, chainSelector uint64, address string) (datastore.AddressRef, error) {
 	chain, ok := chains.SolanaChains()[chainSelector]
 	if !ok {
@@ -436,12 +530,20 @@ func (a *SolanaAdapter) ResolveTokenRef(b operations.Bundle, chains cldf_chain.B
 		return datastore.AddressRef{}, fmt.Errorf("mint %s: %w", address, err)
 	}
 
-	// The symbol is best effort: not every mint has Metaplex metadata.
+	// NOTE: the token symbol is not strictly required for most Solana operations (some tokens may not have
+	// metadata uploaded via Metaplex). With that in mind, we only perform a best-effort fetch of the token
+	// symbol instead of hard crashing if it isn't on chain. If we can't get this info from the chain, then
+	// we will use a placeholder instead.
 	qualifier := fmt.Sprintf("%s-%s", address, programType)
 	if meta, _, err := tokens.GetTokenMetadata(b.GetContext(), chain.Client, mint); err != nil {
-		b.Logger.Warnf("failed to get Metaplex token metadata for mint %s, using qualifier %s: %v", address, qualifier, err)
-	} else if symbol := strings.TrimSpace(tokens.GetTokenDataV2(meta).Symbol); symbol != "" {
-		qualifier = symbol
+		b.Logger.Warnf("failed to get Metaplex token metadata for mint %s falling back to default qualifier (%s): %v", address, qualifier, err)
+	} else {
+		data := tokens.GetTokenDataV2(meta)
+		if symbol := strings.TrimSpace(data.Symbol); symbol == "" {
+			b.Logger.Warnf("token metadata for mint %s does not include a symbol, falling back to default qualifier (%s): %+v", address, qualifier, data)
+		} else {
+			qualifier = symbol
+		}
 	}
 
 	return datastore.AddressRef{
@@ -514,18 +616,25 @@ func (a *SolanaAdapter) resolveTokenRefWithFallback(b operations.Bundle, chains 
 	return a.ResolveTokenRef(b, chains, ds, chainSelector, tokenRef.Address)
 }
 
-// latestRefByAddress returns the datastore ref for address. A pool program can be registered under
-// several versions; the highest one wins.
+// latestRefByAddress returns the token pool ref for address. A pool program can be registered under
+// several versions; the highest one wins. Matches are restricted to token pool types: an address can also
+// carry a ref of another type (the CCTP pool program is a CCTPVerifier on testnet), and first-wins on a
+// version tie would return it, so every caller here would read the wrong pool type.
 func latestRefByAddress(ds datastore.DataStore, chainSelector uint64, address string) (datastore.AddressRef, error) {
-	refs := ds.Addresses().Filter(
+	var poolRefs []datastore.AddressRef
+	for _, ref := range ds.Addresses().Filter(
 		datastore.AddressRefByChainSelector(chainSelector),
 		datastore.AddressRefByAddress(address),
-	)
-	if len(refs) == 0 {
-		return datastore.AddressRef{}, fmt.Errorf("no ref found for address %s on chain %d", address, chainSelector)
+	) {
+		if solcommon.IsTokenPoolContractType(ref.Type) {
+			poolRefs = append(poolRefs, ref)
+		}
 	}
-	best := refs[0]
-	for _, ref := range refs[1:] {
+	if len(poolRefs) == 0 {
+		return datastore.AddressRef{}, fmt.Errorf("no token pool ref found for address %s on chain %d", address, chainSelector)
+	}
+	best := poolRefs[0]
+	for _, ref := range poolRefs[1:] {
 		if ref.Version != nil && (best.Version == nil || ref.Version.GreaterThan(best.Version)) {
 			best = ref
 		}
