@@ -2372,8 +2372,8 @@ func TestOffRamp(t *testing.T) {
 				UseAta: ccip_common.SvmTokenReceiverUsage_DeriveAtaDontCreate,
 			}}
 			if options.Payload != nil {
-				destBlob.SvmDestBlob.Accounts = receiverCPIMessagingAccounts
-				destBlob.SvmDestBlob.AccountIsWritableBitmap = receiverCPIMessagingBitmap
+				destBlob.Accounts = receiverCPIMessagingAccounts
+				destBlob.AccountIsWritableBitmap = receiverCPIMessagingBitmap
 			}
 			destBlobBytes, err := destBlob.BorshEncode()
 			require.NoError(t, err)
