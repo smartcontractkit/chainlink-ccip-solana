@@ -1,11 +1,5 @@
 package ccip
 
-// IsRequestedFinalityNotAllowedError reports whether the simulation returned error 9046.
-func IsRequestedFinalityNotAllowedError(simErr any) bool {
-	_, code, ok := ParseInstructionError(simErr)
-	return ok && code == RequestedFinalityNotAllowed_CcipOfframpError.Code()
-}
-
 // ParseInstructionError returns the instruction index, custom code, and whether the input is valid.
 func ParseInstructionError(simErr any) (index int, customCode uint32, ok bool) {
 	errMap, ok := simErr.(map[string]any)

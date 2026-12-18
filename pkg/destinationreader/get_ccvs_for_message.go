@@ -20,6 +20,10 @@ type ccvMessageRPC interface {
 	common.AccountInfoReader
 }
 
+var nonRetryableGetCCVsErrors = map[uint32]struct{}{
+	ccip.RequestedFinalityNotAllowed_CcipOfframpError.Code(): {},
+}
+
 // getCCVsForMessage simulates the offramp get_ccvs_for_msg instruction and returns the
 // onchain CCV quorum for the encoded message. Token-transfer messages require pool
 // accounts resolved via the offramp account-resolution flow
@@ -55,7 +59,8 @@ func getCCVsForMessage(
 	if res.Value.Err != nil {
 		// Include the program logs for onchain error details (account name)
 		simErr := fmt.Errorf("get_ccvs_for_msg simulation failed: %v, logs: %q", res.Value.Err, res.Value.Logs)
-		if ccip.IsRequestedFinalityNotAllowedError(res.Value.Err) {
+		_, code, ok := ccip.ParseInstructionError(res.Value.Err)
+		if _, nonRetryable := nonRetryableGetCCVsErrors[code]; ok && nonRetryable {
 			return nil, fmt.Errorf("%w: %w", chainaccess.ErrPermanentMessageRejection, simErr)
 		}
 		return nil, simErr
