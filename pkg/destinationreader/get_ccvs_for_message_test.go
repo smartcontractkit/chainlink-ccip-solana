@@ -214,6 +214,18 @@ func TestGetCCVSForMessage_PermanentRejection(t *testing.T) {
 			simErr:        instructionErr(9047),
 			wantPermanent: false,
 		},
+		{
+			name: "string detail - retryable",
+			simErr: map[string]any{
+				"InstructionError": []any{float64(1), "ProgramFailedToComplete"},
+			},
+			wantPermanent: false,
+		},
+		{
+			name:          "out-of-range custom error - retryable",
+			simErr:        instructionErr(1<<32 + 9046),
+			wantPermanent: false,
+		},
 	}
 
 	for _, tt := range tests {
