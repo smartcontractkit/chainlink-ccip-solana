@@ -2335,6 +2335,9 @@ func TestOffRamp(t *testing.T) {
 
 		type execOptions struct {
 			FTF bool
+			// Payload, when set, makes the transfer programmable: the message also delivers this
+			// data to test_ccip_receiver, so the lane-default committee verifier is required too.
+			Payload []byte
 		}
 
 		cctpCurrentNonce := uint8(1)
@@ -2368,11 +2371,20 @@ func TestOffRamp(t *testing.T) {
 			destBlob := ccip.SVMExecutorArgs{SvmDestBlob: ccip_common.SvmDestBlob{
 				UseAta: ccip_common.SvmTokenReceiverUsage_DeriveAtaDontCreate,
 			}}
+			if options.Payload != nil {
+				destBlob.SvmDestBlob.Accounts = receiverCPIMessagingAccounts
+				destBlob.SvmDestBlob.AccountIsWritableBitmap = receiverCPIMessagingBitmap
+			}
 			destBlobBytes, err := destBlob.BorshEncode()
 			require.NoError(t, err)
 
 			msg := testutils.MinimalMessageV1(config.EvmChainSelector)
 			msg.Receiver = solana.SystemProgramID[:] // no receiver, pure token transfer
+			if options.Payload != nil {
+				msg.Receiver = config.CcipLogicReceiver.Bytes()
+				msg.Data = options.Payload
+				msg.DataLength = uint16(len(options.Payload)) //nolint:gosec // G115 test payloads are far below 64KB
+			}
 			msg.TokenTransfer = &tokenTransfer
 			msg.TokenTransferLength = tokenTransferLength
 			msg.DestBlob = destBlobBytes
@@ -2433,11 +2445,18 @@ func TestOffRamp(t *testing.T) {
 			copy(verifierResult[len(verifierVersionTag):len(verifierVersionTag)+len(cctpMessageBytes)], cctpMessageBytes)
 			copy(verifierResult[len(verifierVersionTag)+len(cctpMessageBytes):], attestation)
 
-			return ccip_offramp.ExecutionInputsV2{
+			execInputs := ccip_offramp.ExecutionInputsV2{
 				EncodedMessage:  encodedMessage,
 				Ccvs:            []solana.PublicKey{config.CctpTokenPoolProgram},
 				VerifierResults: [][]byte{verifierResult},
-			}, cctpMessage
+			}
+			if options.Payload != nil {
+				committeeResult, signErr := testutils.SignCommitteeVerifierMessage(messageID, signers, 1)
+				require.NoError(t, signErr)
+				execInputs.Ccvs = []solana.PublicKey{config.CommitteeVerifierProgram, config.CctpTokenPoolProgram}
+				execInputs.VerifierResults = [][]byte{committeeResult, verifierResult}
+			}
+			return execInputs, cctpMessage
 		}
 
 		t.Run("standard transfer", func(t *testing.T) {
@@ -2466,6 +2485,41 @@ func TestOffRamp(t *testing.T) {
 			_, finalBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
 			require.NoError(t, err)
 			require.Equal(t, transferAmount-bin.BE.Uint64(cctpMsg.Body.FeeExecuted[24:]), uint64(finalBal-initBal)) //nolint:gosec // the math here is safe with the values in this test
+		})
+
+		t.Run("programmable transfer with a large payload", func(t *testing.T) {
+			// Mirrors a mainnet USDC transfer from Polygon (NONEVM-7091): committee and CCTP verifiers
+			// and a payload of this size. The CCTP verifier's nested account resolution needs more
+			// than Anchor's fixed 32KB heap for it, so this relies on cctp_token_pool's allocator.
+			const payloadBytes = 1367
+			ensureCommitteeVerifierLane(t, 1)
+
+			payload := make([]byte, payloadBytes)
+			for i := range payload {
+				payload[i] = byte(i % 251)
+			}
+
+			_, initBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
+			require.NoError(t, err)
+			var counterBefore test_ccip_receiver.Counter
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, solanaGoClient, config.ReceiverTargetAccountPDA, config.DefaultCommitment, &counterBefore))
+
+			execInputs, _ := makeExecInputs(execOptions{Payload: payload})
+			resolved := resolveExecAccountsWithAutoBufferingInChunks(t, execInputs, user, 5)
+			result := testutils.SendAndConfirmWithLookupTables(
+				ctx, t, solanaGoClient, []solana.Instruction{resolved.Ix}, user, config.DefaultCommitment,
+				resolveLutMap(t, resolved.LookupTables),
+				common.AddComputeUnitLimit(1_400_000), common.AddHeapFrame(256*1024),
+			)
+			require.NotNil(t, result)
+
+			_, finalBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
+			require.NoError(t, err)
+			require.Equal(t, transferAmount, uint64(finalBal-initBal)) //nolint:gosec // the math here is safe with the values in this test
+
+			var counterAfter test_ccip_receiver.Counter
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, solanaGoClient, config.ReceiverTargetAccountPDA, config.DefaultCommitment, &counterAfter))
+			require.Equal(t, counterBefore.Value+1, counterAfter.Value, "receiver ccip_receive must have run with the payload")
 		})
 	})
 
