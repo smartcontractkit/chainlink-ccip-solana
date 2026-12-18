@@ -296,9 +296,9 @@
       "file": "programs/ccip-common/src/v1.rs",
       "check": "INV-LINT-ASSERT",
       "lines": [
-        309,
-        316,
-        440
+        314,
+        321,
+        445
       ]
     },
     {
@@ -635,7 +635,7 @@
       "check": "INV-LINT-EVENT",
       "lines": [
         322,
-        578
+        579
       ]
     },
     {
@@ -1205,8 +1205,8 @@
       "file": "programs/fee-quoter/src/instructions_v2/dest_chain.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        136,
-        164
+        137,
+        165
       ]
     },
     {
