@@ -1042,6 +1042,33 @@ func TestFeeQuoterConfig(t *testing.T) {
 			}
 		})
 
+		// Every 2.0 lane needs a 1.6 dest chain account, because that is where its gas price is kept.
+		// A family the 1.6 path has no address rules for can therefore be added and priced, but
+		// 1.6 messages to it are rejected.
+		t.Run("A chain of a family without 1.6 address rules is priced but cannot be quoted", func(t *testing.T) {
+			const selector = uint64(9_999)
+			destChainPDA, _, err := state.FindFqDestChainPDA(selector, config.FeeQuoterProgram)
+			require.NoError(t, err)
+
+			cfg := env.ValidFqDestChainConfig
+			cfg.ChainFamilySelector = [4]uint8(config.StellarChainFamilySelector)
+			ix, err := fee_quoter.NewAddDestChainInstruction(selector, cfg, config.FqConfigPDA, destChainPDA, ccipAdmin.PublicKey(), solana.SystemProgramID)
+			require.NoError(t, err)
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, ccipAdmin, config.DefaultCommitment)
+
+			env.SetLaneGasPrice(ctx, testutils.AnotherUser, selector, testutils.LaneUsdPerUnitGas)
+			var destChain fee_quoter.DestChain
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, client, destChainPDA, config.DefaultCommitment, &destChain))
+			require.NotZero(t, destChain.State.UsdPerUnitGas.Timestamp)
+
+			// A valid Stellar contract strkey: the family itself is what the 1.6 path rejects.
+			receiver := []byte("CAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBFLM")
+			message := fee_quoter.Svm2AnyMessage{Receiver: receiver, FeeToken: env.WSOL.Mint, ExtraArgs: []byte{}}
+			raw, err := fee_quoter.NewGetFeeInstruction(selector, message, config.FqConfigPDA, destChainPDA, env.WSOL.FqBillingCfgPDA, env.Link22.FqBillingCfgPDA)
+			require.NoError(t, err)
+			testutils.SendAndFailWith(ctx, t, client, []solana.Instruction{raw}, user, config.DefaultCommitment, []string{"Error Code: " + ccip.InvalidChainFamilySelector_CcipCommonError.String()})
+		})
+
 		t.Run("Can retrieve fee through router CPI", func(t *testing.T) {
 			message := ccip_router.Svm2AnyMessage{
 				Receiver:  env.ValidEvmAbiReceiverAddress[:],

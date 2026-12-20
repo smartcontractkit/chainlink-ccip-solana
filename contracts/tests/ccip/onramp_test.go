@@ -2805,6 +2805,156 @@ func TestOnRamp(t *testing.T) {
 			})
 		})
 
+		// On top of the lane's width check, the router applies the destination family's own address
+		// rules where the family has any. Stellar addresses are 56-byte ASCII strkeys, so these
+		// subtests switch the EVM lane to the Stellar family, widen it to 56 bytes, and point Token1's
+		// remote token at a Stellar contract.
+		t.Run("ccip_send_v2 applies the destination family's address rules", func(t *testing.T) {
+			upsertFqLane := func(t *testing.T, cfg fee_quoter.DestChainConfigV2) {
+				ix, err := fee_quoter.NewUpsertDestChainConfigV2Instruction(
+					fee_quoter.UpsertDestChainConfigV2Params{ChainSelector: config.EvmChainSelector, DestChainConfig: cfg},
+					config.FqConfigPDA, config.FqEvmDestChainV2PDA, testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+					config.FqEventAuthorityPDA, config.FeeQuoterProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+			}
+			updateRouterLane := func(t *testing.T, cfg ccip_router.DestChainConfigCcipV2) {
+				ix, err := ccip_router.NewUpdateDestChainConfigV2Instruction(
+					ccip_router.UpdateChainSelectorV2Params{DestChainSelector: config.EvmChainSelector, DestChainConfig: cfg},
+					config.EvmDestChainStatePDAV2, config.RouterConfigPDA,
+					testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+					config.RouterEventAuthorityPDA, config.CcipRouterProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+			}
+			var token1EvmChain burnmint_tokenpool.ChainConfig
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, env.Client, env.Token1.Chain[config.EvmChainSelector], config.DefaultCommitment, &token1EvmChain))
+			setToken1Remote := func(t *testing.T, remote burnmint_tokenpool.RemoteConfig) {
+				ix, err := burnmint_tokenpool.NewEditChainRemoteConfigInstruction(
+					config.EvmChainSelector, env.Token1.Mint, remote,
+					env.Token1.PoolConfig, env.Token1.Chain[config.EvmChainSelector], testutils.Token1Admin.PublicKey(), solana.SystemProgramID,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.Token1Admin, config.DefaultCommitment)
+			}
+			setToken1RemoteToken := func(t *testing.T, token []byte) {
+				remote := token1EvmChain.Base.Remote
+				remote.TokenAddress = burnmint_tokenpool.RemoteAddress{Address: token}
+				setToken1Remote(t, remote)
+			}
+
+			// Strkeys of the keys 0x01..=0x20 and 0x21..=0x40: G is an account, C a contract.
+			account := []byte("GAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSABOV")
+			contract := []byte("CAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSBFLM")
+			tokenContract := []byte("CAQSEIZEEUTCOKBJFIVSYLJOF4YDCMRTGQ2TMNZYHE5DWPB5HY7UBMLT")
+			tokenAccount := []byte("GAQSEIZEEUTCOKBJFIVSYLJOF4YDCMRTGQ2TMNZYHE5DWPB5HY7UAIOK")
+			zeroAddress := make([]byte, 56)
+
+			stellarFqLane := env.ValidFqDestChainConfigV2
+			stellarFqLane.ChainFamilySelector = [4]uint8(config.StellarChainFamilySelector)
+			stellarRouterLane := testutils.DefaultV2DestChainConfig()
+			stellarRouterLane.AddressBytesLength = 56
+			stellarRouterLane.Offramp = append(make([]byte, 36), testutils.V2LaneOfframpAddress...)
+
+			upsertFqLane(t, stellarFqLane)
+			updateRouterLane(t, stellarRouterLane)
+			setToken1RemoteToken(t, tokenContract)
+			defer upsertFqLane(t, env.ValidFqDestChainConfigV2)
+			defer updateRouterLane(t, testutils.DefaultV2DestChainConfig())
+			defer setToken1Remote(t, token1EvmChain.Base.Remote)
+
+			// A Token1 transfer: a gas limit of zero and no data make it a pure token transfer.
+			message := func(receiver, data, tokenReceiver []byte, gasLimit uint32) ccip_router.Svm2AnyMessage {
+				return ccip_router.Svm2AnyMessage{
+					FeeToken: env.WSOL.Mint,
+					Receiver: receiver,
+					Data:     data,
+					ExtraArgs: testutils.MustSerializeExtraArgs(t, ccip_common.GenericExtraArgsV3{
+						GasLimit:      ccip_common.CrossChainGas{V0: gasLimit},
+						TokenReceiver: tokenReceiver,
+					}, ccip.GenericExtraArgsV3Tag),
+					TokenAmounts: []ccip_router.SvmTokenAmount{{Token: env.Token1.Mint, Amount: 1}},
+				}
+			}
+			transferIxs := func(t *testing.T, msg ccip_router.Svm2AnyMessage) ([]solana.Instruction, map[solana.PublicKey]solana.PublicKeySlice) {
+				resolved, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, msg, testutils.User.PublicKey(), logger.Test(t))
+				require.NoError(t, err)
+				userTokenAccount, ok := env.Token1.User[testutils.User.PublicKey()]
+				require.True(t, ok)
+				ixApprove, err := tokens.TokenApproveChecked(1, token1Decimals, env.Token1.Program, userTokenAccount, env.Token1.Mint, config.BillingSignerPDA, testutils.User.PublicKey(), nil)
+				require.NoError(t, err)
+				return []solana.Instruction{ixApprove, resolved.Ix}, sendLookupTables(resolved)
+			}
+			send := func(t *testing.T, msg ccip_router.Svm2AnyMessage) *protocol.Message {
+				ixs, lookupTables := transferIxs(t, msg)
+				result := testutils.SendAndConfirmWithLookupTables(ctx, t, env.Client, ixs, testutils.User, config.DefaultCommitment, lookupTables, common.AddComputeUnitLimit(400_000))
+				require.NotNil(t, result)
+				tx, err := result.Transaction.GetTransaction()
+				require.NoError(t, err)
+				event, err := common.ExtractCPIEvent(tx, result.Meta, config.CcipRouterProgram, ccip_router.ParseEvent_CcipMessageSentV2)
+				require.NoError(t, err)
+				decoded, err := protocol.DecodeMessage(event.EncodedMessage)
+				require.NoError(t, err)
+				require.NotNil(t, decoded.TokenTransfer)
+				return decoded
+			}
+			sendAndFail := func(t *testing.T, msg ccip_router.Svm2AnyMessage) {
+				ixs, lookupTables := transferIxs(t, msg)
+				testutils.SendAndFailWithLookupTables(ctx, t, env.Client, ixs, testutils.User, config.DefaultCommitment, lookupTables, []string{"Error Code: InvalidStellarAddress"}, common.AddComputeUnitLimit(400_000))
+			}
+
+			t.Run("account and contract addresses are accepted", func(t *testing.T) {
+				decoded := send(t, message(contract, []byte{1}, account, 5000))
+				require.Equal(t, contract, decoded.Receiver.Bytes())
+				require.Equal(t, account, []byte(decoded.TokenTransfer.TokenReceiver))
+				require.Equal(t, tokenContract, []byte(decoded.TokenTransfer.DestTokenAddress))
+
+				decoded = send(t, message(account, []byte{1}, contract, 5000))
+				require.Equal(t, account, decoded.Receiver.Bytes())
+				require.Equal(t, contract, []byte(decoded.TokenTransfer.TokenReceiver))
+			})
+
+			t.Run("a receiver with a bad checksum is rejected", func(t *testing.T) {
+				badChecksum := append([]byte{}, contract...)
+				badChecksum[55] = 'A'
+				sendAndFail(t, message(badChecksum, []byte{1}, nil, 5000))
+			})
+
+			t.Run("a zero receiver is rejected when the message carries data", func(t *testing.T) {
+				sendAndFail(t, message(zeroAddress, []byte{1}, account, 5000))
+			})
+
+			t.Run("a pure token transfer may leave the receiver zero when it names a token receiver", func(t *testing.T) {
+				decoded := send(t, message(zeroAddress, nil, account, 0))
+				require.Equal(t, zeroAddress, decoded.Receiver.Bytes())
+				require.Equal(t, account, []byte(decoded.TokenTransfer.TokenReceiver))
+			})
+
+			t.Run("a raw key padded to the lane width is rejected as a token receiver", func(t *testing.T) {
+				rawKey := append(make([]byte, 24), testutils.User.PublicKey().Bytes()...)
+				sendAndFail(t, message(contract, []byte{1}, rawKey, 5000))
+			})
+
+			t.Run("an account destination token is rejected", func(t *testing.T) {
+				setToken1RemoteToken(t, tokenAccount)
+				defer setToken1RemoteToken(t, tokenContract)
+				sendAndFail(t, message(contract, []byte{1}, account, 5000))
+			})
+
+			t.Run("a family without its own rules only gets the width check", func(t *testing.T) {
+				unknownFamilyLane := stellarFqLane
+				unknownFamilyLane.ChainFamilySelector = [4]uint8{0xde, 0xad, 0xbe, 0xef}
+				upsertFqLane(t, unknownFamilyLane)
+				defer upsertFqLane(t, stellarFqLane)
+
+				decoded := send(t, message(zeroAddress, []byte{1}, tokenAccount, 5000))
+				require.Equal(t, zeroAddress, decoded.Receiver.Bytes())
+				require.Equal(t, tokenAccount, []byte(decoded.TokenTransfer.TokenReceiver))
+			})
+		})
+
 		t.Run("ccip_send_v2 with 2.0 pool token transfer", func(t *testing.T) {
 			v2TokenMint := solana.NewWallet().PrivateKey
 			v2Token, err := tokens.NewTokenPool(config.SPLTokenProgram, config.CcipBurnMintTokenPoolProgram, v2TokenMint.PublicKey())

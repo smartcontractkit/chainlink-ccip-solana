@@ -1,11 +1,7 @@
 use anchor_lang::prelude::*;
 
 use ccip_common::types::{CrossChainGas, TimestampedPackedU224};
-use ccip_common::{
-    CommonCcipError, CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_CANTON,
-    CHAIN_FAMILY_SELECTOR_EVM, CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM,
-    CHAIN_FAMILY_SELECTOR_TVM,
-};
+use ccip_common::CommonCcipError;
 
 use crate::context::{
     AcceptOwnership, AddBillingTokenConfig, AddDestChain, AddPriceUpdater, RemovePriceUpdater,
@@ -328,16 +324,12 @@ fn validate_dest_chain_config(dest_chain_selector: u64, config: &DestChainConfig
         FeeQuoterError::DefaultGasLimitExceedsMaximum
     );
 
-    require!(
-        matches!(
-            u32::from_be_bytes(config.chain_family_selector),
-            CHAIN_FAMILY_SELECTOR_APTOS
-                | CHAIN_FAMILY_SELECTOR_CANTON
-                | CHAIN_FAMILY_SELECTOR_EVM
-                | CHAIN_FAMILY_SELECTOR_SUI
-                | CHAIN_FAMILY_SELECTOR_SVM
-                | CHAIN_FAMILY_SELECTOR_TVM
-        ),
+    // Any non-zero family is accepted, as in the EVM FeeQuoter. This account also holds the gas
+    // price that 2.0 fee quotes read, so every lane needs one whatever its family. Messages sent
+    // through this version to a family it has no address validation for are rejected at send time.
+    require_neq!(
+        u32::from_be_bytes(config.chain_family_selector),
+        0,
         CommonCcipError::InvalidChainFamilySelector
     );
 
@@ -348,6 +340,11 @@ fn validate_dest_chain_config(dest_chain_selector: u64, config: &DestChainConfig
 mod tests {
     use super::*;
     use crate::instructions::v1::messages::tests::sample_dest_chain;
+    use ccip_common::{
+        CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_CANTON, CHAIN_FAMILY_SELECTOR_EVM,
+        CHAIN_FAMILY_SELECTOR_STELLAR, CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM,
+        CHAIN_FAMILY_SELECTOR_TVM,
+    };
 
     #[test]
     fn validate_dest_chain_config_rejects_unknown_selector() {
@@ -406,5 +403,14 @@ mod tests {
         dest_chain.config.chain_family_selector = CHAIN_FAMILY_SELECTOR_SVM.to_be_bytes();
 
         validate_dest_chain_config(dest_chain.chain_selector, &dest_chain.config).unwrap();
+    }
+
+    #[test]
+    fn validate_dest_chain_config_accepts_families_without_v1_address_rules() {
+        let mut dest_chain = sample_dest_chain();
+        for selector in [CHAIN_FAMILY_SELECTOR_STELLAR, 0xdeadbeef] {
+            dest_chain.config.chain_family_selector = selector.to_be_bytes();
+            validate_dest_chain_config(dest_chain.chain_selector, &dest_chain.config).unwrap();
+        }
     }
 }
