@@ -4,6 +4,7 @@ use anchor_lang::prelude::*;
 pub mod account_management;
 pub mod ccvs;
 pub mod cpi;
+pub mod dest_address;
 pub mod extra_args;
 pub mod messages;
 pub mod multisig;

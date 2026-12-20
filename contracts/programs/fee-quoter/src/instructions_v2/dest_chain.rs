@@ -2,11 +2,7 @@ use anchor_lang::prelude::*;
 
 use ccip_common::seed;
 use ccip_common::types::{CrossChainGas, TimestampedPackedU224};
-use ccip_common::{
-    CommonCcipError, CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_CANTON,
-    CHAIN_FAMILY_SELECTOR_EVM, CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM,
-    CHAIN_FAMILY_SELECTOR_TVM,
-};
+use ccip_common::CommonCcipError;
 
 use crate::context::{uninitialized, valid_version, ANCHOR_DISCRIMINATOR};
 use crate::event::{DestChainAddedV2, DestChainConfigDisabledV2, DestChainConfigUpdatedV2};
@@ -114,16 +110,10 @@ fn validate_dest_chain_config_v2(
         config.network_fee.convert::<u32>(),
         FeeQuoterError::NetworkFeeTooLarge
     );
-    require!(
-        matches!(
-            u32::from_be_bytes(config.chain_family_selector),
-            CHAIN_FAMILY_SELECTOR_APTOS
-                | CHAIN_FAMILY_SELECTOR_CANTON
-                | CHAIN_FAMILY_SELECTOR_EVM
-                | CHAIN_FAMILY_SELECTOR_SUI
-                | CHAIN_FAMILY_SELECTOR_SVM
-                | CHAIN_FAMILY_SELECTOR_TVM
-        ),
+    // Any non-zero family is accepted, as in the EVM FeeQuoter, so a new family needs no upgrade.
+    require_neq!(
+        u32::from_be_bytes(config.chain_family_selector),
+        0,
         CommonCcipError::InvalidChainFamilySelector
     );
     Ok(())
@@ -185,6 +175,7 @@ pub struct DisableDestChainConfigV2<'info> {
 mod tests {
     use super::*;
     use ccip_common::types::UsdCents;
+    use ccip_common::{CHAIN_FAMILY_SELECTOR_CANTON, CHAIN_FAMILY_SELECTOR_EVM};
 
     fn sample_config() -> DestChainConfigV2 {
         DestChainConfigV2 {
@@ -246,9 +237,25 @@ mod tests {
     }
 
     #[test]
-    fn validate_dest_chain_config_v2_accepts_canton() {
+    fn validate_dest_chain_config_v2_accepts_any_nonzero_selector() {
         let mut config = sample_config();
-        config.chain_family_selector = CHAIN_FAMILY_SELECTOR_CANTON.to_be_bytes();
-        validate_dest_chain_config_v2(1, &config).unwrap();
+        for selector in [
+            CHAIN_FAMILY_SELECTOR_EVM,
+            CHAIN_FAMILY_SELECTOR_CANTON,
+            0xdeadbeef,
+        ] {
+            config.chain_family_selector = selector.to_be_bytes();
+            validate_dest_chain_config_v2(1, &config).unwrap();
+        }
+    }
+
+    #[test]
+    fn validate_dest_chain_config_v2_rejects_zero_selector() {
+        let mut config = sample_config();
+        config.chain_family_selector = [0u8; 4];
+        assert_eq!(
+            validate_dest_chain_config_v2(1, &config).unwrap_err(),
+            CommonCcipError::InvalidChainFamilySelector.into()
+        );
     }
 }

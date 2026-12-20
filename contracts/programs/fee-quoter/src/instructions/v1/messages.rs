@@ -6,13 +6,12 @@ use ccip_common::extra_args::{
     SVM_EXTRA_ARGS_V1_TAG,
 };
 use ccip_common::v1::{
-    validate_aptos_address, validate_canton_address, validate_evm_address, validate_sui_address,
-    validate_svm_address, validate_tvm_address,
+    validate_aptos_address, validate_evm_address, validate_sui_address, validate_svm_address,
+    validate_tvm_address,
 };
 use ccip_common::{
-    CommonCcipError, CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_CANTON,
-    CHAIN_FAMILY_SELECTOR_EVM, CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM,
-    CHAIN_FAMILY_SELECTOR_TVM,
+    CommonCcipError, CHAIN_FAMILY_SELECTOR_APTOS, CHAIN_FAMILY_SELECTOR_EVM,
+    CHAIN_FAMILY_SELECTOR_SUI, CHAIN_FAMILY_SELECTOR_SVM, CHAIN_FAMILY_SELECTOR_TVM,
 };
 
 use crate::messages::{ProcessedExtraArgs, SVM2AnyMessage};
@@ -139,7 +138,6 @@ fn validate_dest_family_address(
     let selector = u32::from_be_bytes(chain_family_selector);
     match selector {
         CHAIN_FAMILY_SELECTOR_APTOS => validate_aptos_address(&msg.receiver),
-        CHAIN_FAMILY_SELECTOR_CANTON => validate_canton_address(&msg.receiver),
         CHAIN_FAMILY_SELECTOR_EVM => validate_evm_address(&msg.receiver),
         CHAIN_FAMILY_SELECTOR_SUI => {
             validate_sui_address(&msg.receiver, msg_extra_args.gas_limit > 0)
@@ -739,6 +737,23 @@ pub mod tests {
 
         let svm_tag_bytes = SVM_EXTRA_ARGS_V1_TAG.to_be_bytes().to_vec();
         assert_generic_family_behaviour(&aptos_dest_chain, &svm_tag_bytes);
+    }
+
+    #[test]
+    fn validate_dest_family_address_rejects_families_without_v1_support() {
+        let extra_args = ProcessedExtraArgs::defaults(&sample_dest_chain().config);
+        let mut msg = sample_message();
+        msg.receiver = vec![1u8; 32];
+
+        for selector in [
+            ccip_common::CHAIN_FAMILY_SELECTOR_CANTON.to_be_bytes(),
+            0xdeadbeef_u32.to_be_bytes(),
+        ] {
+            assert_eq!(
+                validate_dest_family_address(&msg, selector, &extra_args).unwrap_err(),
+                CommonCcipError::InvalidChainFamilySelector.into()
+            );
+        }
     }
 
     fn assert_generic_family_behaviour(dest_chain: &DestChain, other_family_tag: &[u8]) {

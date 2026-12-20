@@ -2805,6 +2805,120 @@ func TestOnRamp(t *testing.T) {
 			})
 		})
 
+		// On top of the lane's width check, the router applies the destination family's own address
+		// rules where the family has any. Canton addresses are non-zero 32-byte hashes, so these
+		// subtests switch the EVM lane to the Canton family and widen it to 32 bytes.
+		t.Run("ccip_send_v2 applies the destination family's address rules", func(t *testing.T) {
+			upsertFqLane := func(t *testing.T, cfg fee_quoter.DestChainConfigV2) {
+				ix, err := fee_quoter.NewUpsertDestChainConfigV2Instruction(
+					fee_quoter.UpsertDestChainConfigV2Params{ChainSelector: config.EvmChainSelector, DestChainConfig: cfg},
+					config.FqConfigPDA, config.FqEvmDestChainV2PDA, testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+					config.FqEventAuthorityPDA, config.FeeQuoterProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+			}
+			updateRouterLane := func(t *testing.T, cfg ccip_router.DestChainConfigCcipV2) {
+				ix, err := ccip_router.NewUpdateDestChainConfigV2Instruction(
+					ccip_router.UpdateChainSelectorV2Params{DestChainSelector: config.EvmChainSelector, DestChainConfig: cfg},
+					config.EvmDestChainStatePDAV2, config.RouterConfigPDA,
+					testutils.CcipAdmin.PublicKey(), solana.SystemProgramID,
+					config.RouterEventAuthorityPDA, config.CcipRouterProgram,
+				)
+				require.NoError(t, err)
+				testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{ix}, testutils.CcipAdmin, config.DefaultCommitment)
+			}
+
+			cantonFqLane := env.ValidFqDestChainConfigV2
+			cantonFqLane.ChainFamilySelector = [4]uint8(config.CantonChainFamilySelector)
+			cantonRouterLane := testutils.DefaultV2DestChainConfig()
+			cantonRouterLane.AddressBytesLength = 32
+			cantonRouterLane.Offramp = append(make([]byte, 12), testutils.V2LaneOfframpAddress...)
+
+			upsertFqLane(t, cantonFqLane)
+			updateRouterLane(t, cantonRouterLane)
+			defer upsertFqLane(t, env.ValidFqDestChainConfigV2)
+			defer updateRouterLane(t, testutils.DefaultV2DestChainConfig())
+
+			cantonAddress := func(lastByte byte) []byte {
+				address := make([]byte, 32)
+				address[31] = lastByte
+				return address
+			}
+			zeroAddress := make([]byte, 32)
+
+			// A Token1 transfer: a gas limit of zero and no data make it a pure token transfer.
+			message := func(receiver, data, tokenReceiver []byte, gasLimit uint32) ccip_router.Svm2AnyMessage {
+				return ccip_router.Svm2AnyMessage{
+					FeeToken: env.WSOL.Mint,
+					Receiver: receiver,
+					Data:     data,
+					ExtraArgs: testutils.MustSerializeExtraArgs(t, ccip_common.GenericExtraArgsV3{
+						GasLimit:      ccip_common.CrossChainGas{V0: gasLimit},
+						TokenReceiver: tokenReceiver,
+					}, ccip.GenericExtraArgsV3Tag),
+					TokenAmounts: []ccip_router.SvmTokenAmount{{Token: env.Token1.Mint, Amount: 1}},
+				}
+			}
+			transferIxs := func(t *testing.T, msg ccip_router.Svm2AnyMessage) ([]solana.Instruction, map[solana.PublicKey]solana.PublicKeySlice) {
+				resolved, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, msg, testutils.User.PublicKey(), logger.Test(t))
+				require.NoError(t, err)
+				userTokenAccount, ok := env.Token1.User[testutils.User.PublicKey()]
+				require.True(t, ok)
+				ixApprove, err := tokens.TokenApproveChecked(1, token1Decimals, env.Token1.Program, userTokenAccount, env.Token1.Mint, config.BillingSignerPDA, testutils.User.PublicKey(), nil)
+				require.NoError(t, err)
+				return []solana.Instruction{ixApprove, resolved.Ix}, sendLookupTables(resolved)
+			}
+			send := func(t *testing.T, msg ccip_router.Svm2AnyMessage) *protocol.Message {
+				ixs, lookupTables := transferIxs(t, msg)
+				result := testutils.SendAndConfirmWithLookupTables(ctx, t, env.Client, ixs, testutils.User, config.DefaultCommitment, lookupTables, common.AddComputeUnitLimit(400_000))
+				require.NotNil(t, result)
+				tx, err := result.Transaction.GetTransaction()
+				require.NoError(t, err)
+				event, err := common.ExtractCPIEvent(tx, result.Meta, config.CcipRouterProgram, ccip_router.ParseEvent_CcipMessageSentV2)
+				require.NoError(t, err)
+				decoded, err := protocol.DecodeMessage(event.EncodedMessage)
+				require.NoError(t, err)
+				require.NotNil(t, decoded.TokenTransfer)
+				return decoded
+			}
+			sendAndFail := func(t *testing.T, msg ccip_router.Svm2AnyMessage) {
+				ixs, lookupTables := transferIxs(t, msg)
+				testutils.SendAndFailWithLookupTables(ctx, t, env.Client, ixs, testutils.User, config.DefaultCommitment, lookupTables, []string{"Error Code: InvalidCantonAddress"}, common.AddComputeUnitLimit(400_000))
+			}
+
+			t.Run("valid Canton addresses are accepted", func(t *testing.T) {
+				decoded := send(t, message(cantonAddress(1), []byte{1}, cantonAddress(2), 5000))
+				require.Equal(t, cantonAddress(1), decoded.Receiver.Bytes())
+				require.Equal(t, cantonAddress(2), []byte(decoded.TokenTransfer.TokenReceiver))
+				require.Equal(t, config.EVMToken1AddressBytes, []byte(decoded.TokenTransfer.DestTokenAddress))
+			})
+
+			t.Run("a zero receiver is rejected when the message carries data", func(t *testing.T) {
+				sendAndFail(t, message(zeroAddress, []byte{1}, cantonAddress(2), 5000))
+			})
+
+			t.Run("a pure token transfer may leave the receiver zero when it names a token receiver", func(t *testing.T) {
+				decoded := send(t, message(zeroAddress, nil, cantonAddress(2), 0))
+				require.Equal(t, zeroAddress, decoded.Receiver.Bytes())
+				require.Equal(t, cantonAddress(2), []byte(decoded.TokenTransfer.TokenReceiver))
+			})
+
+			t.Run("a zero token receiver is rejected", func(t *testing.T) {
+				sendAndFail(t, message(cantonAddress(1), []byte{1}, zeroAddress, 5000))
+			})
+
+			t.Run("a family without its own rules only gets the width check", func(t *testing.T) {
+				unknownFamilyLane := cantonFqLane
+				unknownFamilyLane.ChainFamilySelector = [4]uint8{0xde, 0xad, 0xbe, 0xef}
+				upsertFqLane(t, unknownFamilyLane)
+				defer upsertFqLane(t, cantonFqLane)
+
+				decoded := send(t, message(zeroAddress, []byte{1}, nil, 5000))
+				require.Equal(t, zeroAddress, decoded.Receiver.Bytes())
+			})
+		})
+
 		t.Run("ccip_send_v2 with 2.0 pool token transfer", func(t *testing.T) {
 			v2TokenMint := solana.NewWallet().PrivateKey
 			v2Token, err := tokens.NewTokenPool(config.SPLTokenProgram, config.CcipBurnMintTokenPoolProgram, v2TokenMint.PublicKey())

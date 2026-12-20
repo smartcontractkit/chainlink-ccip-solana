@@ -81,6 +81,8 @@ var (
 	EvmChainFamilySelector, _ = hex.DecodeString("2812d52c")
 	// bytes4(keccak256("CCIP SVMExtraArgsV1"));
 	SvmChainFamilySelector, _ = hex.DecodeString("1e10bdc4")
+	// bytes4(keccak256("CCIP ChainFamilySelector Canton"));
+	CantonChainFamilySelector, _ = hex.DecodeString("dfafaf4b")
 
 	// example programs
 	CcipBaseSender          = GetProgramID("example_ccip_sender")
