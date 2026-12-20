@@ -468,7 +468,7 @@
       "file": "programs/ccip-router/src/instructions/ccip_send/processor/mod.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        758
+        742
       ]
     },
     {

@@ -2926,9 +2926,13 @@ func TestOnRamp(t *testing.T) {
 				sendAndFail(t, message(zeroAddress, []byte{1}, account, 5000))
 			})
 
-			t.Run("a pure token transfer may leave the receiver zero when it names a token receiver", func(t *testing.T) {
-				decoded := send(t, message(zeroAddress, nil, account, 0))
-				require.Equal(t, zeroAddress, decoded.Receiver.Bytes())
+			// The Stellar OffRamp decodes every receiver, so a pure token transfer names an account
+			// rather than leaving the receiver zero.
+			t.Run("a pure token transfer is rejected with a zero receiver and accepted with an account", func(t *testing.T) {
+				sendAndFail(t, message(zeroAddress, nil, account, 0))
+
+				decoded := send(t, message(account, nil, account, 0))
+				require.Equal(t, account, decoded.Receiver.Bytes())
 				require.Equal(t, account, []byte(decoded.TokenTransfer.TokenReceiver))
 			})
 
