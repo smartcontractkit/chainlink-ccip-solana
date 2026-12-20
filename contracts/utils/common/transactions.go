@@ -382,10 +382,9 @@ func BuildReadOnlySimulationTxWithLookupTables(
 	if err != nil {
 		return nil, nil, fmt.Errorf("build compute unit limit instruction: %w", err)
 	}
-	// Programs that install their own allocator (the `custom-heap` feature — currently ccip_router,
-	// ccip_offramp and test_ccip_receiver) grow into this frame; the rest keep Anchor's fixed 32KB
-	// allocator and ignore it. Account resolution runs the same code paths as execution, so it needs
-	// the same frame.
+	// Programs that install their own allocator (the `custom-heap` feature, which every deployed CCIP
+	// program enables) grow into this frame; a program on Anchor's fixed 32KB allocator ignores it.
+	// Account resolution runs the same code paths as execution, so it needs the same frame.
 	heapFrameIx, err := computebudget.NewRequestHeapFrameInstruction(computebudget.MAX_HEAP_FRAME_BYTES).ValidateAndBuild()
 	if err != nil {
 		return nil, nil, fmt.Errorf("build heap frame instruction: %w", err)

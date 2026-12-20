@@ -46,6 +46,17 @@ pub enum CctpCcvCpiResolutionInputs {
     },
 }
 
+impl CctpCcvCpiResolutionInputs {
+    fn stage_name(&self) -> &'static str {
+        match self {
+            Self::Verify { .. } => "Verify",
+            Self::StartVerificationAtSource { .. } => "StartVerificationAtSource",
+            Self::StartVerificationAtSourceWithNonce { .. } => "StartVerificationAtSourceWithNonce",
+            Self::VerifyWithRemoteChain { .. } => "VerifyWithRemoteChain",
+        }
+    }
+}
+
 pub fn nested_resolve_accounts_start<'info>(
     config_key: Pubkey,
     config: Config,
@@ -57,7 +68,7 @@ pub fn nested_resolve_accounts_start<'info>(
             msg!("Failed to parse inputs: {:?}", params.cpi_resolution_inputs);
         })?;
 
-    msg!("Current stage: {:?}", inputs);
+    msg!("Current stage: {}", inputs.stage_name());
     match inputs {
         CctpCcvCpiResolutionInputs::StartVerificationAtSource { fields, .. } => {
             start_verification_at_source::resolve_accounts::start(
