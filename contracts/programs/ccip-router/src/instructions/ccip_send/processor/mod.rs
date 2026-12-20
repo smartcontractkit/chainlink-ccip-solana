@@ -221,8 +221,6 @@ pub fn ccip_send_v2<'info>(
     validate_dest_addresses(
         &msg,
         chain_family_selector(&ctx.accounts.fee_quoter_dest_chain)?,
-        &params.message,
-        &extra_args,
     )?;
     let encoded_message = msg
         .to_bytes()
@@ -512,40 +510,26 @@ fn interact_with_pool_v2(
     get_verified_cpi_return_data(pool_program, CcipRouterError::InvalidCpiReturnProgram)
 }
 
-/// Reads the destination chain family from the Fee Quoter's dest chain account, whose address the
-/// account constraints already tie to the configured Fee Quoter and the destination selector.
+/// Reads the destination chain family from the Fee Quoter's dest chain account.
 fn chain_family_selector(fee_quoter_dest_chain: &AccountInfo) -> Result<[u8; 4]> {
     let data = fee_quoter_dest_chain.try_borrow_data()?;
     let dest_chain = FeeQuoterDestChainV2::try_deserialize(&mut &data[..])?;
     Ok(dest_chain.config.chain_family_selector)
 }
 
-/// A pure token transfer with an explicit token receiver may leave the message receiver zeroed:
-/// nothing executes on the destination, and the tokens go to the token receiver.
-fn message_receiver_is_omitted(message: &SVM2AnyMessage, extra_args: &GenericExtraArgsV3) -> bool {
-    !message.token_amounts.is_empty()
-        && extra_args.gas_limit == CrossChainGas::new(0)
-        && message.data.is_empty()
-        && message.receiver.iter().all(|b| *b == 0)
-        && !extra_args.token_receiver.is_empty()
-}
-
 /// Checks the built message's destination addresses, already normalized to the lane's width,
 /// against the destination family's own address rules where it has any (see
 /// `validate_family_dest_address`). The EVM OnRamp performs the width check only.
-fn validate_dest_addresses(
-    msg: &MessageV1,
-    chain_family_selector: [u8; 4],
-    message: &SVM2AnyMessage,
-    extra_args: &GenericExtraArgsV3,
-) -> Result<()> {
-    if !message_receiver_is_omitted(message, extra_args) {
-        validate_family_dest_address(
-            chain_family_selector,
-            DestAddressKind::Receiver,
-            &msg.receiver,
-        )?;
-    }
+///
+/// The receiver is checked even on a pure token transfer, where the router otherwise accepts an
+/// all-zero receiver: the Stellar OffRamp decodes the receiver of every message, so a zero one
+/// could never be executed.
+fn validate_dest_addresses(msg: &MessageV1, chain_family_selector: [u8; 4]) -> Result<()> {
+    validate_family_dest_address(
+        chain_family_selector,
+        DestAddressKind::Receiver,
+        &msg.receiver,
+    )?;
     if let Some(token_transfer) = &msg.token_transfer {
         validate_family_dest_address(
             chain_family_selector,
@@ -908,56 +892,6 @@ pub struct CcipSendV2<'info> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ccip_common::messages::SVMTokenAmount;
-
-    fn pure_token_transfer_with_token_receiver() -> (SVM2AnyMessage, GenericExtraArgsV3) {
-        let message = SVM2AnyMessage {
-            receiver: vec![0u8; 32],
-            data: vec![],
-            token_amounts: vec![SVMTokenAmount {
-                token: Pubkey::new_unique(),
-                amount: 1,
-            }],
-            fee_token: Pubkey::default(),
-            extra_args: vec![],
-        };
-        let extra_args = GenericExtraArgsV3 {
-            token_receiver: vec![1u8; 32],
-            ..GenericExtraArgsV3::default()
-        };
-        (message, extra_args)
-    }
-
-    #[test]
-    fn message_receiver_is_omitted_for_pure_token_transfer_with_token_receiver() {
-        let (message, extra_args) = pure_token_transfer_with_token_receiver();
-        assert!(message_receiver_is_omitted(&message, &extra_args));
-    }
-
-    #[test]
-    fn message_receiver_is_not_omitted_otherwise() {
-        let (base_message, base_args) = pure_token_transfer_with_token_receiver();
-
-        let mut message = base_message.clone();
-        message.receiver = vec![1u8; 32];
-        assert!(!message_receiver_is_omitted(&message, &base_args));
-
-        let mut message = base_message.clone();
-        message.data = vec![1];
-        assert!(!message_receiver_is_omitted(&message, &base_args));
-
-        let mut message = base_message.clone();
-        message.token_amounts.clear();
-        assert!(!message_receiver_is_omitted(&message, &base_args));
-
-        let mut extra_args = base_args.clone();
-        extra_args.gas_limit = CrossChainGas::new(1);
-        assert!(!message_receiver_is_omitted(&base_message, &extra_args));
-
-        let mut extra_args = base_args;
-        extra_args.token_receiver.clear();
-        assert!(!message_receiver_is_omitted(&base_message, &extra_args));
-    }
 
     #[test]
     fn test_compute_ccv_exec_hash() {
