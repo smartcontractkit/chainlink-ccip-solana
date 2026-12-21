@@ -3,6 +3,10 @@ name: Release Please
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
+  # Label a PR `release-sync:dry-run` to test the sync without commit or push.
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: write
@@ -14,7 +18,11 @@ env:
 
 jobs:
   release-please:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
     steps:
       - name: Issue GitHub Token
         id: issue-github-token
@@ -24,9 +32,95 @@ jobs:
           aws-lambda-url: ${{ secrets.GATI_AWS_LAMBDA_URL_INTEGRATIONS }}
           aws-region: ${{ vars.GATI_AWS_REGION }}
 
-
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.issue-github-token.outputs.access-token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # release-please only bumps the version in Cargo.toml. Run the sync script
+      # on the contracts release PR branch so the PR merges ready to tag.
+      # release-please reports no PR when the PR body is unchanged, so a manual
+      # run looks up the open PR.
+      - name: Find contracts release PR
+        id: contracts-pr
+        if: steps.release.outputs.prs_created == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ steps.issue-github-token.outputs.access-token }}
+        run: |
+          branch=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
+            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | .headRefName' | head -n 1)
+          if [ -n "$branch" ]; then
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open contracts release PR found."
+          fi
+
+      - name: Check out contracts release PR
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.contracts-pr.outputs.branch }}
+          token: ${{ steps.issue-github-token.outputs.access-token }}
+
+      - name: Set up Rust
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
+
+      - name: Sync contracts release files
+        if: steps.contracts-pr.outputs.branch != ''
+        run: |
+          make contracts-release-sync
+          if git diff --quiet; then
+            echo "Contracts release files are already in sync."
+            exit 0
+          fi
+          git config user.name "gati-app[bot]"
+          git config user.email "326096268+gati-app[bot]@users.noreply.github.com"
+          git commit -am "chore(contracts): sync generated files for release"
+          git push origin "HEAD:refs/heads/${{ steps.contracts-pr.outputs.branch }}"
+
+  contracts-sync-dry-run:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'release-sync:dry-run' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Find contracts release PR
+        id: contracts-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
+            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | .headRefName' | head -n 1)
+          if [ -n "$branch" ]; then
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open contracts release PR found."
+          fi
+
+      - name: Check out contracts release PR
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.contracts-pr.outputs.branch }}
+
+      - name: Set up Rust
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
+
+      - name: Dry-run contracts release sync
+        if: steps.contracts-pr.outputs.branch != ''
+        run: |
+          make contracts-release-sync
+          git status --short
+          git diff --stat
+          git diff
+          echo "Dry run complete. No commit or push was made."

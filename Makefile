@@ -34,6 +34,7 @@ format-contracts:
 
 # Run on a contracts release PR branch: release-please bumps the program version
 # in contracts/Cargo.toml, this updates Cargo.lock, IDLs and TS types to match.
+# The Release Please workflow runs it automatically on the release PR branch.
 .PHONY: contracts-release-sync
 contracts-release-sync:
 	./contracts/scripts/release-sync.sh
