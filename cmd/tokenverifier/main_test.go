@@ -82,6 +82,13 @@ func TestValidateConfig(t *testing.T) {
 		require.ErrorContains(t, err, "cctpp")
 	})
 
+	t.Run("cctp chain without domain", func(t *testing.T) {
+		err := validateAppConfig(t, strings.Replace(validAppConfig,
+			`16423721717087811551 = "0x1c7283d45b49957afb150fedd003d8d5cecd20915936bee9a9b9cf085e1bdfb4"`,
+			`16574839267584930184 = "0x1c7283d45b49957afb150fedd003d8d5cecd20915936bee9a9b9cf085e1bdfb4"`, 1))
+		require.ErrorContains(t, err, "no CCTP domain for chain selectors [16574839267584930184]")
+	})
+
 	t.Run("bad address", func(t *testing.T) {
 		err := validateAppConfig(t, strings.Replace(validAppConfig, `"0xea2363e5903d94Ff32a4cEC0D69d23eea473Df17"`, `"0xzz"`, 1))
 		require.ErrorContains(t, err, "verifier_resolver_addresses")
