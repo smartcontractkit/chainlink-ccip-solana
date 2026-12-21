@@ -65,6 +65,14 @@ jobs:
           ref: ${{ steps.contracts-pr.outputs.branch }}
           token: ${{ steps.issue-github-token.outputs.access-token }}
 
+      - name: Check out sync script
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions/checkout@v5
+        with:
+          path: tools
+          sparse-checkout: contracts/scripts/release-sync.sh
+          sparse-checkout-cone-mode: false
+
       - name: Set up Rust
         if: steps.contracts-pr.outputs.branch != ''
         uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
@@ -72,7 +80,9 @@ jobs:
       - name: Sync contracts release files
         if: steps.contracts-pr.outputs.branch != ''
         run: |
+          cp tools/contracts/scripts/release-sync.sh contracts/scripts/release-sync.sh
           make contracts-release-sync
+          git checkout -- contracts/scripts/release-sync.sh
           if git diff --quiet; then
             echo "Contracts release files are already in sync."
             exit 0
@@ -112,6 +122,14 @@ jobs:
         with:
           ref: ${{ steps.contracts-pr.outputs.branch }}
 
+      - name: Check out sync script
+        if: steps.contracts-pr.outputs.branch != ''
+        uses: actions/checkout@v5
+        with:
+          path: tools
+          sparse-checkout: contracts/scripts/release-sync.sh
+          sparse-checkout-cone-mode: false
+
       - name: Set up Rust
         if: steps.contracts-pr.outputs.branch != ''
         uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
@@ -119,7 +137,9 @@ jobs:
       - name: Dry-run contracts release sync
         if: steps.contracts-pr.outputs.branch != ''
         run: |
+          cp tools/contracts/scripts/release-sync.sh contracts/scripts/release-sync.sh
           make contracts-release-sync
+          git checkout -- contracts/scripts/release-sync.sh
           git status --short
           git diff --stat
           git diff
