@@ -4,9 +4,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-  # Label a PR `release-sync:dry-run` to test the sync without commit or push.
-  pull_request:
-    types: [labeled]
 
 permissions:
   contents: write
@@ -18,7 +15,6 @@ env:
 
 jobs:
   release-please:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     concurrency:
       group: release-please
@@ -91,56 +87,3 @@ jobs:
           git config user.email "326096268+gati-app[bot]@users.noreply.github.com"
           git commit -am "chore(contracts): sync generated files for release"
           git push origin "HEAD:refs/heads/${{ steps.contracts-pr.outputs.branch }}"
-
-  contracts-sync-dry-run:
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.action == 'labeled' &&
-      github.event.label.name == 'release-sync:dry-run' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Find contracts release PR
-        id: contracts-pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          branch=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
-            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | .headRefName' | head -n 1)
-          if [ -n "$branch" ]; then
-            echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          else
-            echo "No open contracts release PR found."
-          fi
-
-      - name: Check out contracts release PR
-        if: steps.contracts-pr.outputs.branch != ''
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ steps.contracts-pr.outputs.branch }}
-
-      - name: Check out sync script
-        if: steps.contracts-pr.outputs.branch != ''
-        uses: actions/checkout@v5
-        with:
-          path: tools
-          sparse-checkout: contracts/scripts/release-sync.sh
-          sparse-checkout-cone-mode: false
-
-      - name: Set up Rust
-        if: steps.contracts-pr.outputs.branch != ''
-        uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
-
-      - name: Dry-run contracts release sync
-        if: steps.contracts-pr.outputs.branch != ''
-        run: |
-          cp tools/contracts/scripts/release-sync.sh contracts/scripts/release-sync.sh
-          make contracts-release-sync
-          git checkout -- contracts/scripts/release-sync.sh
-          git status --short
-          git diff --stat
-          git diff
-          echo "Dry run complete. No commit or push was made."
