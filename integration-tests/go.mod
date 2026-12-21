@@ -13,7 +13,7 @@ replace (
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/gagliardetto/binary v0.8.0
-	github.com/gagliardetto/solana-go v1.24.0
+	github.com/gagliardetto/solana-go v1.27.1-0.20261216024200-4f34c4daa22a
 	github.com/smartcontractkit/chain-selectors v1.0.113
 	github.com/smartcontractkit/chainlink-ccip-solana v0.0.0-00010101000000-000000000000
 	github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2 v2.0.0-00010101000000-000000000000

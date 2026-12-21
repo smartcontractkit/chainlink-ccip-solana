@@ -206,7 +206,7 @@ func TestFeeQuoterConfig(t *testing.T) {
 					MaxPerMsgGasLimit:   validFqDestChainConfig.MaxPerMsgGasLimit,
 					ChainFamilySelector: [4]uint8{0, 0, 0, 0},
 				},
-				Error: ccip.InvalidChainFamilySelector_FeeQuoterError.String(),
+				Error: ccip.InvalidChainFamilySelector_CcipCommonError.String(),
 			},
 			{
 				Name:     "DefaultTxGasLimit > MaxPerMsgGasLimit",

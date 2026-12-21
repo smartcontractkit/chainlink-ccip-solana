@@ -631,7 +631,7 @@ func TestOnRamp(t *testing.T) {
 			)
 			require.NoError(t, err)
 
-			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, []string{"Transaction signature verification failure"})
+			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.AnotherUser, config.DefaultCommitment, "SignatureFailure")
 		})
 
 		t.Run("When sending a CCIP Message without flagging the user ATA as writable, it fails", func(t *testing.T) {
@@ -669,7 +669,7 @@ func TestOnRamp(t *testing.T) {
 			)
 			require.NoError(t, err)
 			// deliberately NOT setting AccountValues[7].IsWritable = true
-			testutils.SendAndFailWithRPCError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.User, config.DefaultCommitment, []string{ccip.InvalidInputsAtaWritable_CcipRouterError.String()})
+			testutils.SendAndFailWithInstructionError(ctx, t, env.Client, []solana.Instruction{instruction}, testutils.User, config.DefaultCommitment, 0, ccip.InvalidInputsAtaWritable_CcipRouterError.Code())
 		})
 
 		t.Run("When sending a CCIP Message paying with inconsistent fee token accounts, it fails", func(t *testing.T) {
@@ -3358,7 +3358,7 @@ func TestOnRamp(t *testing.T) {
 					},
 				}
 				_, err := ccip.ResolveCcipSendV2Accounts(ctx, env.Client, config.CcipRouterProgram, config.EvmChainSelector, message, testutils.User.PublicKey(), logger.Test(t))
-				require.ErrorContains(t, err, "expected an executable account")
+				require.ErrorContains(t, err, "UnsupportedProgramId")
 			})
 
 			// The pool's allowed finality for this lane is WAIT_FOR_FINALITY (full finality only):

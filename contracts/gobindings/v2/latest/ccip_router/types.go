@@ -202,9 +202,22 @@ func UnmarshalAdministratorTransferred(buf []byte) (*AdministratorTransferred, e
 	return obj, nil
 }
 
-type AllowedOfframp struct{}
+type AllowedOfframp struct {
+	SourceChainSelector uint64             `json:"source_chain_selector"`
+	Offramp             solanago.PublicKey `json:"offramp"`
+}
 
 func (obj AllowedOfframp) MarshalWithEncoder(encoder *binary.Encoder) (err error) {
+	// Serialize `SourceChainSelector`:
+	err = encoder.Encode(obj.SourceChainSelector)
+	if err != nil {
+		return errors.NewField("SourceChainSelector", err)
+	}
+	// Serialize `Offramp`:
+	err = encoder.Encode(obj.Offramp)
+	if err != nil {
+		return errors.NewField("Offramp", err)
+	}
 	return nil
 }
 
@@ -219,6 +232,16 @@ func (obj AllowedOfframp) Marshal() ([]byte, error) {
 }
 
 func (obj *AllowedOfframp) UnmarshalWithDecoder(decoder *binary.Decoder) (err error) {
+	// Deserialize `SourceChainSelector`:
+	err = decoder.Decode(&obj.SourceChainSelector)
+	if err != nil {
+		return errors.NewField("SourceChainSelector", err)
+	}
+	// Deserialize `Offramp`:
+	err = decoder.Decode(&obj.Offramp)
+	if err != nil {
+		return errors.NewField("Offramp", err)
+	}
 	return nil
 }
 

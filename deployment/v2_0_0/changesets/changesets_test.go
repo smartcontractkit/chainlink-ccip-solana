@@ -407,8 +407,6 @@ func TestMigrateCctpTokenPoolToV2Verify(t *testing.T) {
 
 func TestUpgradedProgramRefs(t *testing.T) {
 	sel := chainsel.SOLANA_DEVNET.Selector
-	v160 := semver.MustParse("1.6.0")
-	v200 := semver.MustParse("2.0.0")
 	ref := func(contractType string, version *semver.Version, address string) datastore.AddressRef {
 		return datastore.AddressRef{ChainSelector: sel, Type: datastore.ContractType(contractType), Version: version, Address: address}
 	}
@@ -470,4 +468,75 @@ func TestSetPoolInterfaceImplementationVerify(t *testing.T) {
 	require.ErrorContains(t, setPoolInterfaceImplementationVerify(env, input(mint, 1, AccountResolutionWithoutExtendedLookupTable)), "requires account resolution NoResolution")
 	envNoRouter := cldf.Environment{BlockChains: env.BlockChains, DataStore: datastore.NewMemoryDataStore().Seal()}
 	require.ErrorContains(t, setPoolInterfaceImplementationVerify(envNoRouter, input(mint, 2, AccountResolutionWithoutExtendedLookupTable)), "find router")
+}
+
+func TestCCTPPoolAuthoritiesVerify(t *testing.T) {
+	env, pool, mint := cctpTestEnv(t)
+	sel, chains := chainsel.SOLANA_DEVNET.Selector, env.BlockChains
+	owner := solana.NewWallet().PublicKey()
+	valid := CCTPPoolAuthoritiesChangesetInput{ChainSelector: sel, NewOwner: owner.String()}
+
+	require.NoError(t, cctpPoolAuthoritiesVerify(env, valid))
+	got, err := cctpPoolAuthoritiesSequenceInput(env, valid)
+	require.NoError(t, err)
+	require.Equal(t, pool, got.Pool)
+	require.Equal(t, mint, got.Mint)
+	require.Equal(t, owner, got.NewOwner)
+
+	require.ErrorContains(t, cctpPoolAuthoritiesVerify(env, CCTPPoolAuthoritiesChangesetInput{ChainSelector: sel, NewOwner: "nope"}), "invalid newOwner")
+	require.ErrorContains(t, cctpPoolAuthoritiesVerify(env, CCTPPoolAuthoritiesChangesetInput{ChainSelector: chainsel.SOLANA_MAINNET.Selector, NewOwner: owner.String()}), "does not exist")
+	emptyDS := datastore.NewMemoryDataStore()
+	envNoPool := cldf.Environment{BlockChains: chains, DataStore: emptyDS.Seal()}
+	require.ErrorContains(t, cctpPoolAuthoritiesVerify(envNoPool, valid), "find CCTP token pool")
+
+	require.ErrorContains(t, cctpPoolAuthoritiesVerify(env, CCTPPoolAuthoritiesChangesetInput{ChainSelector: sel, NewOwner: solana.PublicKey{}.String()}), "zero public key")
+	require.ErrorContains(t, cctpPoolAuthoritiesVerify(env, CCTPPoolAuthoritiesChangesetInput{
+		ChainSelector: sel, NewOwner: owner.String(), MCMS: mcms.Input{Qualifier: "CLLCCIP", TimelockAction: "not-an-action"},
+	}), "invalid MCMS configuration")
+	timelockOwner := CCTPPoolAuthoritiesChangesetInput{ChainSelector: sel, NewOwner: solana.NewWallet().PublicKey().String() + ".timelock"}
+	require.NoError(t, cctpPoolAuthoritiesVerify(env, timelockOwner), "a timelock datastore address resolves to its signer PDA")
+}
+
+func TestSetCCTPPoolFundingVerify(t *testing.T) {
+	env, pool, mint := cctpTestEnv(t)
+	sel, chains := chainsel.SOLANA_DEVNET.Selector, env.BlockChains
+	manager := solana.NewWallet().PublicKey()
+	destination := solana.NewWallet().PublicKey()
+
+	both := SetCCTPPoolFundingChangesetInput{ChainSelector: sel, FundManager: manager.String(), ReclaimDestination: destination.String()}
+	require.NoError(t, setCCTPPoolFundingVerify(env, both))
+	got, err := setCCTPPoolFundingParams(env, both)
+	require.NoError(t, err)
+	require.Equal(t, pool, got.TokenPool)
+	require.Equal(t, mint, got.TokenMint)
+	require.Equal(t, manager, got.FundManager)
+	require.Equal(t, destination, got.ReclaimDestination)
+
+	onlyManager, err := setCCTPPoolFundingParams(env, SetCCTPPoolFundingChangesetInput{ChainSelector: sel, FundManager: manager.String()})
+	require.NoError(t, err)
+	require.True(t, onlyManager.ReclaimDestination.IsZero(), "an empty field is left unchanged")
+
+	require.ErrorContains(t, setCCTPPoolFundingVerify(env, SetCCTPPoolFundingChangesetInput{ChainSelector: sel}), "set fundManager, reclaimDestination or both")
+	require.ErrorContains(t, setCCTPPoolFundingVerify(env, SetCCTPPoolFundingChangesetInput{ChainSelector: sel, FundManager: "nope"}), "invalid fundManager")
+	require.ErrorContains(t, setCCTPPoolFundingVerify(env, SetCCTPPoolFundingChangesetInput{ChainSelector: sel, ReclaimDestination: solana.PublicKey{}.String()}), "zero public key")
+	require.ErrorContains(t, setCCTPPoolFundingVerify(env, SetCCTPPoolFundingChangesetInput{ChainSelector: chainsel.SOLANA_MAINNET.Selector, FundManager: manager.String()}), "does not exist")
+	envNoPool := cldf.Environment{BlockChains: chains, DataStore: datastore.NewMemoryDataStore().Seal()}
+	require.ErrorContains(t, setCCTPPoolFundingVerify(envNoPool, both), "find CCTP token pool")
+}
+
+// cctpTestEnv returns an environment with a CCTP pool program ref and a USDC mint ref on Solana devnet.
+func cctpTestEnv(t *testing.T) (env cldf.Environment, pool, mint solana.PublicKey) {
+	sel := chainsel.SOLANA_DEVNET.Selector
+	pool = solana.NewWallet().PublicKey()
+	mint = solana.NewWallet().PublicKey()
+	ds := datastore.NewMemoryDataStore()
+	require.NoError(t, ds.Addresses().Add(datastore.AddressRef{
+		ChainSelector: sel, Type: "CCTPTokenPool", Version: v200, Qualifier: solcommon.PoolProgramQualifier, Address: pool.String(),
+	}))
+	require.NoError(t, ds.Addresses().Add(datastore.AddressRef{
+		ChainSelector: sel, Type: datastore.ContractType(solcommon.SPLTokens), Version: v100, Qualifier: solcommon.USDCTokenQualifier, Address: mint.String(),
+	}))
+	chains := cldf_chain.NewBlockChains(map[uint64]cldf_chain.BlockChain{sel: cldf_solana.Chain{Selector: sel}})
+	env = cldf.Environment{BlockChains: chains, DataStore: ds.Seal()}
+	return env, pool, mint
 }

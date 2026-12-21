@@ -1257,6 +1257,7 @@ func (a *SolanaAdapter) DeployTokenPoolForToken() *operations.Sequence[tokenapi.
 }
 
 // UpdateAuthorities transfers token pool ownership and rate-limit admin to the timelock signer PDA.
+// A CCTP pool also moves its verifier authorities (UpdateCCTPAuthorities).
 func (a *SolanaAdapter) UpdateAuthorities() *operations.Sequence[tokenapi.UpdateAuthoritiesInput, sequences.OnChainOutput, *deployment.Environment] {
 	return operations.NewSequence(
 		"svm-adapter:update-authorities",
@@ -1293,6 +1294,8 @@ func (a *SolanaAdapter) UpdateAuthorities() *operations.Sequence[tokenapi.Update
 			// Ownership is all this sequence changes: the rate limit admin is set when the pool is
 			// deployed (DeployTokenPoolForToken) and is never touched here, matching v1.6. The timelock
 			// can still set rate limits as pool owner, so leaving the admin in place costs nothing.
+			// CCTP moves the verifier roles too, through the same code as DeployCCTPChains. Its rate limit
+			// admin is already the timelock from DeployCCTPChains, so that step skips.
 			transferOwnershipTPOp := tokenpoolops.TransferOwnershipBurnMint
 			acceptOwnershipTPOp := tokenpoolops.AcceptOwnershipBurnMint
 			switch tokenPoolRef.Type.String() {
@@ -1302,8 +1305,7 @@ func (a *SolanaAdapter) UpdateAuthorities() *operations.Sequence[tokenapi.Update
 				transferOwnershipTPOp = tokenpoolops.TransferOwnershipLockRelease
 				acceptOwnershipTPOp = tokenpoolops.AcceptOwnershipLockRelease
 			case common_utils.CCTPTokenPool.String():
-				transferOwnershipTPOp = tokenpoolops.TransferOwnershipCctp
-				acceptOwnershipTPOp = tokenpoolops.AcceptOwnershipCctp
+				return UpdateCCTPAuthorities(b, chain, CCTPPoolAuthoritiesInput{Pool: tokenPool, Mint: tokenMint, NewOwner: timelockSigner})
 			case tokenpoolops.LombardTokenPool.String():
 				transferOwnershipTPOp = tokenpoolops.TransferOwnershipLombard
 				acceptOwnershipTPOp = tokenpoolops.AcceptOwnershipLombard

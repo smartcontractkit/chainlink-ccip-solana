@@ -38,7 +38,7 @@ func startLocalnetWithProgramStub(ctx context.Context, t *testing.T) *rpc.Client
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		if net.Container != nil {
-			_ = net.Container.Terminate(ctx)
+			require.NoError(t, net.Container.Terminate(ctx))
 		}
 	})
 	t.Logf("Solana validator: rpc=%s", net.Nodes[0].ExternalHTTPUrl)
@@ -74,7 +74,7 @@ func sendCcipSendV2(ctx context.Context, t *testing.T, rpcClient *rpc.Client, pr
 // Leak checks: pkg/logpoller/leak_test.go (not here — testcontainers pollute goleak).
 func TestLogPoller_ccip_message_sent_v2_via_test_program(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 
 	rpcClient := startLocalnetWithProgramStub(ctx, t)
 	priv, err := solana.NewRandomPrivateKey()

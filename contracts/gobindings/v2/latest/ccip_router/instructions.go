@@ -2319,6 +2319,61 @@ func NewUpdateSvmChainSelectorInstruction(
 	), nil
 }
 
+// Builds a "upgrade_allowed_offramp" instruction.
+// Fills in the fields of a discriminator-only `AllowedOfframp`. Permissionless, as the values // written are the account's seeds; the caller pays the extra rent. //  // # Arguments //  // * `ctx` - The context containing the accounts required for the upgrade. // * `source_chain_selector` - The source chain for the offramp's lane. // * `offramp` - The offramp's address.
+func NewUpgradeAllowedOfframpInstruction(
+	// Params:
+	sourceChainSelectorParam uint64,
+	offrampParam solanago.PublicKey,
+
+	// Accounts:
+	configAccount solanago.PublicKey,
+	allowedOfframpAccount solanago.PublicKey,
+	authorityAccount solanago.PublicKey,
+	systemProgramAccount solanago.PublicKey,
+) (solanago.Instruction, error) {
+	buf__ := new(bytes.Buffer)
+	enc__ := binary.NewBorshEncoder(buf__)
+
+	// Encode the instruction discriminator.
+	err := enc__.WriteBytes(Instruction_UpgradeAllowedOfframp[:], false)
+	if err != nil {
+		return nil, fmt.Errorf("failed to write instruction discriminator: %w", err)
+	}
+	{
+		// Serialize `sourceChainSelectorParam`:
+		err = enc__.Encode(sourceChainSelectorParam)
+		if err != nil {
+			return nil, errors.NewField("sourceChainSelectorParam", err)
+		}
+		// Serialize `offrampParam`:
+		err = enc__.Encode(offrampParam)
+		if err != nil {
+			return nil, errors.NewField("offrampParam", err)
+		}
+	}
+	accounts__ := solanago.AccountMetaSlice{}
+
+	// Add the accounts to the instruction.
+	{
+		// Account 0 "config": Read-only, Non-signer, Required
+		accounts__.Append(solanago.NewAccountMeta(configAccount, false, false))
+		// Account 1 "allowed_offramp": Writable, Non-signer, Required
+		accounts__.Append(solanago.NewAccountMeta(allowedOfframpAccount, true, false))
+		// Account 2 "authority": Writable, Signer, Required
+		accounts__.Append(solanago.NewAccountMeta(authorityAccount, true, true))
+		// Account 3 "system_program": Read-only, Non-signer, Required
+		accounts__.Append(solanago.NewAccountMeta(systemProgramAccount, false, false))
+	}
+
+	// Create the instruction.
+	return solanago.NewInstruction(
+		ProgramID,
+		accounts__,
+		buf__.Bytes(),
+	), nil
+}
+
 // Builds a "upgrade_token_admin_registry" instruction.
 // Upgrades the Token Admin Registry from version 1 or 2 to the current version. //  // Anyone may invoke this method, as the upgrade has safe defaults for any new value, // and those can then be changed by the Token Admin Registry Admin via separate instructions. //  // # Arguments //  // * `ctx` - The context containing the accounts required for the upgrade.
 func NewUpgradeTokenAdminRegistryInstruction(
@@ -8919,6 +8974,148 @@ func UnmarshalUpdateSvmChainSelectorInstruction(buf []byte) (*UpdateSvmChainSele
 	return obj, nil
 }
 
+type UpgradeAllowedOfframpInstruction struct {
+	SourceChainSelector uint64             `json:"source_chain_selector"`
+	Offramp             solanago.PublicKey `json:"offramp"`
+
+	// Accounts:
+	Config                 solanago.PublicKey `json:"config"`
+	AllowedOfframp         solanago.PublicKey `json:"allowed_offramp"`
+	AllowedOfframpWritable bool               `json:"allowed_offramp_writable"`
+	Authority              solanago.PublicKey `json:"authority"`
+	AuthorityWritable      bool               `json:"authority_writable"`
+	AuthoritySigner        bool               `json:"authority_signer"`
+	SystemProgram          solanago.PublicKey `json:"system_program"`
+}
+
+func (obj *UpgradeAllowedOfframpInstruction) GetDiscriminator() []byte {
+	return Instruction_UpgradeAllowedOfframp[:]
+}
+
+// UnmarshalWithDecoder unmarshals the UpgradeAllowedOfframpInstruction from Borsh-encoded bytes prefixed with its discriminator.
+func (obj *UpgradeAllowedOfframpInstruction) UnmarshalWithDecoder(decoder *binary.Decoder) error {
+	var err error
+	// Read the discriminator and check it against the expected value:
+	discriminator, err := decoder.ReadDiscriminator()
+	if err != nil {
+		return fmt.Errorf("failed to read instruction discriminator for %s: %w", "UpgradeAllowedOfframpInstruction", err)
+	}
+	if discriminator != Instruction_UpgradeAllowedOfframp {
+		return fmt.Errorf("instruction discriminator mismatch for %s: expected %s, got %s", "UpgradeAllowedOfframpInstruction", Instruction_UpgradeAllowedOfframp, discriminator)
+	}
+	// Deserialize `SourceChainSelector`:
+	err = decoder.Decode(&obj.SourceChainSelector)
+	if err != nil {
+		return err
+	}
+	// Deserialize `Offramp`:
+	err = decoder.Decode(&obj.Offramp)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (obj *UpgradeAllowedOfframpInstruction) UnmarshalAccountIndices(buf []byte) ([]uint8, error) {
+	// UnmarshalAccountIndices decodes account indices from Borsh-encoded bytes
+	decoder := binary.NewBorshDecoder(buf)
+	indices := make([]uint8, 0)
+	index := uint8(0)
+	var err error
+	// Decode from config account index
+	index = uint8(0)
+	err = decoder.Decode(&index)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode %s account index: %w", "config", err)
+	}
+	indices = append(indices, index)
+	// Decode from allowed_offramp account index
+	index = uint8(0)
+	err = decoder.Decode(&index)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode %s account index: %w", "allowed_offramp", err)
+	}
+	indices = append(indices, index)
+	// Decode from authority account index
+	index = uint8(0)
+	err = decoder.Decode(&index)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode %s account index: %w", "authority", err)
+	}
+	indices = append(indices, index)
+	// Decode from system_program account index
+	index = uint8(0)
+	err = decoder.Decode(&index)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode %s account index: %w", "system_program", err)
+	}
+	indices = append(indices, index)
+	return indices, nil
+}
+
+func (obj *UpgradeAllowedOfframpInstruction) PopulateFromAccountIndices(indices []uint8, accountKeys []solanago.PublicKey) error {
+	// PopulateFromAccountIndices sets account public keys from indices and account keys array
+	if len(indices) != 4 {
+		return fmt.Errorf("mismatch between expected accounts (%d) and provided indices (%d)", 4, len(indices))
+	}
+	indexOffset := 0
+	// Set config account from index
+	if indices[indexOffset] >= uint8(len(accountKeys)) {
+		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "config", len(accountKeys)-1)
+	}
+	obj.Config = accountKeys[indices[indexOffset]]
+	indexOffset++
+	// Set allowed_offramp account from index
+	if indices[indexOffset] >= uint8(len(accountKeys)) {
+		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "allowed_offramp", len(accountKeys)-1)
+	}
+	obj.AllowedOfframp = accountKeys[indices[indexOffset]]
+	indexOffset++
+	// Set authority account from index
+	if indices[indexOffset] >= uint8(len(accountKeys)) {
+		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "authority", len(accountKeys)-1)
+	}
+	obj.Authority = accountKeys[indices[indexOffset]]
+	indexOffset++
+	// Set system_program account from index
+	if indices[indexOffset] >= uint8(len(accountKeys)) {
+		return fmt.Errorf("account index %d for %s is out of bounds (max: %d)", indices[indexOffset], "system_program", len(accountKeys)-1)
+	}
+	obj.SystemProgram = accountKeys[indices[indexOffset]]
+	indexOffset++
+	return nil
+}
+
+func (obj *UpgradeAllowedOfframpInstruction) GetAccountKeys() []solanago.PublicKey {
+	keys := make([]solanago.PublicKey, 0)
+	keys = append(keys, obj.Config)
+	keys = append(keys, obj.AllowedOfframp)
+	keys = append(keys, obj.Authority)
+	keys = append(keys, obj.SystemProgram)
+	return keys
+}
+
+// Unmarshal unmarshals the UpgradeAllowedOfframpInstruction from Borsh-encoded bytes prefixed with the discriminator.
+func (obj *UpgradeAllowedOfframpInstruction) Unmarshal(buf []byte) error {
+	var err error
+	err = obj.UnmarshalWithDecoder(binary.NewBorshDecoder(buf))
+	if err != nil {
+		return fmt.Errorf("error while unmarshaling UpgradeAllowedOfframpInstruction: %w", err)
+	}
+	return nil
+}
+
+// UnmarshalUpgradeAllowedOfframpInstruction unmarshals the instruction from Borsh-encoded bytes prefixed with the discriminator.
+func UnmarshalUpgradeAllowedOfframpInstruction(buf []byte) (*UpgradeAllowedOfframpInstruction, error) {
+	obj := new(UpgradeAllowedOfframpInstruction)
+	var err error
+	err = obj.Unmarshal(buf)
+	if err != nil {
+		return nil, err
+	}
+	return obj, nil
+}
+
 type UpgradeTokenAdminRegistryInstruction struct {
 
 	// Accounts:
@@ -10056,6 +10253,24 @@ func ParseInstruction(instructionData []byte, accountIndicesData []byte, account
 		err := instruction.UnmarshalWithDecoder(decoder)
 		if err != nil {
 			return nil, fmt.Errorf("failed to unmarshal instruction as UpdateSvmChainSelectorInstruction: %w", err)
+		}
+		if accountIndicesData != nil && len(accountIndicesData) > 0 {
+			indices, err := instruction.UnmarshalAccountIndices(accountIndicesData)
+			if err != nil {
+				return nil, fmt.Errorf("failed to unmarshal account indices: %w", err)
+			}
+			err = instruction.PopulateFromAccountIndices(indices, accountKeys)
+			if err != nil {
+				return nil, fmt.Errorf("failed to populate accounts: %w", err)
+			}
+		}
+		return instruction, nil
+	case Instruction_UpgradeAllowedOfframp:
+		instruction := new(UpgradeAllowedOfframpInstruction)
+		decoder := binary.NewBorshDecoder(instructionData)
+		err := instruction.UnmarshalWithDecoder(decoder)
+		if err != nil {
+			return nil, fmt.Errorf("failed to unmarshal instruction as UpgradeAllowedOfframpInstruction: %w", err)
 		}
 		if accountIndicesData != nil && len(accountIndicesData) > 0 {
 			indices, err := instruction.UnmarshalAccountIndices(accountIndicesData)

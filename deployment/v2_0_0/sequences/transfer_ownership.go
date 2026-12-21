@@ -155,11 +155,13 @@ func wrapOwnershipOp(
 // ownablePrograms indexes the ownership operations of every contract type v2 deploys.
 // Anything absent from this map is rejected with a clear error (see
 // unsupportedOwnershipTypeError), so the changeset never reports success while a program
-// silently stays with the deployer key. Two deliberate exclusions:
+// silently stays with the deployer key. Three deliberate exclusions:
 //
 //   - Token pools: pool ownership moves through the dedicated UpdateAuthorities flow
 //     (SolanaAdapter.UpdateAuthorities, CCTPChainAdapter.UpdateAuthorities), which also
 //     handles the rate-limit admins.
+//   - Admin roles other than the owner field: each entry moves only the program owner. The CCTP
+//     verifier allowlist and storage-location admins move with TransferCCTPPoolAuthorities.
 //   - MCMS programs (access controller, timelock, MCM accounts): they are shared 1.6
 //     infrastructure that v2 reuses, and their ownership is managed by the 1.6 transfer
 //     changesets (v1_6_0 transferAllMCMS/acceptAllMCMS), not by v2.
@@ -276,21 +278,47 @@ func (a *SolanaAdapter) SequenceTransferOwnershipViaMCMS() *cldf_ops.Sequence[de
 		})
 }
 
+// ShouldAcceptOwnershipWithTransferOwnership runs the accept in the transfer's proposal only when the
+// deployer is the current owner and the new owner signs in this environment: the deployer or a timelock in
+// this environment's datastore. An accept for another environment's timelock fails when this proposal
+// executes, so that environment runs deploy.AcceptOwnershipChangeset itself.
 func (a *SolanaAdapter) ShouldAcceptOwnershipWithTransferOwnership(e deployment.Environment, in deployops.TransferOwnershipPerChainInput) (bool, error) {
 	chain, ok := e.BlockChains.SolanaChains()[in.ChainSelector]
 	if !ok {
 		return false, fmt.Errorf("chain with selector %d not found in environment", in.ChainSelector)
 	}
-	if in.CurrentOwner == "" {
-		// deploy.TransferToTimelock leaves CurrentOwner unset; contracts handed over at
-		// deploy time are deployer-owned, so the accept step must run.
+	deployer := chain.Deployer().PublicKey()
+	// deploy.TransferToTimelock leaves CurrentOwner unset: contracts handed over at deploy time are deployer-owned.
+	if in.CurrentOwner != "" {
+		currentOwner, err := solana.PublicKeyFromBase58(in.CurrentOwner)
+		if err != nil {
+			return false, fmt.Errorf("failed to parse current owner %q for chain %d: %w", in.CurrentOwner, in.ChainSelector, err)
+		}
+		if currentOwner != deployer {
+			return false, nil
+		}
+	}
+	newOwner, err := solcommon.ParseOwnerAddress(in.ProposedOwner)
+	if err != nil {
+		return false, fmt.Errorf("failed to parse proposed owner %q for chain %d: %w", in.ProposedOwner, in.ChainSelector, err)
+	}
+	if newOwner == deployer {
 		return true, nil
 	}
-	currentOwner, err := solana.PublicKeyFromBase58(in.CurrentOwner)
-	if err != nil {
-		return false, fmt.Errorf("failed to parse current owner %q for chain %d: %w", in.CurrentOwner, in.ChainSelector, err)
+	timelocks := e.DataStore.Addresses().Filter(
+		cldf_datastore.AddressRefByChainSelector(in.ChainSelector),
+		cldf_datastore.AddressRefByType(cldf_datastore.ContractType(common_utils.RBACTimelock)),
+	)
+	for _, ref := range timelocks {
+		signer, err := solcommon.ParseOwnerAddress(ref.Address)
+		if err != nil {
+			return false, fmt.Errorf("failed to parse timelock address %q for chain %d: %w", ref.Address, in.ChainSelector, err)
+		}
+		if signer == newOwner {
+			return true, nil
+		}
 	}
-	return currentOwner == chain.Deployer().PublicKey(), nil
+	return false, nil
 }
 
 func (a *SolanaAdapter) SequenceAcceptOwnership() *cldf_ops.Sequence[deployops.TransferOwnershipPerChainInput, sequences.OnChainOutput, cldf_chain.BlockChains] {

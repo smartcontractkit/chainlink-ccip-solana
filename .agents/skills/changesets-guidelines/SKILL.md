@@ -32,6 +32,15 @@ Solana-specific rules that make it concrete in this repo.
    anything is sent.
 9. **Ships with tests and a rollback.** A run-twice test, a proposal-mode test, and a rollback or
    recovery path (a changeset or a documented input).
+10. **Few signing rounds.** Each MCMS proposal needs its own round of signatures, so a flow emits one
+    proposal per signer set. Every step that the same timelock must approve goes into that proposal,
+    ordered so that each operation's preconditions hold when it executes (for example transfers, then
+    accepts, then the admin updates that only the new owner can sign). Split a proposal only when a
+    step needs another signer set (another environment's timelock), or when an input is known only
+    after an earlier proposal executes. Within one changeset, do not split the batch ops into
+    several proposals. Across changesets, keep each changeset narrow (rule 4) and run them in one
+    durable pipeline input with `merge-proposals`, which combines their proposals in changeset
+    order.
 
 ## Shape of a changeset in this repo
 
@@ -139,6 +148,7 @@ read-only against that environment:
 - [ ] signer read on chain; direct vs MCMS decided by `ConfirmOrBatch`
 - [ ] each step skips when already applied; run-twice test exists
 - [ ] proposal-mode test exists
+- [ ] one proposal per signer set: steps the same timelock approves are not split across proposals
 - [ ] refs written are declared; cross-major refs kept; same-major superseded via `RemoteDelete`
 - [ ] pools not controlled by the deployer or the timelock rejected in verify
 - [ ] rollback or recovery path documented

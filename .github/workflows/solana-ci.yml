@@ -34,6 +34,7 @@ jobs:
       integration_tests: ${{ steps.filter.outputs.integration_tests }}
       devenv: ${{ steps.filter.outputs.devenv }}
       deployment: ${{ steps.filter.outputs.deployment }}
+      bindings: ${{ steps.filter.outputs.bindings }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@fbd0ab8f3e69293af611ebaee6363fc25e6d187d # v4.0.1
@@ -43,6 +44,7 @@ jobs:
           filters: |
             contracts:
               - 'contracts/**'
+              - 'devenv/images/solana-validator/**'
             pkg:
               - 'pkg/**'
               - 'internal/**'
@@ -61,6 +63,9 @@ jobs:
               - '.github/workflows/test-load-devenv.yaml'
             deployment:
               - 'deployment/**'
+            bindings:
+              - 'cmd/ccip-errors-gen/**'
+              - 'scripts/anchor-go-gen.sh'
 
   get_anchor_version:
     name: Get Anchor Version
@@ -268,7 +273,7 @@ jobs:
 
   verify-gobindings:
     needs: [detect-changes, contracts-build]
-    if: needs['detect-changes'].outputs.contracts == 'true'
+    if: needs['detect-changes'].outputs.contracts == 'true' || needs['detect-changes'].outputs.bindings == 'true'
     name: Verify gobindings up-to-date
     runs-on: ubuntu-latest
     steps:
@@ -357,6 +362,9 @@ jobs:
       - name: Download Go dependencies
         working-directory: integration-tests
         run: go mod download
+
+      - name: Build Solana validator image
+        run: make build-solana-validator-image
 
       # CTF handles validator lifecycle; mounts artifacts from contracts/target.
       - name: Run ${{ matrix.component.name }} integration tests
