@@ -108,7 +108,7 @@ To install `anchor-go` locally so that you can use the `anchor-go` command globa
 Programs are released by release-please as the `contracts` package, tagged `contracts/vX.Y.Z`. All programs share `[workspace.package] version` in `Cargo.toml`, which is the only line release-please bumps. `main` carries the last released version, with no `-dev` suffix.
 
 1. Merging `feat:`/`fix:` PRs that touch `contracts/` opens or updates a "chore: release contracts X.Y.Z" PR.
-2. The Release Please workflow runs `make contracts-release-sync` on the contracts release PR branch and pushes the result. It updates `Cargo.lock` and the version in `target/idl/*.json` and `target/types/*.ts`.
+2. The Release Please workflow runs `scripts/release-sync.sh` (the `make contracts-release-sync` target) on the contracts release PR branch and pushes the result. It updates `Cargo.lock` and the version in `target/idl/*.json` and `target/types/*.ts`.
 3. Merge the release PR. If the sync step fails, check out the PR branch, run `make contracts-release-sync`, then commit and push.
 4. The `contracts/vX.Y.Z` tag triggers `.github/workflows/contract-release.yml`, which checks the versions, builds each program with `scripts/verify_build.sh` and publishes the artifacts.
 
