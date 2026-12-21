@@ -15,6 +15,7 @@ cpi = ["no-entrypoint"]
 # `entrypoint!` omits its own 32KB bump allocator when this feature is enabled.
 custom-heap = []
 default = ["custom-heap"]
+staging = ["custom-heap", "ccip_common/staging", "ccip_router/staging"]
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "ccip_common/idl-build", "ccip_router/idl-build"]
 
 [dependencies]

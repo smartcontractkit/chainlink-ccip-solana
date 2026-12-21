@@ -134,6 +134,9 @@ pub const CHAIN_FAMILY_SELECTOR_CANTON: u32 = 0xdfafaf4b;
 // Duplicates the router ID to declare router accounts that must be visible from the common crate,
 // avoiding a circular dependency. This means this crate may only declare accounts that belong
 // to the router, and no other program.
+#[cfg(feature = "staging")]
+declare_id!("CcipytywGYcRMxcWAhNFaLsU1zjTyoUQzKNTauWS1wMa");
+#[cfg(not(feature = "staging"))]
 declare_id!("Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C");
 // null contract required for IDL + gobinding generation
 #[program]

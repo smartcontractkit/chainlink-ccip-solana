@@ -17,6 +17,9 @@ probing_bump_allocator::install_global_allocator!(
     anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
 );
 
+#[cfg(feature = "staging")]
+declare_id!("CCT6nSYaeRQQA44TpXWwbNNxu7tTJeDiSDsjvnSvrsy5");
+#[cfg(not(feature = "staging"))]
 declare_id!("CCiTPESGEevd7TBU8EGBKrcxuRq7jx3YtW6tPidnscaZ");
 
 mod error;

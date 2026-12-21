@@ -13,6 +13,7 @@ name = "base_token_pool"
 no-entrypoint = []
 cpi = ["no-entrypoint"]
 default = []
+staging = ["ccip_common/staging"]
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "rmn_remote/idl-build"]
 
 [dependencies]
