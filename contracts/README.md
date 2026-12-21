@@ -109,7 +109,7 @@ Programs are released by release-please as the `contracts` package, tagged `cont
 
 1. Merging `feat:`/`fix:` PRs that touch `contracts/` opens or updates a "chore: release contracts X.Y.Z" PR.
 2. The Release Please workflow runs `make contracts-release-sync` on the contracts release PR branch and pushes the result. It updates `Cargo.lock` and the version in `target/idl/*.json` and `target/types/*.ts`.
-3. Merge the release PR. If the sync step fails, run the Release Please workflow manually. As a fallback, check out the PR branch, run `make contracts-release-sync`, then commit and push.
+3. Merge the release PR. If the sync step fails, check out the PR branch, run `make contracts-release-sync`, then commit and push.
 4. The `contracts/vX.Y.Z` tag triggers `.github/workflows/contract-release.yml`, which checks the versions, builds each program with `scripts/verify_build.sh` and publishes the artifacts.
 
 ## Notes

@@ -3,7 +3,6 @@ name: Release Please
 on:
   push:
     branches: [ main ]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -38,11 +37,9 @@ jobs:
 
       # release-please only bumps the version in Cargo.toml. Run the sync script
       # on the contracts release PR branch so the PR merges ready to tag.
-      # release-please reports no PR when the PR body is unchanged, so a manual
-      # run looks up the open PR.
       - name: Find contracts release PR
         id: contracts-pr
-        if: steps.release.outputs.prs_created == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.release.outputs.prs_created == 'true'
         env:
           GH_TOKEN: ${{ steps.issue-github-token.outputs.access-token }}
         run: |
@@ -72,6 +69,8 @@ jobs:
       - name: Set up Rust
         if: steps.contracts-pr.outputs.branch != ''
         uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1
+        with:
+          cache: false
 
       - name: Sync contracts release files
         if: steps.contracts-pr.outputs.branch != ''
