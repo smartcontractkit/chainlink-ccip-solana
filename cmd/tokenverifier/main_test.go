@@ -73,8 +73,8 @@ func TestValidateConfig(t *testing.T) {
 	})
 
 	t.Run("unknown field", func(t *testing.T) {
-		err := validateAppConfig(t, validAppConfig+"\nattestation_api_timeoutt = \"3s\"\n")
-		require.ErrorContains(t, err, "attestation_api_timeoutt")
+		err := validateAppConfig(t, "attestation_api_timeoutt = \"3s\"\n"+validAppConfig)
+		require.ErrorContains(t, err, "undecoded keys: [attestation_api_timeoutt]")
 	})
 
 	t.Run("unknown verifier type", func(t *testing.T) {
