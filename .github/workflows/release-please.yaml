@@ -23,6 +23,7 @@ jobs:
       id-token: write
     outputs:
       contracts-branch: ${{ steps.contracts-pr.outputs.branch }}
+      contracts-sha: ${{ steps.contracts-pr.outputs.sha }}
     steps:
       - name: Issue GitHub Token
         id: issue-github-token
@@ -46,10 +47,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.issue-github-token.outputs.access-token }}
         run: |
-          branch=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
-            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | .headRefName' | head -n 1)
-          if [ -n "$branch" ]; then
-            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
+            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | "\(.headRefName) \(.headRefOid)"' | head -n 1)
+          if [ -n "$pr" ]; then
+            echo "branch=${pr% *}" >> "$GITHUB_OUTPUT"
+            echo "sha=${pr#* }" >> "$GITHUB_OUTPUT"
           else
             echo "No open contracts release PR found."
           fi
@@ -63,18 +65,13 @@ jobs:
     permissions:
       contents: read
     outputs:
-      base-sha: ${{ steps.base.outputs.sha }}
       changed: ${{ steps.sync.outputs.changed }}
     steps:
       - name: Check out contracts release PR
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.release-please.outputs.contracts-branch }}
+          ref: ${{ needs.release-please.outputs.contracts-sha }}
           persist-credentials: false
-
-      - name: Record base commit
-        id: base
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Check out sync script
         uses: actions/checkout@v5
@@ -129,7 +126,7 @@ jobs:
       - name: Check out base commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.contracts-sync.outputs.base-sha }}
+          ref: ${{ needs.release-please.outputs.contracts-sha }}
           token: ${{ steps.issue-github-token.outputs.access-token }}
 
       - name: Download sync patch
