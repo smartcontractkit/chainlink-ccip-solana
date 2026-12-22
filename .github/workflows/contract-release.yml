@@ -12,7 +12,6 @@ on:
       - "contracts/v*"
     branches:
       - main
-      - jade/staging-artifacts # temporary
 
 permissions:
   contents: read
