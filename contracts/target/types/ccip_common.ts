@@ -234,6 +234,11 @@ export type CcipCommon = {
       "code": 10033,
       "name": "invalidCantonAddress",
       "msg": "Invalid Canton address"
+    },
+    {
+      "code": 10034,
+      "name": "invalidStellarAddress",
+      "msg": "Invalid Stellar address"
     }
   ],
   "types": [
