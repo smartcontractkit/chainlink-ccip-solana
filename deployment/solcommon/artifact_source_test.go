@@ -10,10 +10,11 @@ func TestValidateReleaseTag(t *testing.T) {
 	for _, tag := range []string{
 		"v2.0.0", "v0.1.2", "v2.1.0-rc.1", "v2.1.1-staging",
 		"contracts/v2.0.0", "contracts/v0.1.2", "contracts/v2.1.0-rc.1", "contracts/v2.1.1-staging",
+		"latest", "latest-staging",
 	} {
 		require.NoError(t, ValidateReleaseTag(tag), tag)
 	}
-	for _, tag := range []string{"latest", "main", "2.0.0", "v2.0", "contracts/2.0.0", "contracts/v2.0", "b1241a47", ""} {
+	for _, tag := range []string{"contracts/latest", "main", "2.0.0", "v2.0", "contracts/2.0.0", "contracts/v2.0", "b1241a47", ""} {
 		require.Error(t, ValidateReleaseTag(tag), tag)
 	}
 }
@@ -86,8 +87,17 @@ func TestResolveArtifactSource(t *testing.T) {
 		require.Equal(t, "contracts/v2.0.0", release)
 	})
 
+	t.Run("the rolling release keeps its name", func(t *testing.T) {
+		for _, version := range []string{"latest", "latest-staging"} {
+			release, local, err := ResolveArtifactSource(version)
+			require.NoError(t, err)
+			require.False(t, local)
+			require.Equal(t, version, release)
+		}
+	})
+
 	t.Run("non-semver fails", func(t *testing.T) {
-		t.Setenv(ContractsReleaseEnvVar, "latest")
+		t.Setenv(ContractsReleaseEnvVar, "main")
 		_, _, err := ResolveArtifactSource()
 		require.Error(t, err)
 	})

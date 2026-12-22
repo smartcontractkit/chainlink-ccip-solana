@@ -128,6 +128,8 @@ Programs are released by release-please as the `contracts` package, tagged `cont
 
 To deploy the staging asset, add `-staging` to the version, for example `v2.2.0-staging`. Deployment does not register a verified build for it.
 
+Each push to `main` also replaces both assets on the `latest` prerelease. Use the versions `latest` and `latest-staging` to deploy unreleased code from `main` to a test environment. Mainnet accepts only pinned versions.
+
 ## Notes
 
 ### Usage

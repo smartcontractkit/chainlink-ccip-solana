@@ -44,6 +44,8 @@ type DownloadArtifactsOpts struct {
 	Release      string
 	Asset        string
 	PkgsDir      string // base directory for the local package cache; empty = use default
+	// NoCache always downloads, for a release whose assets change under one tag.
+	NoCache bool
 	// Verify, when set, must accept the extracted package before it is cached or
 	// returned. It runs on freshly downloaded packages and on cache hits; a cached
 	// package it rejects is discarded and downloaded again.
@@ -68,7 +70,7 @@ func DownloadArtifacts(ctx context.Context, in DownloadArtifactsOpts) (string, e
 	// Cache check: a package is only reused if it passes verification. Anything else
 	// (empty, partial, corrupt or from an older broken version) is discarded.
 	if _, statErr := os.Stat(destDir); statErr == nil {
-		if verifyErr := verifyPackage(in, destDir); verifyErr == nil {
+		if !in.NoCache && verifyPackage(in, destDir) == nil {
 			return destDir, nil
 		}
 		if err = os.RemoveAll(destDir); err != nil {

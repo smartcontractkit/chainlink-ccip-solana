@@ -473,6 +473,26 @@ func chainHasTimelock(refs []datastore.AddressRef, chainSelector uint64) bool {
 	return false
 }
 
+// StageLatestArtifacts stages the rolling "latest" release before an upgrade, because its version is
+// only known from the downloaded IDLs. It returns the pipeline version for the sequence: the staged
+// files, so that a push to main cannot change them mid-run. Any other version is returned unchanged.
+func StageLatestArtifacts(ctx context.Context, chain cldf_solana.Chain, pipelineVersion string) (string, error) {
+	if solcommon.IsLocalValidator(chain.URL) {
+		return pipelineVersion, nil
+	}
+	release, local, err := solcommon.ResolveArtifactSource(pipelineVersion)
+	if err != nil {
+		return "", err
+	}
+	if local || !solcommon.IsLatestRelease(release) {
+		return pipelineVersion, nil
+	}
+	if err = stageReleaseArtifacts(ctx, chain, release); err != nil {
+		return "", err
+	}
+	return solcommon.LocalArtifactsValue, nil
+}
+
 // stageUpgradeArtifacts stages the release artifacts of a real-network upgrade. The pipeline version
 // must equal the version the program's IDL declares.
 func stageUpgradeArtifacts(ctx context.Context, chain cldf_solana.Chain, programName, pipelineVersion string) error {
@@ -486,7 +506,7 @@ func stageUpgradeArtifacts(ctx context.Context, chain cldf_solana.Chain, program
 	if local {
 		return nil
 	}
-	if err = stageReleaseArtifacts(ctx, chain.ProgramsPath, release); err != nil {
+	if err = stageReleaseArtifacts(ctx, chain, release); err != nil {
 		return err
 	}
 	version, err := solcommon.ReleaseVersion(release)
