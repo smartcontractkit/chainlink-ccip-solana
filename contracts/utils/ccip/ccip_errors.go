@@ -384,6 +384,7 @@ const (
 	ResolutionPageCapacityExhausted_CcipCommonError
 	TooManyCcvs_CcipCommonError
 	InvalidCantonAddress_CcipCommonError
+	InvalidStellarAddress_CcipCommonError
 )
 
 // Code returns the custom error code from the ccip_common IDL.
@@ -457,6 +458,8 @@ func (value CcipCommonError) Code() uint32 {
 		return 10032
 	case InvalidCantonAddress_CcipCommonError:
 		return 10033
+	case InvalidStellarAddress_CcipCommonError:
+		return 10034
 	default:
 		return 0
 	}
@@ -532,6 +535,8 @@ func (value CcipCommonError) String() string {
 		return "TooManyCcvs"
 	case InvalidCantonAddress_CcipCommonError:
 		return "InvalidCantonAddress"
+	case InvalidStellarAddress_CcipCommonError:
+		return "InvalidStellarAddress"
 	default:
 		return ""
 	}

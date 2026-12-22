@@ -7,6 +7,7 @@ use anchor_spl::token_interface::{Mint, TokenAccount, TokenInterface};
 
 use base_token_pool::v2::{LockOrBurnInV2, LockOrBurnOutV2};
 use ccip_common::cpi::{get_verified_cpi_return_data, parse_verified_cpi_return_as};
+use ccip_common::dest_address::{validate_family_dest_address, DestAddressKind};
 use ccip_common::extra_args::GenericExtraArgsV3;
 use ccip_common::types::{CrossChainGas, ToTxData};
 use ccip_common::v1::CcipV1OnrampTokenAccounts;
@@ -20,6 +21,7 @@ use ccip_common::seed;
 use ethnum::U256;
 use fee_quoter::messages::TokenTransferAdditionalData;
 use fee_quoter::messages_v2::ValidatedTokenPriceV2;
+use fee_quoter::state_v2::DestChainV2 as FeeQuoterDestChainV2;
 
 use crate::context::{valid_version, MAX_CHAINSTATECCIPV2_V, MAX_CONFIG_V};
 use crate::error::CcipRouterError;
@@ -215,6 +217,10 @@ pub fn ccip_send_v2<'info>(
         performed_transfer,
         &extra_args,
         receipts.execution_gas_limit_sum,
+    )?;
+    validate_dest_addresses(
+        &msg,
+        chain_family_selector(&ctx.accounts.fee_quoter_dest_chain)?,
     )?;
     let encoded_message = msg
         .to_bytes()
@@ -502,6 +508,41 @@ fn interact_with_pool_v2(
     invoke_signed(&ix, &acc_infos, &[seeds])?;
 
     get_verified_cpi_return_data(pool_program, CcipRouterError::InvalidCpiReturnProgram)
+}
+
+/// Reads the destination chain family from the Fee Quoter's dest chain account.
+fn chain_family_selector(fee_quoter_dest_chain: &AccountInfo) -> Result<[u8; 4]> {
+    let data = fee_quoter_dest_chain.try_borrow_data()?;
+    let dest_chain = FeeQuoterDestChainV2::try_deserialize(&mut &data[..])?;
+    Ok(dest_chain.config.chain_family_selector)
+}
+
+/// Checks the built message's destination addresses, already normalized to the lane's width,
+/// against the destination family's own address rules where it has any (see
+/// `validate_family_dest_address`). The EVM OnRamp performs the width check only.
+///
+/// The receiver is checked even on a pure token transfer, where the router otherwise accepts an
+/// all-zero receiver: the Stellar OffRamp decodes the receiver of every message, so a zero one
+/// could never be executed.
+fn validate_dest_addresses(msg: &MessageV1, chain_family_selector: [u8; 4]) -> Result<()> {
+    validate_family_dest_address(
+        chain_family_selector,
+        DestAddressKind::Receiver,
+        &msg.receiver,
+    )?;
+    if let Some(token_transfer) = &msg.token_transfer {
+        validate_family_dest_address(
+            chain_family_selector,
+            DestAddressKind::DestToken,
+            &token_transfer.dest_token_address,
+        )?;
+        validate_family_dest_address(
+            chain_family_selector,
+            DestAddressKind::TokenReceiver,
+            &token_transfer.token_receiver,
+        )?;
+    }
+    Ok(())
 }
 
 pub(crate) fn build_message(
