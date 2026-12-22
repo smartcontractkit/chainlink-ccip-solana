@@ -401,7 +401,7 @@ fn consume_rate_limit(
 }
 
 /// Validates that a list of CCVs contains no duplicates.
-pub fn require_no_nulls_nor_duplicates<'a, I>(ccvs: I) -> Result<()>
+pub fn require_no_duplicates<'a, I>(ccvs: I) -> Result<()>
 where
     I: IntoIterator<Item = &'a Pubkey>,
 {
@@ -413,11 +413,6 @@ where
             CcipTokenPoolError::DuplicateCCVNotAllowed,
         );
     }
-
-    require!(
-        !seen.contains(&Pubkey::default()),
-        CcipTokenPoolError::CcvZeroAddressNotAllowed
-    );
 
     Ok(())
 }
@@ -536,5 +531,39 @@ mod tests {
                 .unwrap(),
             1_000_000
         );
+    }
+
+    fn pk(seed: u8) -> Pubkey {
+        Pubkey::new_from_array([seed; 32])
+    }
+
+    #[test]
+    fn ccv_list_accepts_the_include_defaults_marker() {
+        require_no_duplicates([Pubkey::default()].iter()).unwrap();
+        require_no_duplicates([pk(1), Pubkey::default()].iter()).unwrap();
+    }
+
+    #[test]
+    fn ccv_list_accepts_the_marker_in_a_threshold_list() {
+        let base = [pk(1)];
+        let threshold = [Pubkey::default()];
+        require_no_duplicates(base.iter().chain(threshold.iter())).unwrap();
+    }
+
+    #[test]
+    fn ccv_list_rejects_a_repeated_marker() {
+        let err = require_no_duplicates([Pubkey::default(), Pubkey::default()].iter()).unwrap_err();
+        assert_eq!(err, CcipTokenPoolError::DuplicateCCVNotAllowed.into());
+
+        let base = [Pubkey::default()];
+        let threshold = [pk(1), Pubkey::default()];
+        let err = require_no_duplicates(base.iter().chain(threshold.iter())).unwrap_err();
+        assert_eq!(err, CcipTokenPoolError::DuplicateCCVNotAllowed.into());
+    }
+
+    #[test]
+    fn ccv_list_rejects_duplicates() {
+        let err = require_no_duplicates([pk(1), pk(2), pk(1)].iter()).unwrap_err();
+        assert_eq!(err, CcipTokenPoolError::DuplicateCCVNotAllowed.into());
     }
 }

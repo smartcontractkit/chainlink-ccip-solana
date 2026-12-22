@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccip/deployment/fees"
+	"github.com/smartcontractkit/chainlink-deployments-framework/datastore"
 )
 
 func TestWithdrawAmountFor(t *testing.T) {
@@ -35,4 +36,14 @@ func TestWithdrawAmountFor(t *testing.T) {
 			require.Equal(t, tt.wantAmount, amount)
 		})
 	}
+}
+
+func TestFeeAggregatorSetterFor(t *testing.T) {
+	for _, contractType := range []string{"Router", "CommitteeVerifier", "CCTPVerifier", "LombardVerifier"} {
+		setter, err := feeAggregatorSetterFor(datastore.ContractType(contractType))
+		require.NoError(t, err, contractType)
+		require.NotNil(t, setter, contractType)
+	}
+	_, err := feeAggregatorSetterFor("Executor")
+	require.ErrorContains(t, err, `unsupported contract type "Executor" for fee aggregator: expected one of CCTPVerifier, CommitteeVerifier, LombardVerifier, Router`)
 }

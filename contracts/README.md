@@ -64,12 +64,11 @@ solana-keygen new -o id.json
 anchor test
 ```
 
-### Run GoLang tests (automatically tests against a local node)
+### Run Go contract tests
 
-Pre-requisites:
-
-- Have the `solana-test-validator` command installed
-- Run `anchor build` if there have been any changes to the program under test.
+1. Start Docker.
+2. Run `anchor build` in `contracts/` if the programs changed.
+3. From the repository root, build the validator image and run the tests.
 
 ```bash
 make go-tests-contracts

@@ -34,13 +34,19 @@ make anchor-go-gen
 
 # test contracts
 make rust-tests go-tests-contracts
+
+# run the Go integration suites
+make go-integration-tests
 ```
+
+Both Go test targets build the native Agave validator image with Docker.
+Before running individual tests with `go test`, run `make build-solana-validator-image` from the repository root once and again when the pinned version changes.
 
 The custom heap allocators have extra verification that is too slow for CI and is run by
 hand:
 
-- `probing-bump-allocator`, the non-reclaiming one installed in `ccip-router`,
-  `ccip-offramp` and `test-ccip-receiver`: `make miri-probing-bump` and
+- `probing-bump-allocator`, the non-reclaiming one installed in every production and
+  example program and in `test-ccip-receiver`: `make miri-probing-bump` and
   `make fuzz-probing-bump`. See
   [`contracts/crates/probing-bump-allocator/README.md`](contracts/crates/probing-bump-allocator/README.md).
 - `suffix-eater-allocator`, the reclaiming alternative, kept for comparison:

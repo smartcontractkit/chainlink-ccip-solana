@@ -79,14 +79,14 @@ pub trait Admin {
 
     fn add_offramp(
         &self,
-        _ctx: Context<AddOfframp>,
+        ctx: Context<AddOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()>;
 
     fn remove_offramp(
         &self,
-        _ctx: Context<RemoveOfframp>,
+        ctx: Context<RemoveOfframp>,
         source_chain_selector: u64,
         offramp: Pubkey,
     ) -> Result<()>;

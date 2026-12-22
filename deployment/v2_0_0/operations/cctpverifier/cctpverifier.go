@@ -135,6 +135,13 @@ type AcceptOwnershipParams struct {
 	ProposedOwner solana.PublicKey
 }
 
+// AcceptStorageLocationAdminParams carries the program and optionally the proposed storage location
+// admin, with the same meaning as AcceptOwnershipParams.ProposedOwner.
+type AcceptStorageLocationAdminParams struct {
+	CctpVerifier                 solana.PublicKey
+	ProposedStorageLocationAdmin solana.PublicKey
+}
+
 type TransferStorageLocationAdminParams struct {
 	CctpVerifier                 solana.PublicKey
 	ProposedStorageLocationAdmin solana.PublicKey
@@ -225,8 +232,11 @@ var SetFeeAggregator = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("fee aggregator is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
-		if err == nil && cfg.FeeAggregator == input.FeeAggregator {
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, err
+		}
+		if cfg.FeeAggregator == input.FeeAggregator {
 			b.Logger.Infow("CCTP verifier fee aggregator already set, skipping",
 				"program", input.CctpVerifier.String(), "feeAggregator", input.FeeAggregator.String())
 			return sequences.OnChainOutput{}, nil
@@ -256,7 +266,7 @@ var SetAllowedFinalityConfig = operations.NewOperation(
 			return sequences.OnChainOutput{}, err
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err == nil && cfg.AllowedFinalityConfig == input.Finality {
 			b.Logger.Infow("CCTP verifier allowed finality config already set, skipping",
 				"program", input.CctpVerifier.String())
@@ -293,7 +303,7 @@ var SetFastFinalityBps = operations.NewOperation(
 			return sequences.OnChainOutput{}, fmt.Errorf("fast finality bps %d exceeds the maximum of %d", input.FastFinalityBps, MaxFastFinalityBps)
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
 		if err == nil && cfg.FastFinalityBps == input.FastFinalityBps {
 			b.Logger.Infow("CCTP verifier fast finality bps already set, skipping",
 				"program", input.CctpVerifier.String(), "bps", input.FastFinalityBps)
@@ -327,8 +337,11 @@ var SetAllowlistAdmin = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("allowlist admin is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
-		if err == nil && cfg.AllowlistAdmin == input.AllowlistAdmin {
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, err
+		}
+		if cfg.AllowlistAdmin == input.AllowlistAdmin {
 			b.Logger.Infow("CCTP verifier allowlist admin already set, skipping",
 				"program", input.CctpVerifier.String(), "allowlistAdmin", input.AllowlistAdmin.String())
 			return sequences.OnChainOutput{}, nil
@@ -590,8 +603,11 @@ var TransferOwnership = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("proposed owner is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
-		if err == nil && (cfg.Owner == input.ProposedOwner || cfg.ProposedOwner == input.ProposedOwner) {
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, err
+		}
+		if cfg.Owner == input.ProposedOwner || cfg.ProposedOwner == input.ProposedOwner {
 			b.Logger.Infow("CCTP verifier ownership already transferred or proposed, skipping",
 				"program", input.CctpVerifier.String(), "proposedOwner", input.ProposedOwner.String())
 			return sequences.OnChainOutput{}, nil
@@ -625,7 +641,17 @@ var AcceptOwnership = operations.NewOperation(
 		}
 
 		authority := input.ProposedOwner
-		if authority.IsZero() {
+		if !authority.IsZero() {
+			current, err := resolveAuthority(b.GetContext(), chain, input.CctpVerifier, ownerOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if current == authority {
+				b.Logger.Infow("CCTP verifier ownership already accepted, skipping",
+					"program", input.CctpVerifier.String(), "authority", authority.String())
+				return sequences.OnChainOutput{}, nil
+			}
+		} else {
 			accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedOwnerOf)
 			if err != nil {
 				return sequences.OnChainOutput{}, err
@@ -667,9 +693,12 @@ var TransferStorageLocationAdmin = operations.NewOperation(
 			return sequences.OnChainOutput{}, errors.New("proposed storage location admin is required")
 		}
 
-		cfg, err := readConfig(b.GetContext(), chain, input.CctpVerifier)
-		if err == nil && (cfg.StorageLocationAdmin == input.ProposedStorageLocationAdmin ||
-			cfg.ProposedStorageLocationAdmin == input.ProposedStorageLocationAdmin) {
+		cfg, err := GetConfig(b.GetContext(), chain, input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, err
+		}
+		if cfg.StorageLocationAdmin == input.ProposedStorageLocationAdmin ||
+			cfg.ProposedStorageLocationAdmin == input.ProposedStorageLocationAdmin {
 			b.Logger.Infow("CCTP verifier storage location admin already transferred or proposed, skipping",
 				"program", input.CctpVerifier.String())
 			return sequences.OnChainOutput{}, nil
@@ -694,27 +723,49 @@ var AcceptStorageLocationAdmin = operations.NewOperation(
 	"cctp-verifier:accept-storage-location-admin",
 	Version,
 	"Accepts a pending CCTP verifier storage location admin transfer",
-	func(b operations.Bundle, chain cldf_solana.Chain, input Params) (sequences.OnChainOutput, error) {
+	func(b operations.Bundle, chain cldf_solana.Chain, input AcceptStorageLocationAdminParams) (sequences.OnChainOutput, error) {
 		if err := requireProgram(chain, input.CctpVerifier); err != nil {
 			return sequences.OnChainOutput{}, err
 		}
 
-		accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedStorageLocationAdminOf)
-		if err != nil {
-			return sequences.OnChainOutput{}, err
+		authority := input.ProposedStorageLocationAdmin
+		if !authority.IsZero() {
+			current, err := resolveAuthority(b.GetContext(), chain, input.CctpVerifier, storageLocationAdminOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if current == authority {
+				b.Logger.Infow("CCTP verifier storage location admin already accepted, skipping",
+					"program", input.CctpVerifier.String(), "authority", authority.String())
+				return sequences.OnChainOutput{}, nil
+			}
+		} else {
+			accounts, err := configAccounts(b.GetContext(), chain, input.CctpVerifier, proposedStorageLocationAdminOf)
+			if err != nil {
+				return sequences.OnChainOutput{}, err
+			}
+			if accounts.authority.IsZero() {
+				b.Logger.Infow("CCTP verifier has no pending storage location admin transfer, skipping",
+					"program", input.CctpVerifier.String())
+				return sequences.OnChainOutput{}, nil
+			}
+			authority = accounts.authority
 		}
-		if accounts.authority.IsZero() {
-			b.Logger.Infow("CCTP verifier has no pending storage location admin transfer, skipping",
-				"program", input.CctpVerifier.String())
-			return sequences.OnChainOutput{}, nil
+		configPDA, _, err := state.FindCVConfigPDA(input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("derive verifier config PDA: %w", err)
+		}
+		eventAuthority, _, err := state.FindEventAuthorityPDA(input.CctpVerifier)
+		if err != nil {
+			return sequences.OnChainOutput{}, fmt.Errorf("derive verifier event authority PDA: %w", err)
 		}
 		instruction, err := cctp_token_pool.NewAcceptVerifierStorageLocationAdminInstruction(
-			accounts.config, accounts.authority, accounts.eventAuthority, input.CctpVerifier,
+			configPDA, authority, eventAuthority, input.CctpVerifier,
 		)
 		if err != nil {
 			return sequences.OnChainOutput{}, fmt.Errorf("build accept_verifier_storage_location_admin instruction: %w", err)
 		}
-		return solcommon.ConfirmOrBatch(chain, accounts.authority, []solana.Instruction{instruction}, input.CctpVerifier, ContractType.String())
+		return solcommon.ConfirmOrBatch(chain, authority, []solana.Instruction{instruction}, input.CctpVerifier, ContractType.String())
 	},
 )
 
@@ -783,7 +834,8 @@ func resolveAuthority(ctx context.Context, chain cldf_solana.Chain, program sola
 	return solcommon.ConfigAuthority(ctx, chain, program, configPDA, cctp_token_pool.ParseAccount_Config, func(c *cctp_token_pool.Config) solana.PublicKey { return pick(*c) })
 }
 
-func readConfig(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (cctp_token_pool.Config, error) {
+// GetConfig reads the verifier config. It fails before the verifier is initialized.
+func GetConfig(ctx context.Context, chain cldf_solana.Chain, program solana.PublicKey) (cctp_token_pool.Config, error) {
 	configPDA, _, err := state.FindCVConfigPDA(program)
 	if err != nil {
 		return cctp_token_pool.Config{}, fmt.Errorf("derive verifier config PDA: %w", err)

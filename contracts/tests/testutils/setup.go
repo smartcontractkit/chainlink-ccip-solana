@@ -236,10 +236,18 @@ type TestEnvBuilder struct {
 	withReceiver      bool
 	withTrafficConfig bool
 	withCCTPv2        bool
+
+	preloadedAccounts []PreloadedAccount
 }
 
 func NewTestEnv(t *testing.T) *TestEnvBuilder {
 	return &TestEnvBuilder{t: t}
+}
+
+// WithPreloadedAccounts loads the given accounts into the validator at start.
+func (b *TestEnvBuilder) WithPreloadedAccounts(accounts ...PreloadedAccount) *TestEnvBuilder {
+	b.preloadedAccounts = append(b.preloadedAccounts, accounts...)
+	return b
 }
 
 func (b *TestEnvBuilder) WithTokens() *TestEnvBuilder {
@@ -311,7 +319,7 @@ func (b *TestEnvBuilder) Build() *TestEnv {
 	ctx := t.Context()
 
 	// Deploy all programs and create RPC client
-	rpcURL := startValidator(t, PathToAnchorConfig, Admin)
+	rpcURL := startValidator(t, PathToAnchorConfig, Admin, b.preloadedAccounts...)
 	client := rpc.New(rpcURL)
 
 	nonceEvmPDA, err := state.FindNoncePDA(config.EvmChainSelector, User.PublicKey(), config.CcipRouterProgram)
