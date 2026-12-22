@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math/big"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,9 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zapcore"
 
-	"github.com/smartcontractkit/chainlink-common/pkg/logger"
-
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/v2_0_0/fee_quoter"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
@@ -96,12 +96,9 @@ func testMintAccount(decimals uint8) *rpc.Account {
 type fakeFeeQuoterRPC struct {
 	mu sync.Mutex
 
-	accounts map[solana.PublicKey]*rpc.Account
-	// programAccounts maps an Anchor discriminator to the addresses returned
-	// by getProgramAccounts.
+	accounts        map[solana.PublicKey]*rpc.Account
 	programAccounts map[[8]byte][]solana.PublicKey
-	// observations maps a chain selector to the observe_dest_chain_v2 return value.
-	// A missing selector makes the simulation fail on chain.
+	// A selector with no observation makes the simulation fail on chain.
 	observations map[uint64]*fee_quoter.FeeQuoterDestChainV2Observation
 
 	requested []solana.PublicKey
@@ -109,9 +106,12 @@ type fakeFeeQuoterRPC struct {
 	err       error
 	// simErr makes only the simulation fail at the RPC layer.
 	simErr error
+	// simDelay keeps each simulation open, so that the test can count the parallel calls.
+	simDelay    time.Duration
+	inFlight    atomic.Int32
+	maxInFlight atomic.Int32
 }
 
-// simulatedObserve records one observe_dest_chain_v2 simulation.
 type simulatedObserve struct {
 	programID solana.PublicKey
 	payer     solana.PublicKey
@@ -128,6 +128,16 @@ func newFakeFeeQuoterRPC() *fakeFeeQuoterRPC {
 }
 
 func (f *fakeFeeQuoterRPC) SimulateTransactionWithOpts(_ context.Context, tx *solana.Transaction, _ *rpc.SimulateTransactionOpts) (*rpc.SimulateTransactionResponse, error) {
+	n := f.inFlight.Add(1)
+	defer f.inFlight.Add(-1)
+	for {
+		m := f.maxInFlight.Load()
+		if n <= m || f.maxInFlight.CompareAndSwap(m, n) {
+			break
+		}
+	}
+	time.Sleep(f.simDelay)
+
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := errors.Join(f.err, f.simErr); err != nil {
@@ -348,6 +358,39 @@ func TestSolanaFeeQuoterReaderObserveDestChainV2FailsSkipsChain(t *testing.T) {
 	fields := skipped[0].ContextMap()
 	require.Equal(t, uint64(testDestSelectorUnpriced), fields["chainSelector"])
 	require.Contains(t, fields["error"], "AccountNotInitialized")
+}
+
+func TestSolanaFeeQuoterReaderObservesChainsInParallel(t *testing.T) {
+	reader, fake, programID, _, _ := newTestFeeQuoterEnv(t)
+	fake.simDelay = 10 * time.Millisecond
+	// Replace the two default chains with 3 * observeConcurrency chains. The fifth chain has no observation.
+	fake.programAccounts[fee_quoter.Account_DestChainV2] = nil
+	var want []protocol.ChainSelector
+	for i := range uint64(3 * observeConcurrency) {
+		selector := 1000 + i
+		pda, _, err := state.FindFqDestChainV2PDA(selector, programID)
+		require.NoError(t, err)
+		fake.accounts[pda] = testDestChainV2Account(t, selector)
+		fake.programAccounts[fee_quoter.Account_DestChainV2] = append(fake.programAccounts[fee_quoter.Account_DestChainV2], pda)
+		if i == 4 {
+			continue
+		}
+		fake.observations[selector] = testObservation(t, selector, big.NewInt(int64(selector)), time.Now().Unix())
+		want = append(want, protocol.ChainSelector(selector))
+	}
+
+	fqState, err := reader.GetFQState(context.Background())
+	require.NoError(t, err)
+
+	// The result keeps the scan order and leaves out the failed chain.
+	require.Equal(t, want, fqState.DestinationChains)
+	require.Len(t, fqState.GasPrices, len(want))
+	for _, selector := range want {
+		require.Equal(t, new(big.Int).SetUint64(uint64(selector)), fqState.GasPrices[selector].USDGasPrice.ExecutionFee.ToInt())
+	}
+	peak := fake.maxInFlight.Load()
+	require.Greater(t, peak, int32(1), "the simulations run in parallel")
+	require.LessOrEqual(t, peak, int32(observeConcurrency))
 }
 
 func TestSolanaFeeQuoterReaderBadBillingTokenConfigSkipsToken(t *testing.T) {

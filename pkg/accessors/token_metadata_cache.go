@@ -6,8 +6,7 @@ import (
 	"github.com/gagliardetto/solana-go"
 )
 
-// TokenMetadataCache holds token decimals keyed by mint. Mint decimals never
-// change, so each is read once. The Fee Quoter reader and writer share one.
+// TokenMetadataCache holds the decimals of each mint. Mint decimals do not change.
 type TokenMetadataCache struct {
 	mu       sync.Mutex
 	decimals map[solana.PublicKey]uint8

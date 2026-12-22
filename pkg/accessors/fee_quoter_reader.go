@@ -11,11 +11,11 @@ import (
 
 	"github.com/gagliardetto/solana-go"
 	"github.com/gagliardetto/solana-go/rpc"
-
-	"github.com/smartcontractkit/chainlink-common/pkg/logger"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/v2_0_0/fee_quoter"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
@@ -25,13 +25,15 @@ import (
 )
 
 const (
-	// packedGasPriceBits is Internal.GAS_PRICE_BITS in the EVM fee quoter. The Solana
-	// fee quoter uses the same layout: DA in the high bits, execution in the low bits.
+	// packedGasPriceBits is the PackedPrice split in the Fee Quoter program: fee-quoter/src/instructions/v1/public.rs.
 	packedGasPriceBits = 112
 	// usdPrecisionDecimals is the precision of the USD prices (1e18).
 	usdPrecisionDecimals = 18
 	// splMintDecimalsOffset is the offset of the decimals byte in the SPL mint layout.
 	splMintDecimalsOffset = 44
+
+	// TODO: get observeConcurrency from the pricer service config.
+	observeConcurrency = 8
 )
 
 var (
@@ -39,11 +41,9 @@ var (
 	_ feeQuoterRPC                = (*solanarpc.Client)(nil)
 )
 
-// errObserveFailed marks an observe_dest_chain_v2 failure for one destination chain.
-// The reader skips that chain. An RPC failure does not have this mark.
+// errObserveFailed marks a failure for one chain. The reader skips that chain.
 var errObserveFailed = errors.New("observe_dest_chain_v2 failed")
 
-// feeQuoterRPC is the RPC surface the Fee Quoter reader needs.
 type feeQuoterRPC interface {
 	solanarpc.AccountReader
 	solanarpc.Simulator
@@ -61,10 +61,8 @@ type SolanaFeeQuoterReader struct {
 	self []solana.PublicKey
 }
 
-// SetServiceAddresses sets the service keys that GetFQState checks against the
-// allowed price updater PDAs. The first key is also the fee payer of the
-// read-only simulations, because Solana rejects an unfunded payer even when
-// SigVerify is false. // TODO set this in the accessor factory with the transmitter key
+// SetServiceAddresses sets the service keys. The first key is the fee payer of the simulations.
+// TODO: set it in the accessor factory with the transmitter key.
 func (f *SolanaFeeQuoterReader) SetServiceAddresses(self []solana.PublicKey) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -74,12 +72,12 @@ func (f *SolanaFeeQuoterReader) SetServiceAddresses(self []solana.PublicKey) {
 // ReaderOption configures a SolanaFeeQuoterReader.
 type ReaderOption func(*SolanaFeeQuoterReader)
 
-// WithReaderTokenCache makes the reader use a token metadata cache shared with other components.
+// WithReaderTokenCache sets a shared token metadata cache.
 func WithReaderTokenCache(cache *TokenMetadataCache) ReaderOption {
 	return func(f *SolanaFeeQuoterReader) { f.tokens = cache }
 }
 
-// NewSolanaFeeQuoterReader creates a Fee Quoter reader. It does not call the chain.
+// NewSolanaFeeQuoterReader creates a Fee Quoter reader.
 func NewSolanaFeeQuoterReader(lggr logger.Logger, rpcClient feeQuoterRPC, programID solana.PublicKey, opts ...ReaderOption) (*SolanaFeeQuoterReader, error) {
 	if lggr == nil {
 		return nil, errors.New("logger is nil")
@@ -99,12 +97,7 @@ func NewSolanaFeeQuoterReader(lggr logger.Logger, rpcClient feeQuoterRPC, progra
 	return f, nil
 }
 
-// GetFQState reads the Fee Quoter config, all billing token configs, and the
-// gas price of each 2.0 destination chain, then the mint decimals of the billing
-// tokens. It also checks whether any service address is a registered price updater.
-//
-// The gas price comes from the observe_dest_chain_v2 view, so the program
-// decides which account holds the live gas price.
+// GetFQState reads the fee tokens, the 2.0 destination chains, their prices and the price updater status.
 func (f *SolanaFeeQuoterReader) GetFQState(ctx context.Context) (protocol.FQState, error) {
 	if err := f.checkConfig(ctx); err != nil {
 		return protocol.FQState{}, err
@@ -130,9 +123,7 @@ func (f *SolanaFeeQuoterReader) GetFQState(ctx context.Context) (protocol.FQStat
 	}, nil
 }
 
-// readFeeTokens reads all billing token configs and the mint decimals of their
-// tokens. It returns each fee token that it can read, and the price of each token that has one.
-// If the reader cannot parse a config or read a mint, it logs the failure and leaves the token out.
+// readFeeTokens reads the billing token configs and their mint decimals. It logs and skips a token with bad data.
 // The 1.6 accessor also skips a token with bad data: chainlink-solana/pkg/solana/ccip/chainaccessor/solana_accessor.go:659.
 func (f *SolanaFeeQuoterReader) readFeeTokens(ctx context.Context) ([]protocol.FeeToken, map[string]protocol.FeeTokenPrice, error) {
 	wrappers, err := scanProgramAccounts(ctx, f, fee_quoter.Account_BillingTokenConfigWrapper,
@@ -160,7 +151,7 @@ func (f *SolanaFeeQuoterReader) readFeeTokens(ctx context.Context) ([]protocol.F
 		}
 		address := protocol.UnknownAddress(mint.Bytes())
 		tokens = append(tokens, protocol.FeeToken{Address: address, Decimals: mintDecimal})
-		// A zero timestamp means that the token has no price on chain.
+		// A zero timestamp means no price on chain.
 		if price.Timestamp == 0 {
 			continue
 		}
@@ -172,10 +163,7 @@ func (f *SolanaFeeQuoterReader) readFeeTokens(ctx context.Context) ([]protocol.F
 	return tokens, prices, nil
 }
 
-// readGasPrices lists the 2.0 destination chains, then reads the gas price of each
-// one with the observe_dest_chain_v2 view (contracts/programs/fee-quoter/src/instructions_v2/observe.rs:79).
-// It returns each destination chain that it can observe, and the gas price of each chain that has one.
-// If the view fails for a chain, the reader logs the failure and leaves the chain out.
+// readGasPrices reads the gas price of each 2.0 destination chain. It logs and skips a chain that it cannot observe.
 // The 1.6 accessor also skips a chain with bad data: chainlink-solana/pkg/solana/ccip/chainaccessor/solana_accessor.go:578.
 func (f *SolanaFeeQuoterReader) readGasPrices(ctx context.Context) ([]protocol.ChainSelector, map[protocol.ChainSelector]protocol.GasTokenPrice, error) {
 	destChainsV2, err := scanProgramAccounts(ctx, f, fee_quoter.Account_DestChainV2,
@@ -183,29 +171,66 @@ func (f *SolanaFeeQuoterReader) readGasPrices(ctx context.Context) ([]protocol.C
 	if err != nil {
 		return nil, nil, err
 	}
-	selectors := make([]protocol.ChainSelector, 0, len(destChainsV2))
-	prices := make(map[protocol.ChainSelector]protocol.GasTokenPrice, len(destChainsV2))
 	if len(destChainsV2) == 0 {
-		return selectors, prices, nil
+		return []protocol.ChainSelector{}, map[protocol.ChainSelector]protocol.GasTokenPrice{}, nil
 	}
 	payer, err := f.simulationFeePayer()
 	if err != nil {
 		return nil, nil, err
 	}
+	observations, err := f.observeDestChainsV2(ctx, payer, destChainsV2)
+	if err != nil {
+		return nil, nil, err
+	}
+	selectors, prices := gasPricesFromObservations(destChainsV2, observations)
+	return selectors, prices, nil
+}
 
-	for _, destChain := range destChainsV2 {
-		observation, err := f.observeDestChainV2(ctx, payer, destChain.ChainSelector)
-		if errors.Is(err, errObserveFailed) {
-			f.lggr.Errorw("Skipping destination chain: cannot read its gas price",
-				"chainSelector", destChain.ChainSelector, "error", err)
+// observeDestChainsV2 runs up to observeConcurrency simulations at the same time.
+// A nil item is a skipped chain. An RPC failure stops all simulations.
+func (f *SolanaFeeQuoterReader) observeDestChainsV2(
+	ctx context.Context,
+	payer solana.PublicKey,
+	destChains []*fee_quoter.DestChainV2,
+) ([]*fee_quoter.FeeQuoterDestChainV2Observation, error) {
+	// Each goroutine writes only its own index.
+	observations := make([]*fee_quoter.FeeQuoterDestChainV2Observation, len(destChains))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(observeConcurrency)
+	for i, destChain := range destChains {
+		group.Go(func() error {
+			observation, err := f.observeDestChainV2(groupCtx, payer, destChain.ChainSelector)
+			if errors.Is(err, errObserveFailed) {
+				f.lggr.Errorw("Skipping destination chain: cannot read its gas price",
+					"chainSelector", destChain.ChainSelector, "error", err)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			observations[i] = observation
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return observations, nil
+}
+
+// gasPricesFromObservations leaves out the skipped chains and the gas prices with a zero timestamp.
+func gasPricesFromObservations(
+	destChains []*fee_quoter.DestChainV2,
+	observations []*fee_quoter.FeeQuoterDestChainV2Observation,
+) ([]protocol.ChainSelector, map[protocol.ChainSelector]protocol.GasTokenPrice) {
+	selectors := make([]protocol.ChainSelector, 0, len(destChains))
+	prices := make(map[protocol.ChainSelector]protocol.GasTokenPrice, len(destChains))
+	for i, observation := range observations {
+		if observation == nil {
 			continue
 		}
-		if err != nil {
-			return nil, nil, err
-		}
-		selector := protocol.ChainSelector(destChain.ChainSelector)
+		selector := protocol.ChainSelector(destChains[i].ChainSelector)
 		selectors = append(selectors, selector)
-		// A zero timestamp means that the chain has no gas price on chain.
 		gas := observation.UsdPerUnitGas
 		if gas.Timestamp == 0 {
 			continue
@@ -215,11 +240,10 @@ func (f *SolanaFeeQuoterReader) readGasPrices(ctx context.Context) ([]protocol.C
 			UpdatedAt:   time.Unix(gas.Timestamp, 0),
 		}
 	}
-	return selectors, prices, nil
+	return selectors, prices
 }
 
-// scanProgramAccounts reads all program accounts with the given discriminator and
-// parses each one. It skips the accounts that the RPC does not return.
+// scanProgramAccounts reads and parses the program accounts with the discriminator.
 // It logs and skips the accounts that it cannot parse, as the 1.6 accessor does.
 func scanProgramAccounts[T any](
 	ctx context.Context,
@@ -248,7 +272,7 @@ func scanProgramAccounts[T any](
 	return out, nil
 }
 
-// simulationFeePayer returns the first service address. A simulation needs a funded fee payer otherwise simulation will fail during the lamport balance check.
+// simulationFeePayer returns the first service address. Solana rejects a simulation with an unfunded fee payer.
 func (f *SolanaFeeQuoterReader) simulationFeePayer() (solana.PublicKey, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -258,7 +282,7 @@ func (f *SolanaFeeQuoterReader) simulationFeePayer() (solana.PublicKey, error) {
 	return f.self[0], nil
 }
 
-// observeDestChainV2 simulates the observe_dest_chain_v2 view for one destination chain.
+// observeDestChainV2 simulates the observe_dest_chain_v2 view. The program selects the account with the live gas price.
 func (f *SolanaFeeQuoterReader) observeDestChainV2(ctx context.Context, payer solana.PublicKey, selector uint64) (*fee_quoter.FeeQuoterDestChainV2Observation, error) {
 	destChainV2, _, err := state.FindFqDestChainV2PDA(selector, f.programID)
 	if err != nil {
@@ -289,7 +313,6 @@ func (f *SolanaFeeQuoterReader) observeDestChainV2(ctx context.Context, payer so
 		return nil, fmt.Errorf("simulate observe_dest_chain_v2 for %d: empty response", selector)
 	}
 	if res.Value.Err != nil {
-		// The logs carry the on-chain error, for example a missing dest_chain account.
 		return nil, fmt.Errorf("%w for %d: %v, logs: %q", errObserveFailed, selector, res.Value.Err, res.Value.Logs)
 	}
 	observation, err := common.ExtractAnchorTypedReturnValue[fee_quoter.FeeQuoterDestChainV2Observation](
@@ -300,7 +323,7 @@ func (f *SolanaFeeQuoterReader) observeDestChainV2(ctx context.Context, payer so
 	return observation, nil
 }
 
-// checkConfig fails fast when the program has no initialized Fee Quoter config.
+// checkConfig fails when the Fee Quoter config is missing or bad.
 func (f *SolanaFeeQuoterReader) checkConfig(ctx context.Context) error {
 	pda, _, err := state.FindFqConfigPDA(f.programID)
 	if err != nil {
@@ -319,8 +342,7 @@ func (f *SolanaFeeQuoterReader) checkConfig(ctx context.Context) error {
 	return nil
 }
 
-// serviceAuthorized reports whether one of the service addresses is registered
-// as a price updater: the marker PDA exists and the program owns it.
+// serviceAuthorized reports whether a service address has a price updater PDA that the program owns.
 func (f *SolanaFeeQuoterReader) serviceAuthorized(ctx context.Context) (bool, error) {
 	f.mu.Lock()
 	self := slices.Clone(f.self)
@@ -342,9 +364,7 @@ func (f *SolanaFeeQuoterReader) serviceAuthorized(ctx context.Context) (bool, er
 	return false, nil
 }
 
-// mintDecimals returns the decimals of the given mints. It reads only the
-// mints that are not in the cache, in batches, and adds them to the cache.
-// It logs and leaves out a mint that it cannot read. An RPC failure is an error.
+// mintDecimals reads the mints that are not in the cache. It logs and skips a mint that it cannot read.
 func (f *SolanaFeeQuoterReader) mintDecimals(ctx context.Context, mints []solana.PublicKey) (map[solana.PublicKey]uint8, error) {
 	out := make(map[solana.PublicKey]uint8, len(mints))
 	missing := make([]solana.PublicKey, 0, len(mints))
@@ -388,15 +408,13 @@ func splMintDecimals(mint solana.PublicKey, account *rpc.Account) (uint8, error)
 	return data[splMintDecimalsOffset], nil
 }
 
-// onChainTokenPriceToUSDPerWholeToken converts USD per 1e18 smallest units (1e18
-// precision) to USD per whole token (1e18 precision): price * 10^decimals / 1e18.
+// onChainTokenPriceToUSDPerWholeToken returns price * 10^decimals / 1e18.
 func onChainTokenPriceToUSDPerWholeToken(value [28]uint8, decimals uint8) *protocol.USDPerWholeToken {
 	scaled := new(big.Int).Mul(new(big.Int).SetBytes(value[:]), pow10(uint(decimals)))
 	return (*protocol.USDPerWholeToken)(scaled.Div(scaled, pow10(usdPrecisionDecimals)))
 }
 
-// unpackGasPrice splits a packed gas price: the DA part is in the high bits, the
-// execution part is in the low bits.
+// unpackGasPrice splits a packed gas price: DA in the high bits, execution in the low bits.
 func unpackGasPrice(value [28]uint8) protocol.USDGasPrice {
 	packed := new(big.Int).SetBytes(value[:])
 	mask := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), packedGasPriceBits), big.NewInt(1))

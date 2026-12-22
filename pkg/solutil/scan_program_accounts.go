@@ -12,20 +12,19 @@ import (
 // under maximum of 100 accounts cap.
 const DefaultScanProgramAccountsBatchSize = 10
 
-// MultipleAccountsReader is the RPC surface used to read accounts in batches.
+// MultipleAccountsReader reads accounts with getMultipleAccounts.
 type MultipleAccountsReader interface {
 	GetMultipleAccountsWithOpts(ctx context.Context, accounts []solana.PublicKey, opts *rpc.GetMultipleAccountsOpts) (*rpc.GetMultipleAccountsResult, error)
 }
 
-// ProgramAccountsReader is the RPC surface used to scan program accounts
+// ProgramAccountsReader scans program accounts.
 type ProgramAccountsReader interface {
 	MultipleAccountsReader
 	GetProgramAccountsWithOpts(ctx context.Context, program solana.PublicKey, opts *rpc.GetProgramAccountsOpts) (rpc.GetProgramAccountsResult, error)
 }
 
-// GetMultipleAccountsInBatches reads the accounts with sequential getMultipleAccounts
-// calls of at most batchSize keys. The result has one entry for each key, in the same
-// order. A missing account is nil. If batchSize <= 0, DefaultScanProgramAccountsBatchSize is used.
+// GetMultipleAccountsInBatches reads the accounts in sequential batches. The result has the order of keys.
+// A missing account is nil. If batchSize <= 0, it uses DefaultScanProgramAccountsBatchSize.
 func GetMultipleAccountsInBatches(
 	ctx context.Context,
 	client MultipleAccountsReader,
