@@ -141,6 +141,9 @@ pub const CHAIN_FAMILY_SELECTOR_STELLAR: u32 = 0xd0a8e822;
 // Duplicates the router ID to declare router accounts that must be visible from the common crate,
 // avoiding a circular dependency. This means this crate may only declare accounts that belong
 // to the router, and no other program.
+#[cfg(feature = "staging-build")]
+declare_id!("CcipytywGYcRMxcWAhNFaLsU1zjTyoUQzKNTauWS1wMa");
+#[cfg(not(feature = "staging-build"))]
 declare_id!("Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C");
 // null contract required for IDL + gobinding generation
 #[program]

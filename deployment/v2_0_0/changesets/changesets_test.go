@@ -1,6 +1,8 @@
 package changesets
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -201,6 +203,20 @@ func TestProgramRefVersion(t *testing.T) {
 		require.True(t, v201.Equal(got))
 	})
 
+	t.Run("latest takes the version of the staged IDL", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, program := range []string{"ccip_router", "example_ccip_sender"} {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, program+".json"), []byte(`{"metadata":{"version":"2.0.1"}}`), 0o600))
+		}
+		got, err := programRefVersion(sequences.UpgradeTypeRouter, "latest-staging", dir)
+		require.NoError(t, err)
+		require.True(t, v201.Equal(got))
+
+		got, err = programRefVersion(sequences.UpgradeTypeTestSenderLegacy, "latest-staging", dir)
+		require.NoError(t, err)
+		require.True(t, v100.Equal(got))
+	})
+
 	t.Run("no version at all", func(t *testing.T) {
 		_, err := programRefVersion(sequences.UpgradeTypeRouter, "", "")
 		require.Error(t, err)
@@ -275,6 +291,10 @@ func TestUpgradeProgramVerifyValidatesVersionProgramTypeAndMCMSDefaults(t *testi
 	badVersion := input
 	badVersion.Version = "2.0.0"
 	require.ErrorContains(t, upgradeProgramVerify(env, badVersion), "invalid version")
+
+	stagingVersion := input
+	stagingVersion.Version = "v2.0.0-staging"
+	require.ErrorContains(t, upgradeProgramVerify(env, stagingVersion), "omit the \"-staging\" suffix")
 
 	badProgram := input
 	badProgram.ProgramType = "UnsupportedProgram"

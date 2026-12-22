@@ -17,6 +17,7 @@ import (
 	bin "github.com/gagliardetto/binary"
 	"github.com/gagliardetto/solana-go"
 
+	chainsel "github.com/smartcontractkit/chain-selectors"
 	common_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	ccvadapters "github.com/smartcontractkit/chainlink-ccip/deployment/v2_0_0/adapters"
@@ -197,14 +198,23 @@ func GenerateKeys(ctx context.Context, programsPath string) (map[string]solana.P
 }
 
 // stageReleaseArtifacts downloads the given release's tarball and stages its
-// programs, IDLs and provenance manifest into programsPath.
-func stageReleaseArtifacts(ctx context.Context, programsPath, release string) error {
+// programs, IDLs and provenance manifest into the chain's ProgramsPath. Mainnet
+// takes only pinned production releases: "latest" is unreleased code from main, and
+// a staging build has the staging program IDs.
+func stageReleaseArtifacts(ctx context.Context, chain cldf_solana.Chain, release string) error {
+	if chain.Selector == chainsel.SOLANA_MAINNET.Selector &&
+		(solcommon.IsLatestRelease(release) || solcommon.IsStagingRelease(release)) {
+		return fmt.Errorf("release %q cannot be used on mainnet: use a pinned production version like \"v2.0.0\"", release)
+	}
+	programsPath := chain.ProgramsPath
+	tag, asset := solcommon.ReleaseAsset(release)
 	destDir, err := utils.DownloadArtifacts(ctx, utils.DownloadArtifactsOpts{
 		Host:         "github.com",
 		Organization: "smartcontractkit",
 		Repository:   "chainlink-ccip-solana",
-		Release:      release,
-		Asset:        "artifacts.tar.gz",
+		Release:      tag,
+		Asset:        asset,
+		NoCache:      solcommon.IsLatestRelease(release),
 		Verify:       verifyReleaseArtifacts(release),
 	})
 	if err != nil {
@@ -302,12 +312,12 @@ var DeployChainContracts = operations.NewSequence(
 		// deploys its local build; production downloads a pinned release tag
 		// (canonical IDs shared by prod-testnet and mainnet).
 		if input.DeployerContract != "devenv" {
-			release, local, srcErr := solcommon.ResolveArtifactSource()
+			release, local, srcErr := solcommon.ResolveArtifactSource(solcommon.ReleaseForEnvironment(input.DeployerContract, ""))
 			if srcErr != nil {
 				return ccvadapters.DeployChainContractsOutput{}, srcErr
 			}
 			if !local {
-				if stageErr := stageReleaseArtifacts(b.GetContext(), chain.ProgramsPath, release); stageErr != nil {
+				if stageErr := stageReleaseArtifacts(b.GetContext(), chain, release); stageErr != nil {
 					return ccvadapters.DeployChainContractsOutput{}, stageErr
 				}
 			}

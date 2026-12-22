@@ -7,6 +7,9 @@ probing_bump_allocator::install_global_allocator!(
     anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
 );
 
+#[cfg(feature = "staging-build")]
+declare_id!("FeeQtqLL6nBGSa7EhTsgQZreNA2jQ5hwsSWsS4Cpsb1U");
+#[cfg(not(feature = "staging-build"))]
 declare_id!("FeeQPGkKDeRV1MgoYfMH6L8o3KeuYjwUZrgn4LRKfjHi");
 
 pub mod context;
