@@ -14,6 +14,8 @@ cpi = ["no-entrypoint"]
 # ccip-common is not to be deployed, so using the no-entrypoint feature
 # prevents global allocator conflicts with its dependees.
 default = ["no-entrypoint"]
+# Selects the shared staging router ID in src/lib.rs. Dependent programs enable it
+# through their own `staging` feature.
 staging = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 
