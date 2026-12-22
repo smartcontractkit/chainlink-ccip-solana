@@ -33,13 +33,13 @@ Available networks with declared IDs:
 
 ### Build shared staging artifacts
 
-Shared staging uses its own program IDs, selected with the `staging` cargo feature. The release workflow builds them. To build the same binaries locally (needs Docker and solana-verify):
+Shared staging uses its own program IDs, selected with the `staging-build` cargo feature. The release workflow builds them. To build the same binaries locally (needs Docker and solana-verify):
 
 ```bash
-./scripts/verify_build.sh staging
+./scripts/verify_build.sh staging-build
 ```
 
-To build a staging IDL, run `anchor idl build -p <program> -o <file> -- --features staging`. The tracked IDLs under `target/idl/` carry the production program IDs, so do not commit staging output there.
+To build a staging IDL, run `anchor idl build -p <program> -o <file> -- --features staging-build`. The tracked IDLs under `target/idl/` carry the production program IDs, so do not commit staging output there.
 
 `lombard_token_pool` has its own `staging` feature for a different environment and is not part of this build.
 
@@ -126,9 +126,11 @@ Programs are released by release-please as the `contracts` package, tagged `cont
    - `artifacts.tar.gz`: the production program IDs.
    - `artifacts-staging.tar.gz`: the same source with the shared staging program IDs.
 
-To deploy the staging asset, add `-staging` to the version, for example `v2.2.0-staging`. Deployment does not register a verified build for it.
+The upgrade pipeline takes the same `version` in every environment, for example `v2.2.0`. It uses the staging asset in the `staging_testnet` environment and the production asset in all others. Deployment does not register a verified build for the staging asset.
 
-Each push to `main` also replaces both assets on the `latest` prerelease. Use the versions `latest` and `latest-staging` to deploy unreleased code from `main` to a test environment. Mainnet accepts only pinned versions.
+A first deploy reads the version from `SOLANA_CONTRACTS_RELEASE`. There, add `-staging` to select the staging asset, for example `v2.2.0-staging`.
+
+Each push to `main` also replaces both assets on the `latest` prerelease. Use the version `latest` to deploy unreleased code from `main` to a test environment. Mainnet accepts only pinned production versions.
 
 ## Notes
 

@@ -27,9 +27,9 @@ jobs:
           - variant: production
           # Same source and build, with the shared staging program IDs
           - variant: staging
-            feature: staging
+            feature: staging-build
             suffix: -staging
-            extra_build_args: ', "--", "--features", "staging"'
+            extra_build_args: ', "--", "--features", "staging-build"'
     env:
       ASSET: artifacts${{ matrix.suffix }}.tar.gz
     permissions:
@@ -90,14 +90,14 @@ jobs:
 
       # The tracked IDLs carry the production program IDs
       - name: Build staging IDLs
-        if: matrix.feature == 'staging'
+        if: matrix.feature == 'staging-build'
         working-directory: contracts
         run: |
           docker run --rm -v "$PWD:/workdir" -w /workdir \
             "quay.io/ottersec/anchor:$(make -s -C .. anchor_version)" \
             bash -c 'set -euo pipefail
-              for program in $(bash scripts/list_programs.sh staging); do
-                anchor idl build -p "$program" -o "target/idl/$program.json" -- --features staging
+              for program in $(bash scripts/list_programs.sh staging-build); do
+                anchor idl build -p "$program" -o "target/idl/$program.json" -- --features staging-build
               done'
 
       - name: Generate release files

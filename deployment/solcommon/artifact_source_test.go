@@ -31,6 +31,21 @@ func TestReleaseVersion(t *testing.T) {
 	}
 }
 
+func TestReleaseForEnvironment(t *testing.T) {
+	for _, tc := range []struct{ environment, version, want string }{
+		{"staging_testnet", "v2.0.0", "v2.0.0-staging"},
+		{"staging_testnet", "contracts/v2.0.0", "contracts/v2.0.0-staging"},
+		{"staging_testnet", "latest", "latest-staging"},
+		{"staging_testnet", "local", "local"},
+		{"staging_testnet", "", ""},
+		{"staging_testnet_solana", "v2.0.0", "v2.0.0"},
+		{"prod_testnet", "v2.0.0", "v2.0.0"},
+		{"prod_mainnet", "v2.0.0", "v2.0.0"},
+	} {
+		require.Equal(t, tc.want, ReleaseForEnvironment(tc.environment, tc.version), "%s %s", tc.environment, tc.version)
+	}
+}
+
 func TestReleaseAsset(t *testing.T) {
 	tag, asset := ReleaseAsset("contracts/v2.0.1")
 	require.Equal(t, "contracts/v2.0.1", tag)

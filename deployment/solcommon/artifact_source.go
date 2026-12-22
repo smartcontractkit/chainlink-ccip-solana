@@ -27,8 +27,21 @@ const (
 	// LatestRelease is the rolling prerelease of main. Each push to main replaces its assets.
 	LatestRelease = "latest"
 
+	// SharedStagingEnv is the environment whose programs use the staging program IDs.
+	SharedStagingEnv = "staging_testnet"
+
 	stagingSuffix = "-staging"
 )
+
+// ReleaseForEnvironment selects the staging build of a pipeline version in shared
+// staging, so that operators pass the same version in every environment. An empty
+// version and the local build are returned unchanged.
+func ReleaseForEnvironment(environment, version string) string {
+	if environment != SharedStagingEnv || version == "" || version == LocalArtifactsValue {
+		return version
+	}
+	return version + stagingSuffix
+}
 
 // IsLatestRelease reports whether a release is the rolling build of main, in
 // either its production or its staging build.

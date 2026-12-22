@@ -6,9 +6,9 @@ probing_bump_allocator::install_global_allocator!(
     anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
 );
 
-#[cfg(feature = "staging")]
+#[cfg(feature = "staging-build")]
 declare_id!("CVEpKZwXxo57TGWNhccQaNrmcm7jocWskEwD7bqFytkX");
-#[cfg(not(feature = "staging"))]
+#[cfg(not(feature = "staging-build"))]
 declare_id!("CV2s8jsYhx9th8pyZ4pN7apLELAB42e5j4XqWhqTdWCm");
 
 mod event;

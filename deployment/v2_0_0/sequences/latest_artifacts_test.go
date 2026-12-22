@@ -22,3 +22,9 @@ func TestStageLatestArtifacts(t *testing.T) {
 		require.Equal(t, version, got)
 	}
 }
+
+func TestStageReleaseArtifactsRejectsStagingOnMainnet(t *testing.T) {
+	mainnet := cldf_solana.Chain{Selector: chainsel.SOLANA_MAINNET.Selector, ProgramsPath: t.TempDir()}
+	err := stageReleaseArtifacts(context.Background(), mainnet, "contracts/v2.0.0-staging")
+	require.ErrorContains(t, err, "cannot be used on mainnet")
+}

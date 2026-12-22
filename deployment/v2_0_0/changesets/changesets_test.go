@@ -292,6 +292,10 @@ func TestUpgradeProgramVerifyValidatesVersionProgramTypeAndMCMSDefaults(t *testi
 	badVersion.Version = "2.0.0"
 	require.ErrorContains(t, upgradeProgramVerify(env, badVersion), "invalid version")
 
+	stagingVersion := input
+	stagingVersion.Version = "v2.0.0-staging"
+	require.ErrorContains(t, upgradeProgramVerify(env, stagingVersion), "omit the \"-staging\" suffix")
+
 	badProgram := input
 	badProgram.ProgramType = "UnsupportedProgram"
 	require.ErrorContains(t, upgradeProgramVerify(env, badProgram), "unsupported programType")

@@ -7,8 +7,8 @@
 # line; those hashes are collected into target/executable-hashes.txt and shipped in
 # the release tarball so deployments can be checked against them.
 #
-# usage: verify_build.sh [staging]
-# "staging" builds the shared staging programs with their `staging` feature.
+# usage: verify_build.sh [staging-build]
+# "staging-build" builds the shared staging programs with that cargo feature.
 set -euo pipefail
 
 FEATURE="${1:-}"

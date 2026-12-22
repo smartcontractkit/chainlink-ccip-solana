@@ -199,10 +199,12 @@ func GenerateKeys(ctx context.Context, programsPath string) (map[string]solana.P
 
 // stageReleaseArtifacts downloads the given release's tarball and stages its
 // programs, IDLs and provenance manifest into the chain's ProgramsPath. Mainnet
-// takes only pinned releases, because "latest" is unreleased code from main.
+// takes only pinned production releases: "latest" is unreleased code from main, and
+// a staging build has the staging program IDs.
 func stageReleaseArtifacts(ctx context.Context, chain cldf_solana.Chain, release string) error {
-	if solcommon.IsLatestRelease(release) && chain.Selector == chainsel.SOLANA_MAINNET.Selector {
-		return fmt.Errorf("release %q cannot be used on mainnet: use a pinned version like \"v2.0.0\"", release)
+	if chain.Selector == chainsel.SOLANA_MAINNET.Selector &&
+		(solcommon.IsLatestRelease(release) || solcommon.IsStagingRelease(release)) {
+		return fmt.Errorf("release %q cannot be used on mainnet: use a pinned production version like \"v2.0.0\"", release)
 	}
 	programsPath := chain.ProgramsPath
 	tag, asset := solcommon.ReleaseAsset(release)

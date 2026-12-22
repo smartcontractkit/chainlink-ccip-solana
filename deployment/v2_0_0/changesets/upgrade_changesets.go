@@ -87,6 +87,9 @@ func upgradeProgramVerify(env cldf.Environment, input UpgradeProgramChangesetInp
 		if err := solcommon.ValidateReleaseTag(input.Version); err != nil {
 			return fmt.Errorf("invalid version: %w", err)
 		}
+		if solcommon.IsStagingRelease(input.Version) {
+			return fmt.Errorf("invalid version %q: omit the \"-staging\" suffix, the environment selects the staging build", input.Version)
+		}
 	}
 	if input.MCMS != (mcms.Input{}) {
 		mcmsInput := input.MCMS
@@ -105,6 +108,7 @@ func upgradeProgramApply(e cldf.Environment, input UpgradeProgramChangesetInput)
 	if err != nil {
 		return cldf.ChangesetOutput{}, fmt.Errorf("fetch existing addresses: %w", err)
 	}
+	input.Version = solcommon.ReleaseForEnvironment(e.Name, input.Version)
 	artifactVersion, err := sequences.StageLatestArtifacts(e.GetContext(), e.BlockChains.SolanaChains()[input.ChainSelector], input.Version)
 	if err != nil {
 		return cldf.ChangesetOutput{}, err
@@ -180,6 +184,7 @@ func verifyBuildApply(e cldf.Environment, input VerifyBuildChangesetInput) (cldf
 	if err != nil {
 		return cldf.ChangesetOutput{}, fmt.Errorf("fetch existing addresses: %w", err)
 	}
+	input.Version = solcommon.ReleaseForEnvironment(e.Name, input.Version)
 	artifactVersion, err := sequences.StageLatestArtifacts(e.GetContext(), e.BlockChains.SolanaChains()[input.ChainSelector], input.Version)
 	if err != nil {
 		return cldf.ChangesetOutput{}, err

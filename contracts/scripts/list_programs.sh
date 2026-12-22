@@ -4,16 +4,15 @@
 # implementation libraries, not release artifacts. New programs are not added
 # automatically: update this list deliberately when release support is intended.
 #
-# usage: list_programs.sh [staging]
-# "staging" leaves out the programs that shared staging does not deploy.
-# lombard_token_pool is left out because its `staging` feature selects a Lombard
-# environment, not shared staging.
+# usage: list_programs.sh [staging-build]
+# "staging-build" leaves out the programs that shared staging does not deploy.
+# lombard_token_pool is one of them; its own `staging` feature selects a Lombard environment.
 set -euo pipefail
 
 case "${1:-}" in
   "") exclude='^$' ;;
-  staging) exclude='^(arbitrary_cpi_proxy|lombard_token_pool|test_.*)$' ;;
-  *) echo "usage: $0 [staging]" >&2; exit 2 ;;
+  staging-build) exclude='^(arbitrary_cpi_proxy|lombard_token_pool|test_.*)$' ;;
+  *) echo "usage: $0 [staging-build]" >&2; exit 2 ;;
 esac
 
 grep -vE "$exclude" <<'PROGRAMS'
