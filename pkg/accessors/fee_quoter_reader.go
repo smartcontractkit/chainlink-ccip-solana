@@ -272,12 +272,10 @@ func (f *SolanaFeeQuoterReader) observeDestChainV2(ctx context.Context, payer so
 	if err != nil {
 		return nil, fmt.Errorf("build observe_dest_chain_v2 for %d: %w", selector, err)
 	}
-	data, err := bound.Data()
+	ix, err := common.InstructionWithProgramID(bound, f.programID)
 	if err != nil {
 		return nil, fmt.Errorf("encode observe_dest_chain_v2 for %d: %w", selector, err)
 	}
-	// The binding uses its package program ID. Send the instruction to the configured program.
-	ix := solana.NewInstruction(f.programID, bound.Accounts(), data)
 
 	tx, opts, err := common.BuildReadOnlySimulationTx(payer, ix)
 	if err != nil {
@@ -308,7 +306,7 @@ func (f *SolanaFeeQuoterReader) checkConfig(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("derive fee quoter config PDA: %w", err)
 	}
-	res, err := f.rpc.GetAccountInfo(ctx, pda, rpc.CommitmentConfirmed)
+	res, err := f.rpc.GetAccountInfo(ctx, pda, rpc.CommitmentFinalized)
 	if err != nil {
 		return fmt.Errorf("read fee quoter config %s: %w", pda, err)
 	}
@@ -333,7 +331,7 @@ func (f *SolanaFeeQuoterReader) serviceAuthorized(ctx context.Context) (bool, er
 		if err != nil {
 			return false, fmt.Errorf("derive allowed price updater PDA for %s: %w", key, err)
 		}
-		res, err := f.rpc.GetAccountInfo(ctx, pda, rpc.CommitmentConfirmed)
+		res, err := f.rpc.GetAccountInfo(ctx, pda, rpc.CommitmentFinalized)
 		if err != nil {
 			return false, fmt.Errorf("read allowed price updater %s: %w", pda, err)
 		}

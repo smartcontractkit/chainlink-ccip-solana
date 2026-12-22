@@ -89,7 +89,7 @@ func testDestChainV2Account(t *testing.T, selector uint64) *rpc.Account {
 func testMintAccount(decimals uint8) *rpc.Account {
 	data := make([]byte, 82)
 	data[splMintDecimalsOffset] = decimals
-	return &rpc.Account{Data: rpc.DataBytesOrJSONFromBytes(data)}
+	return &rpc.Account{Owner: solana.TokenProgramID, Data: rpc.DataBytesOrJSONFromBytes(data)}
 }
 
 // fakeFeeQuoterRPC serves canned accounts and records account reads.
@@ -292,6 +292,23 @@ func TestSolanaFeeQuoterReaderGetFQState(t *testing.T) {
 	require.False(t, gas.UpdatedAt.IsZero())
 
 	require.False(t, fqState.ServiceIsAuthorized, "the service address is not a registered price updater")
+}
+
+func TestSolanaFeeQuoterReaderZeroTimestampTokenHasNoPrice(t *testing.T) {
+	reader, fake, programID, linkMint, usdcMint := newTestFeeQuoterEnv(t)
+	usdcWrapper, _, err := state.FindFqBillingTokenConfigPDA(usdcMint, programID)
+	require.NoError(t, err)
+	fake.accounts[usdcWrapper] = testBillingTokenAccount(t, usdcMint, pow10(30), 0)
+
+	fqState, err := reader.GetFQState(context.Background())
+	require.NoError(t, err)
+
+	require.ElementsMatch(t, []protocol.FeeToken{
+		{Address: linkMint.Bytes(), Decimals: 9},
+		{Address: usdcMint.Bytes(), Decimals: 6},
+	}, fqState.FeeTokens)
+	require.Contains(t, fqState.FeeTokenPrices, protocol.UnknownAddress(linkMint.Bytes()).String())
+	require.NotContains(t, fqState.FeeTokenPrices, protocol.UnknownAddress(usdcMint.Bytes()).String())
 }
 
 func TestSolanaFeeQuoterReaderObserveDestChainV2Call(t *testing.T) {

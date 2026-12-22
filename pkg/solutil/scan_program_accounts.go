@@ -41,7 +41,7 @@ func GetMultipleAccountsInBatches(
 		end := min(start+batchSize, len(keys))
 		batch := keys[start:end]
 		resp, err := client.GetMultipleAccountsWithOpts(ctx, batch, &rpc.GetMultipleAccountsOpts{
-			Commitment: rpc.CommitmentConfirmed,
+			Commitment: rpc.CommitmentFinalized,
 			Encoding:   solana.EncodingBase64,
 		})
 		if err != nil {
@@ -75,7 +75,7 @@ func ScanProgramAccountsByDiscriminator(
 		ctx,
 		programID,
 		&rpc.GetProgramAccountsOpts{
-			Commitment: rpc.CommitmentConfirmed,
+			Commitment: rpc.CommitmentFinalized,
 			Filters: []rpc.RPCFilter{{
 				Memcmp: &rpc.RPCFilterMemcmp{Offset: 0, Bytes: discriminator[:]},
 			}},
