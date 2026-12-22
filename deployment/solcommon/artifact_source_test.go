@@ -8,14 +8,36 @@ import (
 
 func TestValidateReleaseTag(t *testing.T) {
 	for _, tag := range []string{
-		"v2.0.0", "v0.1.2", "v2.1.0-rc.1",
-		"contracts/v2.0.0", "contracts/v0.1.2", "contracts/v2.1.0-rc.1",
+		"v2.0.0", "v0.1.2", "v2.1.0-rc.1", "v2.1.1-staging",
+		"contracts/v2.0.0", "contracts/v0.1.2", "contracts/v2.1.0-rc.1", "contracts/v2.1.1-staging",
 	} {
 		require.NoError(t, ValidateReleaseTag(tag), tag)
 	}
 	for _, tag := range []string{"latest", "main", "2.0.0", "v2.0", "contracts/2.0.0", "contracts/v2.0", "b1241a47", ""} {
 		require.Error(t, ValidateReleaseTag(tag), tag)
 	}
+}
+
+func TestReleaseVersion(t *testing.T) {
+	for release, want := range map[string]string{
+		"contracts/v2.0.1":         "2.0.1",
+		"contracts/v2.0.1-rc.1":    "2.0.1-rc.1",
+		"contracts/v2.0.1-staging": "2.0.1",
+	} {
+		got, err := ReleaseVersion(release)
+		require.NoError(t, err, release)
+		require.Equal(t, want, got.String(), release)
+	}
+}
+
+func TestReleaseAsset(t *testing.T) {
+	tag, asset := ReleaseAsset("contracts/v2.0.1")
+	require.Equal(t, "contracts/v2.0.1", tag)
+	require.Equal(t, "artifacts.tar.gz", asset)
+
+	tag, asset = ReleaseAsset("contracts/v2.0.1-staging")
+	require.Equal(t, "contracts/v2.0.1", tag)
+	require.Equal(t, "artifacts-staging.tar.gz", asset)
 }
 
 func TestResolveArtifactSource(t *testing.T) {
@@ -46,6 +68,14 @@ func TestResolveArtifactSource(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, local)
 		require.Equal(t, "contracts/v2.0.0", release)
+	})
+
+	t.Run("staging tag becomes contracts tag", func(t *testing.T) {
+		t.Setenv(ContractsReleaseEnvVar, "v2.1.1-staging")
+		release, local, err := ResolveArtifactSource()
+		require.NoError(t, err)
+		require.False(t, local)
+		require.Equal(t, "contracts/v2.1.1-staging", release)
 	})
 
 	t.Run("explicit pipeline version overrides environment", func(t *testing.T) {

@@ -147,8 +147,8 @@ func packageDestDir(in DownloadArtifactsOpts) (string, error) {
 		}
 		base = filepath.Join(cacheDir, "chainlink-ccip-solana", "packages")
 	}
-	// Derive a stable, filesystem-safe name from org/repo@release.
-	name := sanitizePackageName(fmt.Sprintf("%s-%s-%s", in.Organization, in.Repository, in.Release))
+	// Derive a stable, filesystem-safe name from org/repo@release and asset.
+	name := sanitizePackageName(fmt.Sprintf("%s-%s-%s-%s", in.Organization, in.Repository, in.Release, in.Asset))
 	return filepath.Join(base, name), nil
 }
 

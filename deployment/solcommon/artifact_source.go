@@ -11,8 +11,9 @@ import (
 const (
 	// ContractsReleaseEnvVar selects which artifacts a deploy or upgrade uses on a
 	// real network. It accepts a pinned version such as "v2.0.0" or its full
-	// release tag "contracts/v2.0.0". Production always resolves to the
-	// contracts-prefixed GitHub tag.
+	// release tag "contracts/v2.0.0"; a "-staging" suffix ("v2.0.0-staging")
+	// selects the shared staging build of the same release. A version always
+	// resolves to the contracts-prefixed GitHub tag.
 	ContractsReleaseEnvVar = "SOLANA_CONTRACTS_RELEASE"
 
 	// LocalArtifactsValue selects the local build in ProgramsPath instead of a
@@ -21,10 +22,28 @@ const (
 
 	// ContractsTagPrefix prefixes versioned contracts release tags.
 	ContractsTagPrefix = "contracts/v"
+
+	stagingSuffix = "-staging"
 )
 
+// IsStagingRelease reports whether a release selects the shared staging build
+// ("contracts/v2.0.0-staging").
+func IsStagingRelease(release string) bool {
+	return strings.HasSuffix(release, stagingSuffix)
+}
+
+// ReleaseAsset returns the GitHub tag and the asset that hold a release's artifacts.
+// The production and staging builds are two assets of one tag.
+func ReleaseAsset(release string) (tag, asset string) {
+	if base, ok := strings.CutSuffix(release, stagingSuffix); ok {
+		return base, "artifacts-staging.tar.gz"
+	}
+	return release, "artifacts.tar.gz"
+}
+
 // ValidateReleaseTag accepts either a bare semantic version (for example
-// "v2.0.0") or the corresponding contracts release tag ("contracts/v2.0.0").
+// "v2.0.0") or the corresponding contracts release tag ("contracts/v2.0.0"),
+// with an optional "-staging" suffix.
 func ValidateReleaseTag(release string) error {
 	version := release
 	if after, ok := strings.CutPrefix(release, ContractsTagPrefix); ok {
@@ -33,7 +52,7 @@ func ValidateReleaseTag(release string) error {
 		version = after
 	} else {
 		return fmt.Errorf(
-			"%s must be a version like \"v2.0.0\" or a contracts release tag like \"contracts/v2.0.0\" (got %q); the rolling \"latest\" prerelease is never a deploy target",
+			"%s must be a version like \"v2.0.0\", a contracts release tag like \"contracts/v2.0.0\", or either with a \"-staging\" suffix (got %q); the rolling \"latest\" prerelease is never a deploy target",
 			ContractsReleaseEnvVar, release)
 	}
 	if _, err := semver.StrictNewVersion(version); err != nil {
@@ -44,9 +63,10 @@ func ValidateReleaseTag(release string) error {
 }
 
 // ReleaseVersion returns the semantic version of a release resolved by ResolveArtifactSource
-// ("contracts/v2.0.1" gives 2.0.1).
+// ("contracts/v2.0.1" gives 2.0.1; "contracts/v2.0.1-staging" also gives 2.0.1).
 func ReleaseVersion(release string) (*semver.Version, error) {
-	version, err := semver.StrictNewVersion(strings.TrimPrefix(release, ContractsTagPrefix))
+	tag, _ := ReleaseAsset(release)
+	version, err := semver.StrictNewVersion(strings.TrimPrefix(tag, ContractsTagPrefix))
 	if err != nil {
 		return nil, fmt.Errorf("release %q is not a contracts release tag like %q: %w", release, ContractsTagPrefix+"2.0.0", err)
 	}

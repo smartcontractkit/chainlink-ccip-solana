@@ -199,12 +199,13 @@ func GenerateKeys(ctx context.Context, programsPath string) (map[string]solana.P
 // stageReleaseArtifacts downloads the given release's tarball and stages its
 // programs, IDLs and provenance manifest into programsPath.
 func stageReleaseArtifacts(ctx context.Context, programsPath, release string) error {
+	tag, asset := solcommon.ReleaseAsset(release)
 	destDir, err := utils.DownloadArtifacts(ctx, utils.DownloadArtifactsOpts{
 		Host:         "github.com",
 		Organization: "smartcontractkit",
 		Repository:   "chainlink-ccip-solana",
-		Release:      release,
-		Asset:        "artifacts.tar.gz",
+		Release:      tag,
+		Asset:        asset,
 		Verify:       verifyReleaseArtifacts(release),
 	})
 	if err != nil {
