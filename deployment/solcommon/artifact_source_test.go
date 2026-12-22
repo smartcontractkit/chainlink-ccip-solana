@@ -32,6 +32,7 @@ func TestReleaseVersion(t *testing.T) {
 }
 
 func TestReleaseForEnvironment(t *testing.T) {
+	t.Setenv(ContractsReleaseEnvVar, "")
 	for _, tc := range []struct{ environment, version, want string }{
 		{"staging_testnet", "v2.0.0", "v2.0.0-staging"},
 		{"staging_testnet", "contracts/v2.0.0", "contracts/v2.0.0-staging"},
@@ -43,6 +44,16 @@ func TestReleaseForEnvironment(t *testing.T) {
 		{"prod_mainnet", "v2.0.0", "v2.0.0"},
 	} {
 		require.Equal(t, tc.want, ReleaseForEnvironment(tc.environment, tc.version), "%s %s", tc.environment, tc.version)
+	}
+
+	for _, tc := range []struct{ environment, envVar, want string }{
+		{"staging_testnet", "v2.0.0", "v2.0.0-staging"},
+		{"staging_testnet", "v2.0.0-staging", "v2.0.0-staging"},
+		{"staging_testnet", "local", "local"},
+		{"prod_testnet", "v2.0.0", "v2.0.0"},
+	} {
+		t.Setenv(ContractsReleaseEnvVar, tc.envVar)
+		require.Equal(t, tc.want, ReleaseForEnvironment(tc.environment, ""), "%s %s", tc.environment, tc.envVar)
 	}
 }
 

@@ -11,10 +11,9 @@ import (
 const (
 	// ContractsReleaseEnvVar selects which artifacts a deploy or upgrade uses on a
 	// real network. It accepts a pinned version such as "v2.0.0" or its full
-	// release tag "contracts/v2.0.0"; a "-staging" suffix ("v2.0.0-staging")
-	// selects the shared staging build of the same release. A version always
-	// resolves to the contracts-prefixed GitHub tag. "latest" and "latest-staging"
-	// select the rolling build of main.
+	// release tag "contracts/v2.0.0", or "latest" for the rolling build of main. A
+	// version always resolves to the contracts-prefixed GitHub tag. The value is the
+	// same in every environment: ReleaseForEnvironment selects the staging build.
 	ContractsReleaseEnvVar = "SOLANA_CONTRACTS_RELEASE"
 
 	// LocalArtifactsValue selects the local build in ProgramsPath instead of a
@@ -33,11 +32,15 @@ const (
 	stagingSuffix = "-staging"
 )
 
-// ReleaseForEnvironment selects the staging build of a pipeline version in shared
-// staging, so that operators pass the same version in every environment. An empty
-// version and the local build are returned unchanged.
+// ReleaseForEnvironment selects the staging build of a version in shared staging, so
+// that operators pass the same version in every environment. An empty version falls
+// back to ContractsReleaseEnvVar. The local build and a version that already selects
+// the staging build are returned unchanged.
 func ReleaseForEnvironment(environment, version string) string {
-	if environment != SharedStagingEnv || version == "" || version == LocalArtifactsValue {
+	if version == "" {
+		version = os.Getenv(ContractsReleaseEnvVar)
+	}
+	if environment != SharedStagingEnv || version == "" || version == LocalArtifactsValue || IsStagingRelease(version) {
 		return version
 	}
 	return version + stagingSuffix

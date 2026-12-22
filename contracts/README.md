@@ -126,9 +126,9 @@ Programs are released by release-please as the `contracts` package, tagged `cont
    - `artifacts.tar.gz`: the production program IDs.
    - `artifacts-staging.tar.gz`: the same source with the shared staging program IDs.
 
-The upgrade pipeline takes the same `version` in every environment, for example `v2.2.0`. It uses the staging asset in the `staging_testnet` environment and the production asset in all others. Deployment does not register a verified build for the staging asset.
+The deploy and upgrade pipelines take the same version in every environment, for example `v2.2.0`. They use the staging asset in the `staging_testnet` environment and the production asset in all others. Deployment does not register a verified build for the staging asset.
 
-A first deploy reads the version from `SOLANA_CONTRACTS_RELEASE`. There, add `-staging` to select the staging asset, for example `v2.2.0-staging`.
+An upgrade reads the version from its `version` input. A first deploy, and an upgrade with no `version`, read it from `SOLANA_CONTRACTS_RELEASE`.
 
 Each push to `main` also replaces both assets on the `latest` prerelease. Use the version `latest` to deploy unreleased code from `main` to a test environment. Mainnet accepts only pinned production versions.
 

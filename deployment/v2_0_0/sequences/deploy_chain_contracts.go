@@ -312,7 +312,7 @@ var DeployChainContracts = operations.NewSequence(
 		// deploys its local build; production downloads a pinned release tag
 		// (canonical IDs shared by prod-testnet and mainnet).
 		if input.DeployerContract != "devenv" {
-			release, local, srcErr := solcommon.ResolveArtifactSource()
+			release, local, srcErr := solcommon.ResolveArtifactSource(solcommon.ReleaseForEnvironment(input.DeployerContract, ""))
 			if srcErr != nil {
 				return ccvadapters.DeployChainContractsOutput{}, srcErr
 			}
