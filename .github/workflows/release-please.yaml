@@ -47,8 +47,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.issue-github-token.outputs.access-token }}
         run: |
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
-            --jq '.[] | select(.headRefName | test("--(components|groups)--contracts$")) | "\(.headRefName) \(.headRefOid)"' | head -n 1)
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid,isCrossRepository \
+            --jq '.[] | select((.isCrossRepository | not) and (.headRefName | test("--(components|groups)--contracts$"))) | "\(.headRefName) \(.headRefOid)"' | head -n 1)
           if [ -n "$pr" ]; then
             echo "branch=${pr% *}" >> "$GITHUB_OUTPUT"
             echo "sha=${pr#* }" >> "$GITHUB_OUTPUT"
@@ -140,7 +140,7 @@ jobs:
           BRANCH: ${{ needs.release-please.outputs.contracts-branch }}
         run: |
           git apply --index "$RUNNER_TEMP/sync/release-sync.patch"
-          unexpected=$(git diff --cached --name-only \
+          unexpected=$(git diff --cached --name-only --no-renames \
             | grep -vE '^contracts/(Cargo\.lock|target/idl/[^/]+\.json|target/types/[^/]+\.ts)$' || true)
           if [ -n "$unexpected" ]; then
             echo "::error::Sync patch changes files outside Cargo.lock, IDLs and TS types:"
