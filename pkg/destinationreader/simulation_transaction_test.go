@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
-
 	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 )
 
