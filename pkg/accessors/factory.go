@@ -39,8 +39,9 @@ var (
 	_ chainaccess.AccessorFactory            = (*factory)(nil)
 )
 
-// remoteJDConfigs holds CCV addresses and destination wiring from the JD job spec.
+// remoteJDConfigs holds the chain settings that the caller supplies.
 type remoteJDConfigs struct {
+	FeeQuoterAddresses map[string]string
 	OnRampAddresses    map[string]string
 	RMNRemoteAddresses map[string]string
 	DestinationChain   map[string]chainaccess.DestinationChainConfig
@@ -75,6 +76,7 @@ func CreateAccessorFactory(
 		return nil, err
 	}
 	remoteSettings := remoteJDConfigs{
+		FeeQuoterAddresses: remoteConfig.FeeQuoterAddresses,
 		OnRampAddresses:    remoteConfig.OnRampAddresses,
 		RMNRemoteAddresses: remoteConfig.RMNRemoteAddresses,
 		DestinationChain:   remoteConfig.ChainConfiguration,
@@ -161,10 +163,7 @@ func loadLocalChainConfigs(lggr logger.Logger) (map[protocol.ChainSelector]local
 	return configs, nil
 }
 
-// validateJDChainsHaveLocalConfig ensures every Solana chain wired by the JD job spec
-// (source via onRamp+RMN, or destination via chain_configuration) has a corresponding
-// local config entry with a usable RPC URL. Fails fast at construction with all missing
-// selectors aggregated, instead of a cryptic per-chain error later in GetAccessor.
+// validateJDChainsHaveLocalConfig checks the local RPC settings for source, destination, and pricer chains.
 func validateJDChainsHaveLocalConfig(
 	remote remoteJDConfigs,
 	local map[protocol.ChainSelector]localConfig,
@@ -173,6 +172,11 @@ func validateJDChainsHaveLocalConfig(
 	for strSelector := range remote.OnRampAddresses {
 		if remote.OnRampAddresses[strSelector] != "" && remote.RMNRemoteAddresses[strSelector] != "" {
 			needsLocal[strSelector] = struct{}{}
+		}
+	}
+	for selector, address := range remote.FeeQuoterAddresses {
+		if address != "" {
+			needsLocal[selector] = struct{}{}
 		}
 	}
 	for strSelector := range remote.DestinationChain {
@@ -263,7 +267,15 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 	// Attach the chain selector once here. Each component adds its own name with Named.
 	lggr := logger.With(f.lggr, "chainSelector", chainSelector)
 
+	// The pricer can supply a key name without an offramp.
+	destCfg := f.remoteConfigs.DestinationChain[strSelector]
+	hasDestination := destCfg.OffRampAddress != "" || destCfg.RmnAddress != ""
+	if hasDestination && destCfg.TransmitterKeyName == "" {
+		destCfg.TransmitterKeyName = transmitter.DefaultKeyName
+	}
+
 	a := &accessor{
+		keyName:       destCfg.TransmitterKeyName,
 		lggr:          lggr,
 		chainSelector: chainSelector,
 		chainID:       settings.chainID,
@@ -292,7 +304,19 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 		}
 	}
 
-	if destCfg, ok := f.remoteConfigs.DestinationChain[strSelector]; ok {
+	if address := f.remoteConfigs.FeeQuoterAddresses[strSelector]; address != "" {
+		programID, err := solutil.PublicKeyFromHex(address)
+		if err != nil || programID.IsZero() {
+			return nil, fmt.Errorf("invalid fee quoter address for chain %d", chainSelector)
+		}
+		reader, err := NewSolanaFeeQuoterReader(lggr, client, programID)
+		if err != nil {
+			return nil, fmt.Errorf("create fee quoter reader for chain %d: %w", chainSelector, err)
+		}
+		a.feeQuoterReader = reader
+	}
+
+	if hasDestination {
 		destReader, err := f.newDestinationComponents(lggr, chainSelector, settings, client, destCfg, a)
 		if err != nil {
 			return nil, err
@@ -421,13 +445,6 @@ func (f *factory) newDestinationComponents(
 		return nil, fmt.Errorf("destination reader for chain %d: %w", chainSelector, err)
 	}
 
-	transmitterKeyName := destCfg.TransmitterKeyName
-	if transmitterKeyName == "" {
-		transmitterKeyName = transmitter.DefaultKeyName
-	}
-
-	a.rpc = rpcClient
-	a.keyName = transmitterKeyName
 	a.offrampProgramID = offRampProgramID
 	a.txConfig = settings.transmitter
 	a.destConfigured = true

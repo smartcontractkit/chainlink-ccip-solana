@@ -12,6 +12,51 @@ import (
 // under maximum of 100 accounts cap.
 const DefaultScanProgramAccountsBatchSize = 10
 
+// MultipleAccountsReader reads accounts with getMultipleAccounts.
+type MultipleAccountsReader interface {
+	GetMultipleAccountsWithOpts(ctx context.Context, accounts []solana.PublicKey, opts *rpc.GetMultipleAccountsOpts) (*rpc.GetMultipleAccountsResult, error)
+}
+
+// ProgramAccountsReader scans program accounts.
+type ProgramAccountsReader interface {
+	MultipleAccountsReader
+	GetProgramAccountsWithOpts(ctx context.Context, program solana.PublicKey, opts *rpc.GetProgramAccountsOpts) (rpc.GetProgramAccountsResult, error)
+}
+
+// GetMultipleAccountsInBatches reads the accounts in sequential batches. The result has the order of keys.
+// A missing account is nil. If batchSize <= 0, it uses DefaultScanProgramAccountsBatchSize.
+func GetMultipleAccountsInBatches(
+	ctx context.Context,
+	client MultipleAccountsReader,
+	keys []solana.PublicKey,
+	batchSize int,
+) ([]*rpc.Account, error) {
+	if batchSize <= 0 {
+		batchSize = DefaultScanProgramAccountsBatchSize
+	}
+
+	out := make([]*rpc.Account, 0, len(keys))
+	for start := 0; start < len(keys); start += batchSize {
+		end := min(start+batchSize, len(keys))
+		batch := keys[start:end]
+		resp, err := client.GetMultipleAccountsWithOpts(ctx, batch, &rpc.GetMultipleAccountsOpts{
+			Commitment: rpc.CommitmentFinalized,
+			Encoding:   solana.EncodingBase64,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("get accounts batch [%d:%d]: %w", start, end, err)
+		}
+		if resp == nil {
+			return nil, fmt.Errorf("get accounts batch [%d:%d]: empty response", start, end)
+		}
+		if len(resp.Value) != len(batch) {
+			return nil, fmt.Errorf("get accounts batch [%d:%d]: expected %d, got %d", start, end, len(batch), len(resp.Value))
+		}
+		out = append(out, resp.Value...)
+	}
+	return out, nil
+}
+
 // ScanProgramAccountsByDiscriminator lists PDAs owned by programID matching the given
 // Anchor 8-byte discriminator at offset 0 via getProgramAccounts (pubkeys only), then
 // fetches account data via batched getMultipleAccounts. Two-step to stay under RPC
@@ -19,21 +64,17 @@ const DefaultScanProgramAccountsBatchSize = 10
 // to avoid RPC rate limits. If batchSize <= 0, DefaultScanProgramAccountsBatchSize is used.
 func ScanProgramAccountsByDiscriminator(
 	ctx context.Context,
-	client *rpc.Client,
+	client ProgramAccountsReader,
 	programID solana.PublicKey,
 	discriminator [8]byte,
 	batchSize int,
 ) ([]rpc.KeyedAccount, error) {
-	if batchSize <= 0 {
-		batchSize = DefaultScanProgramAccountsBatchSize
-	}
-
 	zero := uint64(0)
 	listed, err := client.GetProgramAccountsWithOpts(
 		ctx,
 		programID,
 		&rpc.GetProgramAccountsOpts{
-			Commitment: rpc.CommitmentConfirmed,
+			Commitment: rpc.CommitmentFinalized,
 			Filters: []rpc.RPCFilter{{
 				Memcmp: &rpc.RPCFilterMemcmp{Offset: 0, Bytes: discriminator[:]},
 			}},
@@ -52,24 +93,13 @@ func ScanProgramAccountsByDiscriminator(
 		pubkeys[i] = a.Pubkey
 	}
 
-	out := make([]rpc.KeyedAccount, 0, len(pubkeys))
-	for start := 0; start < len(pubkeys); start += batchSize {
-		end := min(start+batchSize, len(pubkeys))
-		batch := pubkeys[start:end]
-		resp, err := client.GetMultipleAccountsWithOpts(ctx, batch, &rpc.GetMultipleAccountsOpts{
-			Commitment: rpc.CommitmentConfirmed,
-			Encoding:   solana.EncodingBase64,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("get accounts batch [%d:%d] for %s: %w", start, end, programID, err)
-		}
-		if len(resp.Value) != len(batch) {
-			return nil, fmt.Errorf("get accounts batch [%d:%d] for %s: expected %d, got %d",
-				start, end, programID, len(batch), len(resp.Value))
-		}
-		for i, acct := range resp.Value {
-			out = append(out, rpc.KeyedAccount{Pubkey: batch[i], Account: acct})
-		}
+	accounts, err := GetMultipleAccountsInBatches(ctx, client, pubkeys, batchSize)
+	if err != nil {
+		return nil, fmt.Errorf("get program accounts for %s: %w", programID, err)
+	}
+	out := make([]rpc.KeyedAccount, len(pubkeys))
+	for i, acct := range accounts {
+		out[i] = rpc.KeyedAccount{Pubkey: pubkeys[i], Account: acct}
 	}
 	return out, nil
 }

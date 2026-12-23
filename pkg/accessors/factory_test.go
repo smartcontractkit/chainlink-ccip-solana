@@ -12,6 +12,7 @@ import (
 	chainsel "github.com/smartcontractkit/chain-selectors"
 	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
@@ -23,6 +24,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solutil"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
 )
 
 func testSolSelector() protocol.ChainSelector {
@@ -549,4 +551,99 @@ url = "http://127.0.0.1:9"
 	configs, err := loadLocalChainConfigs(logger.Nop())
 	require.NoError(t, err)
 	require.Equal(t, solanarpc.DefaultHistoryMonitorPeriod, configs[sel].historyMonitorPeriod)
+}
+
+func TestFeeQuoterReaderFactory(t *testing.T) {
+	sel, selector, _ := testSolLocalSetting(t)
+	path := filepath.Join(t.TempDir(), "solana-config.toml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+[[chains."`+selector+`".nodes]]
+name = "primary"
+url = "http://127.0.0.1:9"
+`), 0o600))
+	t.Setenv(ccip.SolanaConfigPathEnv, path)
+
+	const keyName = "pricer/solana_key"
+	var remote chainaccess.GenericConfig
+	remote.FeeQuoterAddresses = map[string]string{selector: solutil.PublicKeyToHex(testPubkey(9))}
+	remote.ChainConfiguration = map[string]chainaccess.DestinationChainConfig{selector: {TransmitterKeyName: keyName}}
+	factory, err := CreateAccessorFactory(logger.Nop(), remote)
+	require.NoError(t, err)
+	acc, err := factory.GetAccessor(t.Context(), sel)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, acc.Close()) })
+	reader, err := acc.FeeQuoterReader()
+	require.NoError(t, err)
+	fq := reader.(*SolanaFeeQuoterReader)
+	require.Equal(t, testPubkey(9), fq.programID)
+	_, err = fq.simulationFeePayer()
+	require.ErrorContains(t, err, "no service address")
+
+	ks, err := keystore.LoadKeystore(t.Context(), keystore.NewMemoryStorage(), "test-password", keystore.WithScryptParams(keystore.FastScryptParams))
+	require.NoError(t, err)
+	a := acc.(*accessor)
+	require.Error(t, a.SetKeystore(t.Context(), ks))
+	created, err := ks.CreateKeys(t.Context(), keystore.CreateKeysRequest{Keys: []keystore.CreateKeyRequest{{KeyName: keyName, KeyType: keystore.Ed25519}}})
+	require.NoError(t, err)
+	require.NoError(t, a.SetKeystore(t.Context(), ks))
+	payer, err := fq.simulationFeePayer()
+	require.NoError(t, err)
+	require.Equal(t, created.Keys[0].KeyInfo.PublicKey, payer.Bytes())
+	_, err = acc.DestinationReader()
+	require.Error(t, err)
+	_, err = acc.ContractTransmitter()
+	require.Error(t, err)
+
+	t.Run("with a destination", func(t *testing.T) {
+		remote.ChainConfiguration[selector] = chainaccess.DestinationChainConfig{
+			OffRampAddress:     solutil.PublicKeyToHex(ccip_offramp.ProgramID),
+			RmnAddress:         solutil.PublicKeyToHex(committee_verifier.ProgramID),
+			TransmitterKeyName: keyName,
+		}
+		combined, err := CreateAccessorFactory(logger.Nop(), remote)
+		require.NoError(t, err)
+		both, err := combined.GetAccessor(t.Context(), sel)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, both.Close()) })
+		require.NoError(t, both.(*accessor).SetKeystore(t.Context(), ks))
+		_, err = both.ContractTransmitter()
+		require.NoError(t, err)
+		reader, err := both.FeeQuoterReader()
+		require.NoError(t, err)
+		got, err := reader.(*SolanaFeeQuoterReader).simulationFeePayer()
+		require.NoError(t, err)
+		require.Equal(t, payer, got)
+	})
+}
+
+func TestFeeQuoterDefaultKey(t *testing.T) {
+	sel, selector, settings := testSolLocalSetting(t)
+	remote := remoteJDConfigs{FeeQuoterAddresses: map[string]string{selector: solutil.PublicKeyToHex(testPubkey(9))}}
+	getKey := func() string {
+		t.Helper()
+		f := NewFactory(logger.Nop(), remote, map[protocol.ChainSelector]localConfig{sel: settings})
+		acc, err := f.GetAccessor(t.Context(), sel)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, acc.Close()) })
+		return acc.(*accessor).keyName
+	}
+
+	require.Empty(t, getKey())
+	remote.DestinationChain = map[string]chainaccess.DestinationChainConfig{selector: {
+		OffRampAddress: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
+		RmnAddress:     solutil.PublicKeyToHex(committee_verifier.ProgramID),
+	}}
+	require.Equal(t, transmitter.DefaultKeyName, getKey())
+}
+
+func TestFeeQuoterReaderFactoryValidation(t *testing.T) {
+	sel, selector, settings := testSolLocalSetting(t)
+	remote := remoteJDConfigs{FeeQuoterAddresses: map[string]string{selector: solutil.PublicKeyToHex(testPubkey(9))}}
+	require.ErrorContains(t, validateJDChainsHaveLocalConfig(remote, nil), selector)
+	for _, address := range []string{"bad", "0000000000000000000000000000000000000000000000000000000000000000"} {
+		remote.FeeQuoterAddresses[selector] = address
+		f := NewFactory(logger.Nop(), remote, map[protocol.ChainSelector]localConfig{sel: settings})
+		_, err := f.GetAccessor(t.Context(), sel)
+		require.ErrorContains(t, err, "invalid fee quoter address")
+	}
 }
