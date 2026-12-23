@@ -18,7 +18,20 @@ permissions:
 
 jobs:
   build:
+    name: build (${{ matrix.variant }})
     runs-on: ubuntu-latest-8cores-32GB
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: production
+          # Same source and build, with the shared staging program IDs
+          - variant: staging
+            feature: staging-build
+            suffix: -staging
+            extra_build_args: ', "--", "--features", "staging-build"'
+    env:
+      ASSET: artifacts${{ matrix.suffix }}.tar.gz
     permissions:
       contents: write # softprops/action-gh-release creates releases and uploads assets
     steps:
@@ -73,7 +86,19 @@ jobs:
       # Uncached, releases should always do a clean build
       - name: Build Verified Artifacts
         working-directory: contracts
-        run: bash scripts/verify_build.sh
+        run: bash scripts/verify_build.sh ${{ matrix.feature }}
+
+      # The tracked IDLs carry the production program IDs
+      - name: Build staging IDLs
+        if: matrix.feature == 'staging-build'
+        working-directory: contracts
+        run: |
+          docker run --rm -v "$PWD:/workdir" -w /workdir \
+            "quay.io/ottersec/anchor:$(make -s -C .. anchor_version)" \
+            bash -c 'set -euo pipefail
+              for program in $(bash scripts/list_programs.sh staging-build); do
+                anchor idl build -p "$program" -o "target/idl/$program.json" -- --features staging-build
+              done'
 
       - name: Generate release files
         working-directory: contracts
@@ -84,8 +109,9 @@ jobs:
           # expressions the release steps below publish under.
           # On main pushes the artifacts ship as the `latest` prerelease; record
           # that name rather than the branch, so provenance stays meaningful.
-          RELEASE_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || (github.ref_name == 'main' && 'latest' || github.ref_name) }}
+          RELEASE_NAME: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || (github.ref_name == 'main' && 'latest' || github.ref_name) }}${{ matrix.suffix }}
           RELEASE_COMMIT: ${{ steps.get_sha.outputs.full_sha }}
+          EXTRA_BUILD_ARGS: ${{ matrix.extra_build_args }}
         run: |
           # Record what produced these artifacts. The deploy path reads this to
           # register the verified build, and refuses to deploy to a real network
@@ -95,16 +121,16 @@ jobs:
             "release": "${RELEASE_NAME}",
             "commit": "${RELEASE_COMMIT}",
             "repoUrl": "https://github.com/${GITHUB_REPOSITORY}",
-            "buildArgs": ["--mount-path", "contracts", "--base-image", "solanafoundation/solana-verifiable-build:4.3.0", "--cargo-build-sbf-args=--arch v3"],
+            "buildArgs": ["--mount-path", "contracts", "--base-image", "solanafoundation/solana-verifiable-build:4.3.0", "--cargo-build-sbf-args=--arch v3"${EXTRA_BUILD_ARGS}],
             "verifierVersion": "0.5.2"
           }
           JSON
-          mapfile -t programs < <(bash scripts/list_programs.sh)
+          mapfile -t programs < <(bash scripts/list_programs.sh ${{ matrix.feature }})
           artifacts=()
           for program in "${programs[@]}"; do
             artifacts+=("target/deploy/$program.so" "target/idl/$program.json")
           done
-          tar cfvz artifacts.tar.gz "${artifacts[@]}" target/provenance.json target/executable-hashes.txt
+          tar cfvz "$ASSET" "${artifacts[@]}" target/provenance.json target/executable-hashes.txt
 
       - name: Publish Release (versioned tag)
         if: startsWith(github.ref, 'refs/tags/')
@@ -114,7 +140,7 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
           target_commitish: ${{ steps.get_sha.outputs.full_sha }}
           files: |
-            contracts/artifacts.tar.gz
+            contracts/${{ env.ASSET }}
 
       - name: Publish Release (latest)
         if: github.ref == 'refs/heads/main'
@@ -125,4 +151,4 @@ jobs:
           target_commitish: ${{ steps.get_sha.outputs.full_sha }}
           prerelease: true
           files: |
-            contracts/artifacts.tar.gz
+            contracts/${{ env.ASSET }}

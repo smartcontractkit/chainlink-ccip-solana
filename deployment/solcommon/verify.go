@@ -290,6 +290,11 @@ func RegisterBuild(
 			"program", programName)
 		return nil, nil
 	}
+	if IsStagingRelease(prov.Release) {
+		b.Logger.Debugw("Skipping verified build registration for a staging release",
+			"program", programName, "release", prov.Release)
+		return nil, nil
+	}
 
 	authority, err := GetUpgradeAuthority(chain.Client, programID)
 	if err != nil {

@@ -6,7 +6,12 @@
 # solana-verify prints the executable hash of the built program as its last output
 # line; those hashes are collected into target/executable-hashes.txt and shipped in
 # the release tarball so deployments can be checked against them.
+#
+# usage: verify_build.sh [staging-build]
+# "staging-build" builds the shared staging programs with that cargo feature.
 set -euo pipefail
+
+FEATURE="${1:-}"
 
 # The programs require the v3 ISA. Keep the build args in sync with buildArgs in
 # .github/workflows/contract-release.yml, which the on-chain build record reproduces.
@@ -24,14 +29,14 @@ cd "$CONTRACTS_DIR"
 HASHES_FILE="$CONTRACTS_DIR/target/executable-hashes.txt"
 : > "$HASHES_FILE"
 
-programs="$(bash "$CONTRACTS_DIR/scripts/list_programs.sh")"
+programs="$(bash "$CONTRACTS_DIR/scripts/list_programs.sh" "$FEATURE")"
 count="$(printf '%s\n' "$programs" | wc -l | tr -d ' ')"
 echo "Building $count programs with solana-verify (arch $ARCH)..."
 
 for lib in $programs; do
   echo "=== $lib"
   log="$(mktemp)"
-  if ! solana-verify build --library-name "$lib" --base-image "$BASE_IMAGE" --cargo-build-sbf-args="--arch $ARCH" 2>&1 | tee "$log"; then
+  if ! solana-verify build --library-name "$lib" --base-image "$BASE_IMAGE" --cargo-build-sbf-args="--arch $ARCH" ${FEATURE:+-- --features "$FEATURE"} 2>&1 | tee "$log"; then
     rm -f "$log"
     echo "error: solana-verify build failed for $lib" >&2
     exit 1

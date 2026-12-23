@@ -5,6 +5,9 @@ probing_bump_allocator::install_global_allocator!(
     anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
 );
 
+#[cfg(feature = "staging-build")]
+declare_id!("8267LBP2vNwax5MYPS4MZNUgdtKvw2GB6nBz5qBDsST5");
+#[cfg(not(feature = "staging-build"))]
 declare_id!("22441JJX6T5G5TiPGjfkFPEuUqdtfbMD77zSuzf8x5Di");
 
 pub const EXTERNAL_EXECUTION_CONFIG_SEED: &[u8] = b"external_execution_config";

@@ -61,6 +61,9 @@ probing_bump_allocator::install_global_allocator!(
     anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
 );
 
+#[cfg(feature = "staging-build")]
+declare_id!("CcipytywGYcRMxcWAhNFaLsU1zjTyoUQzKNTauWS1wMa");
+#[cfg(not(feature = "staging-build"))]
 declare_id!("Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C");
 
 #[program]
