@@ -14,6 +14,11 @@ const (
 	BlockHistory = "blockhistory"
 )
 
+// PriceReader returns the current price in micro-lamports per compute unit.
+type PriceReader interface {
+	BaseComputeUnitPrice() uint64
+}
+
 // Config specifies prices in micro-lamports per compute unit.
 type Config struct {
 	Mode                      string          `toml:"mode,omitempty"`

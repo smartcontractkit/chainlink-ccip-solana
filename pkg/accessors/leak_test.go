@@ -73,6 +73,7 @@ func TestGetAccessor_sourceOnly_noLeaks(t *testing.T) {
 
 	acc := newSourceOnlyAccessor(t)
 	t.Cleanup(func() { require.NoError(t, acc.Close()) })
+	require.Nil(t, acc.(*accessor).feeEstimator)
 }
 
 // TestGetAccessor_destFailureAfterSourceStart_noLeaks verifies destination wiring

@@ -200,12 +200,9 @@ func (b *bufferedExecution) fail(ctx context.Context, reason string, err error) 
 	b.cleanup(ctx, reason)
 }
 
-// enqueue sends tx through the txm and records it for cleanup. Fee bumping is off: each bump
-// adds a signature, and the txm marks the logical tx finalized when one signature lands while
-// the other signatures can still land.
+// enqueue records each transaction for buffer cleanup.
 func (b *bufferedExecution) enqueue(ctx context.Context, tx *solana.Transaction, txID string, opts ...txmutils.SetTxConfig) error {
-	opts = append(opts, txmutils.SetFeeBumpPeriod(0))
-	if err := b.t.txm.Enqueue(ctx, b.authority.String(), tx, &txID, b.lastValid, opts...); err != nil {
+	if err := b.t.enqueue(ctx, tx, &txID, b.lastValid, opts...); err != nil {
 		return err
 	}
 	b.inFlightTxs = append(b.inFlightTxs, inFlightTx{id: txID, lastValid: b.lastValid})

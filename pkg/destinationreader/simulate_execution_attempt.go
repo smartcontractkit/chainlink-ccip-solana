@@ -72,10 +72,11 @@ func (d *DestinationReader) simulateExecutionAttempt(ctx context.Context, messag
 	if err = fees.SetComputeUnitLimit(tx, fees.ComputeUnitLimit(honestComputeUnitLimit(message))); err != nil {
 		return fmt.Errorf("set compute unit limit: %w", err)
 	}
-	// TXM bumps the price on retries only. The node's TXM TOML is not visible
-	// here, so use the initial broadcast price. TXM defaults give a base of 0,
-	// and programs can read the instruction sysvar and tell the value apart.
-	if err = fees.SetComputeUnitPrice(tx, 0); err != nil {
+	var cuPrice fees.ComputeUnitPrice
+	if d.feeEstimator != nil {
+		cuPrice = fees.ComputeUnitPrice(d.feeEstimator.BaseComputeUnitPrice())
+	}
+	if err = fees.SetComputeUnitPrice(tx, cuPrice); err != nil {
 		return fmt.Errorf("set compute unit price: %w", err)
 	}
 	tx.Signatures = []solana.Signature{{}}
