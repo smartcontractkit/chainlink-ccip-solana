@@ -32,6 +32,8 @@ type accessor struct {
 	destinationReader   chainaccess.DestinationReader
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
+	gasPriceReader      chainaccess.GasPriceReader
+	feeEstimator        io.Closer
 
 	// stored for lazy keystore transmitter construction via SetKeystore
 	lggr             logger.Logger
@@ -134,7 +136,10 @@ func (a *accessor) FeeQuoterWriter() (chainaccess.FeeQuoterWriter, error) {
 }
 
 func (a *accessor) GasPriceReader() (chainaccess.GasPriceReader, error) {
-	return nil, errors.New("solana gas price reader is not configured")
+	if a.gasPriceReader == nil {
+		return nil, errors.New("solana gas price reader is not configured")
+	}
+	return a.gasPriceReader, nil
 }
 
 func (a *accessor) Close() error {
@@ -145,6 +150,11 @@ func (a *accessor) Close() error {
 		a.mu.Unlock()
 
 		var errs []error
+		if a.feeEstimator != nil {
+			if err := a.feeEstimator.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close fee estimator: %w", err))
+			}
+		}
 		if a.sourceLogPoller != nil {
 			if err := a.sourceLogPoller.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close source logpoller: %w", err))
