@@ -14,6 +14,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
+	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
@@ -33,7 +34,7 @@ type accessor struct {
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
 	gasPriceReader      chainaccess.GasPriceReader
-	feeEstimator        io.Closer
+	feeEstimator        fees.Estimator
 
 	// stored for lazy keystore transmitter construction via SetKeystore
 	lggr             logger.Logger
@@ -84,6 +85,7 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 		Keystore:         ks,
 		KeyName:          a.keyName,
 		Config:           a.txConfig,
+		FeeEstimator:     a.feeEstimator,
 	})
 	if err != nil {
 		a.setupErr = err
@@ -150,11 +152,6 @@ func (a *accessor) Close() error {
 		a.mu.Unlock()
 
 		var errs []error
-		if a.feeEstimator != nil {
-			if err := a.feeEstimator.Close(); err != nil {
-				errs = append(errs, fmt.Errorf("close fee estimator: %w", err))
-			}
-		}
 		if a.sourceLogPoller != nil {
 			if err := a.sourceLogPoller.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close source logpoller: %w", err))
@@ -170,6 +167,11 @@ func (a *accessor) Close() error {
 			}
 		}
 
+		if a.feeEstimator != nil {
+			if err := a.feeEstimator.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close fee estimator: %w", err))
+			}
+		}
 		if a.rpc != nil {
 			if err := a.rpc.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close solana rpc client: %w", err))
