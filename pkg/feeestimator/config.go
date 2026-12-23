@@ -2,6 +2,7 @@
 package feeestimator
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -27,29 +28,22 @@ type Config struct {
 
 // ApplyTo uses the CCIP price limits and history size with the Solana polling defaults.
 func (c Config) ApplyTo(cfg *solconfig.TOMLConfig) error {
-	c.Mode = strings.ToLower(c.Mode)
-	if c.Mode == "" {
-		c.Mode = BlockHistory
+	mode := cmp.Or(strings.ToLower(c.Mode), BlockHistory)
+	minPrice := cmp.Or(c.ComputeUnitPriceMin, 1)
+	maxPrice := cmp.Or(c.ComputeUnitPriceMax, 500_000)
+
+	if minPrice > maxPrice {
+		return fmt.Errorf("minimum CU price %d exceeds maximum %d", minPrice, maxPrice)
 	}
-	if c.ComputeUnitPriceMin == 0 {
-		c.ComputeUnitPriceMin = 1
-	}
-	if c.ComputeUnitPriceMax == 0 {
-		c.ComputeUnitPriceMax = 500_000
-	}
-	if c.ComputeUnitPriceMin > c.ComputeUnitPriceMax {
-		return fmt.Errorf("minimum CU price %d exceeds maximum %d", c.ComputeUnitPriceMin, c.ComputeUnitPriceMax)
-	}
-	switch c.Mode {
+
+	switch mode {
 	case Fixed:
-		if c.ComputeUnitPriceDefault < c.ComputeUnitPriceMin || c.ComputeUnitPriceDefault > c.ComputeUnitPriceMax {
-			return fmt.Errorf("fixed CU price %d is outside [%d, %d]", c.ComputeUnitPriceDefault, c.ComputeUnitPriceMin, c.ComputeUnitPriceMax)
+		if c.ComputeUnitPriceDefault < minPrice || c.ComputeUnitPriceDefault > maxPrice {
+			return fmt.Errorf("fixed CU price %d is outside [%d, %d]", c.ComputeUnitPriceDefault, minPrice, maxPrice)
 		}
 	case BlockHistory:
-		if c.BlockHistorySize == 0 {
-			c.BlockHistorySize = 150
-		}
-		cfg.Chain.BlockHistorySize = &c.BlockHistorySize
+		historySize := cmp.Or(c.BlockHistorySize, 150)
+		cfg.Chain.BlockHistorySize = &historySize
 		if c.BlockHistoryPollPeriod.Duration() != 0 {
 			cfg.Chain.BlockHistoryPollPeriod = &c.BlockHistoryPollPeriod
 		}
@@ -57,11 +51,12 @@ func (c Config) ApplyTo(cfg *solconfig.TOMLConfig) error {
 			cfg.Chain.BlockHistoryBatchLoadSize = &c.BlockHistoryBatchLoadSize
 		}
 	default:
-		return fmt.Errorf("unknown fee estimator mode %q", c.Mode)
+		return fmt.Errorf("unknown fee estimator mode %q", mode)
 	}
-	cfg.Chain.FeeEstimatorMode = &c.Mode
-	cfg.Chain.ComputeUnitPriceMin = &c.ComputeUnitPriceMin
-	cfg.Chain.ComputeUnitPriceMax = &c.ComputeUnitPriceMax
+
+	cfg.Chain.FeeEstimatorMode = &mode
+	cfg.Chain.ComputeUnitPriceMin = &minPrice
+	cfg.Chain.ComputeUnitPriceMax = &maxPrice
 	cfg.Chain.ComputeUnitPriceDefault = &c.ComputeUnitPriceDefault
 	return nil
 }
