@@ -44,6 +44,10 @@ Solana-specific access control table (replaces base):
 
 **INV-LCFG-5**: The default executor is a `Pubkey` in the lane configuration. `Pubkey::default()` (all zeros) is invalid and must be rejected at configuration time.
 
+**INV-SOL-LCFG-FAMILY-1 — Any non-zero chain family selector is accepted**: the Fee Quoter's destination chain config sets the lane's `chain_family_selector`. It accepts any non-zero value, as the EVM FeeQuoter does, and a zero value reverts with `InvalidChainFamilySelector`. This applies on both paths: `add_dest_chain` / `update_dest_chain_config` (`validate_dest_chain_config`) on 1.6, and `upsert_dest_chain_config_v2` (`validate_dest_chain_config_v2`) on 2.0. There is no family allowlist, so a lane to a new family needs no program upgrade.
+
+The 1.6 config had to be relaxed as well, even though 1.6 sends are otherwise unchanged. Every 2.0 lane still needs a 1.6 `DestChain` account, because `quote_gas_for_exec_v2` and `observe_dest_chain_v2` read `usd_per_unit_gas` from it, and price updates are written there. Accepting an unknown family in config does not open 1.6 sends to it. The 1.6 fee quote and `ccip_send` keep their per-family address checks and reject any family they do not recognize with `InvalidChainFamilySelector`. On 2.0, sends to any configured family are accepted. They get the lane width check, plus family-specific checks where one exists (see INV-SOL-ADDR-1 in [MESSAGE_LIFECYCLE_INVARIANTS.md](MESSAGE_LIFECYCLE_INVARIANTS.md)).
+
 **INV-LCFG-7**: The lane-configuration instructions require the signer to match `config.owner` — `AddChainSelector` and `UpdateDestChainSelectorConfig` on the 1.6 path, `AddDestChainV2` and `UpdateDestChainSelectorConfigV2` on the 2.0 path. The two-step ownership transfer pattern ensures ownership cannot be accidentally transferred.
 
 ### Section 2 — Lane Configuration (Destination Side)

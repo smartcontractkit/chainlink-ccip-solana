@@ -14,6 +14,17 @@ On Solana, large execution reports may be split into chunks across multiple tran
 
 The offramp uses `ExecutionReportBuffer` PDAs that accumulate chunks. A bitmap tracks which chunks have been received. Only when all expected chunks are present does the final execution proceed.
 
+### INV-SOL-ADDR-1 — Family-Specific Destination Address Checks on 2.0 Sends
+
+`ccip_send_v2` checks the built message's `receiver`, `token_transfer.token_receiver` and `token_transfer.dest_token_address` against the rules of the destination chain family. It reads the family from the Fee Quoter's `DestChainV2.config.chain_family_selector` and calls `ccip_common::dest_address::validate_family_dest_address` after the addresses are normalized to the lane's `address_bytes_length`. The check runs before the message is encoded, so a send that fails it reverts atomically and no tokens leave Solana.
+
+- **Stellar** (`CHAIN_FAMILY_SELECTOR_STELLAR`): every address must be a 56-byte ASCII strkey with a valid base32 alphabet and CRC16-XModem checksum, and a non-zero key. `receiver` and `token_receiver` may be accounts (`G…`) or contracts (`C…`). `dest_token_address` must be a contract (`C…`). Failures revert with `InvalidStellarAddress`.
+- **Every other family**, including families added after the program was deployed, gets the lane width check alone, as the EVM OnRamp does.
+
+The `receiver` is checked on every message, including pure token transfers. See INV-TO-1 for what this means for token-only sends to Stellar.
+
+The 1.6 send path (`ccip_send`) and the 1.6 fee quote keep their own per-family checks. They do not use this module, and they reject any family they do not recognize with `InvalidChainFamilySelector`.
+
 ---
 
 ## Deviations from Base
@@ -25,6 +36,8 @@ The OffRamp matches the base (`OffRamp._isTokenOnlyTransfer`): `ccip_common::mes
 The router's source-side `is_pure_token_transfer` adds one condition the base does not have: on a lane with `token_receiver_allowed`, the `receiver` must also be all-zero. A send with a receiver, empty `data` and zero `gas_limit` therefore still carries the lane's default CCVs even though the destination would not require them. Over-provisioning the source list is safe — quorum only requires that the destination's required set be a subset of the supplied CCVs.
 
 This is the condition that gates INV-TO-4 (default and receiver CCVs excluded for token-only transfers) in the router's `parse_extra_args_with_defaults`, which receives it as the `is_pure_token_transfer` argument.
+
+**Exception for Stellar destinations:** a token-only transfer to Stellar cannot have an all-zero `receiver`. INV-SOL-ADDR-1 requires the receiver to be a valid strkey on every Stellar send, so 56 zero bytes revert with `InvalidStellarAddress`. The Stellar OffRamp decodes the receiver of every message as a strkey, token-only or not. A zero receiver would therefore be impossible to execute after the tokens had left Solana. A token-only send to Stellar names a real `G…` or `C…` receiver instead, with empty `data` and zero `gas_limit`. The message is still token-only under the base INV-TO-1 definition, so the destination makes no receiver callback. On a Stellar lane with `token_receiver_allowed`, the source never classifies the send as a pure token transfer, so the lane's default CCVs are always included. This over-provisions the CCVs in the same safe way as described above.
 
 ### INV-NOEXEC-1 — No-Execution Address Width
 
