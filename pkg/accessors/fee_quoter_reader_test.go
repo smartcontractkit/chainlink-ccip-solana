@@ -113,10 +113,11 @@ type fakeFeeQuoterRPC struct {
 }
 
 type simulatedObserve struct {
-	programID solana.PublicKey
-	payer     solana.PublicKey
-	selector  uint64
-	accounts  []solana.PublicKey
+	commitment rpc.CommitmentType
+	programID  solana.PublicKey
+	payer      solana.PublicKey
+	selector   uint64
+	accounts   []solana.PublicKey
 }
 
 func newFakeFeeQuoterRPC() *fakeFeeQuoterRPC {
@@ -127,7 +128,7 @@ func newFakeFeeQuoterRPC() *fakeFeeQuoterRPC {
 	}
 }
 
-func (f *fakeFeeQuoterRPC) SimulateTransactionWithOpts(_ context.Context, tx *solana.Transaction, _ *rpc.SimulateTransactionOpts) (*rpc.SimulateTransactionResponse, error) {
+func (f *fakeFeeQuoterRPC) SimulateTransactionWithOpts(_ context.Context, tx *solana.Transaction, opts *rpc.SimulateTransactionOpts) (*rpc.SimulateTransactionResponse, error) {
 	n := f.inFlight.Add(1)
 	defer f.inFlight.Add(-1)
 	for {
@@ -150,9 +151,10 @@ func (f *fakeFeeQuoterRPC) SimulateTransactionWithOpts(_ context.Context, tx *so
 		return nil, errors.New("unexpected instruction")
 	}
 	call := simulatedObserve{
-		programID: programID,
-		payer:     tx.Message.AccountKeys[0],
-		selector:  binary.LittleEndian.Uint64(compiled.Data[8:16]),
+		commitment: opts.Commitment,
+		programID:  programID,
+		payer:      tx.Message.AccountKeys[0],
+		selector:   binary.LittleEndian.Uint64(compiled.Data[8:16]),
 	}
 	for _, index := range compiled.Accounts {
 		call.accounts = append(call.accounts, tx.Message.AccountKeys[index])
@@ -165,6 +167,9 @@ func (f *fakeFeeQuoterRPC) SimulateTransactionWithOpts(_ context.Context, tx *so
 			Err:  map[string]any{"InstructionError": []any{2, map[string]any{"Custom": 3012}}},
 			Logs: []string{"Program log: AnchorError caused by account: dest_chain_legacy. Error Code: AccountNotInitialized."},
 		}}, nil
+	}
+	if observation == nil {
+		return &rpc.SimulateTransactionResponse{Value: &rpc.SimulateTransactionResult{}}, nil
 	}
 	data, err := observation.Marshal()
 	if err != nil {
@@ -180,6 +185,9 @@ func (f *fakeFeeQuoterRPC) GetAccountInfo(_ context.Context, addr solana.PublicK
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.accounts[addr] == nil {
+		return nil, rpc.ErrNotFound
 	}
 	return &rpc.GetAccountInfoResult{Value: f.accounts[addr]}, nil
 }
@@ -335,54 +343,58 @@ func TestSolanaFeeQuoterReaderObserveDestChainV2Call(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, programID, call.programID, "the configured program, not the binding default")
 		require.Equal(t, testPubkey(6), call.payer)
+		require.Equal(t, rpc.CommitmentConfirmed, call.commitment)
 		require.Equal(t, []solana.PublicKey{destChainV2, destChainLegacy}, call.accounts)
 	}
 }
 
-func TestSolanaFeeQuoterReaderObserveDestChainV2FailsSkipsChain(t *testing.T) {
-	reader, fake, _, _, _ := newTestFeeQuoterEnv(t)
-	lggr, logs := logger.TestObserved(t, zapcore.ErrorLevel)
-	reader.lggr = lggr
-	delete(fake.observations, uint64(testDestSelectorUnpriced))
+func TestSolanaFeeQuoterReaderObservationFailure(t *testing.T) {
+	t.Run("one simulation fails", func(t *testing.T) {
+		reader, fake, _, _, _ := newTestFeeQuoterEnv(t)
+		delete(fake.observations, uint64(testDestSelectorUnpriced))
+		got, err := reader.GetFQState(t.Context())
+		require.ErrorContains(t, err, testDestSelectorUnpriced.String())
+		require.ErrorContains(t, err, "AccountNotInitialized")
+		require.Equal(t, protocol.FQState{}, got)
+	})
 
-	fqState, err := reader.GetFQState(context.Background())
-	require.NoError(t, err)
+	t.Run("all simulations fail", func(t *testing.T) {
+		reader, fake, _, _, _ := newTestFeeQuoterEnv(t)
+		clear(fake.observations)
+		got, err := reader.GetFQState(t.Context())
+		require.ErrorContains(t, err, "AccountNotInitialized")
+		require.Equal(t, protocol.FQState{}, got)
+	})
 
-	// The failed chain is left out. The other chain keeps its gas price.
-	require.Equal(t, []protocol.ChainSelector{testDestSelectorPriced}, fqState.DestinationChains)
-	require.Len(t, fqState.GasPrices, 1)
-	require.Contains(t, fqState.GasPrices, testDestSelectorPriced)
-
-	skipped := logs.FilterMessage("Skipping destination chain: cannot read its gas price").All()
-	require.Len(t, skipped, 1)
-	fields := skipped[0].ContextMap()
-	require.Equal(t, uint64(testDestSelectorUnpriced), fields["chainSelector"])
-	require.Contains(t, fields["error"], "AccountNotInitialized")
+	t.Run("missing return data", func(t *testing.T) {
+		reader, fake, _, _, _ := newTestFeeQuoterEnv(t)
+		fake.observations[uint64(testDestSelectorPriced)] = nil
+		got, err := reader.GetFQState(t.Context())
+		require.ErrorContains(t, err, "parse return value")
+		require.Equal(t, protocol.FQState{}, got)
+	})
 }
 
 func TestSolanaFeeQuoterReaderObservesChainsInParallel(t *testing.T) {
 	reader, fake, programID, _, _ := newTestFeeQuoterEnv(t)
 	fake.simDelay = 10 * time.Millisecond
-	// Replace the two default chains with 3 * observeConcurrency chains. The fifth chain has no observation.
+	// Replace the two default chains with 3 * observeConcurrency chains.
 	fake.programAccounts[fee_quoter.Account_DestChainV2] = nil
-	var want []protocol.ChainSelector
-	for i := range uint64(3 * observeConcurrency) {
-		selector := 1000 + i
+	want := make([]protocol.ChainSelector, 3*observeConcurrency)
+	for i := range want {
+		selector := 1000 + uint64(i)
 		pda, _, err := state.FindFqDestChainV2PDA(selector, programID)
 		require.NoError(t, err)
 		fake.accounts[pda] = testDestChainV2Account(t, selector)
 		fake.programAccounts[fee_quoter.Account_DestChainV2] = append(fake.programAccounts[fee_quoter.Account_DestChainV2], pda)
-		if i == 4 {
-			continue
-		}
 		fake.observations[selector] = testObservation(t, selector, big.NewInt(int64(selector)), time.Now().Unix())
-		want = append(want, protocol.ChainSelector(selector))
+		want[i] = protocol.ChainSelector(selector)
 	}
 
 	fqState, err := reader.GetFQState(context.Background())
 	require.NoError(t, err)
 
-	// The result keeps the scan order and leaves out the failed chain.
+	// The result keeps the scan order.
 	require.Equal(t, want, fqState.DestinationChains)
 	require.Len(t, fqState.GasPrices, len(want))
 	for _, selector := range want {
@@ -475,6 +487,14 @@ func TestSolanaFeeQuoterReaderServiceAuthorized(t *testing.T) {
 	fqState, err = reader.GetFQState(context.Background())
 	require.NoError(t, err)
 	require.True(t, fqState.ServiceIsAuthorized)
+}
+
+func TestSolanaFeeQuoterReaderAuthorizationRPCError(t *testing.T) {
+	reader, fake, _, _, _ := newTestFeeQuoterEnv(t)
+	fake.err = errors.New("rpc down")
+	authorized, err := reader.serviceAuthorized(t.Context())
+	require.ErrorIs(t, err, fake.err)
+	require.False(t, authorized)
 }
 
 func TestSolanaFeeQuoterReaderServiceAuthorizedWrongOwner(t *testing.T) {

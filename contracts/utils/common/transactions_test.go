@@ -56,7 +56,7 @@ func TestBuildReadOnlySimulationTx(t *testing.T) {
 	require.Equal(t, &rpc.SimulateTransactionOpts{
 		ReplaceRecentBlockhash: true,
 		SigVerify:              false,
-		Commitment:             rpc.CommitmentFinalized,
+		Commitment:             rpc.CommitmentConfirmed,
 	}, opts)
 }
 

@@ -41,9 +41,6 @@ var (
 	_ feeQuoterRPC                = (*solanarpc.Client)(nil)
 )
 
-// errObserveFailed marks a failure for one chain. The reader skips that chain.
-var errObserveFailed = errors.New("observe_dest_chain_v2 failed")
-
 type feeQuoterRPC interface {
 	solanarpc.AccountReader
 	solanarpc.Simulator
@@ -62,7 +59,6 @@ type SolanaFeeQuoterReader struct {
 }
 
 // SetServiceAddresses sets the service keys. The first key is the fee payer of the simulations.
-// TODO: set it in the accessor factory with the transmitter key.
 func (f *SolanaFeeQuoterReader) SetServiceAddresses(self []solana.PublicKey) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,8 +159,7 @@ func (f *SolanaFeeQuoterReader) readFeeTokens(ctx context.Context) ([]protocol.F
 	return tokens, prices, nil
 }
 
-// readGasPrices reads the gas price of each 2.0 destination chain. It logs and skips a chain that it cannot observe.
-// The 1.6 accessor also skips a chain with bad data: chainlink-solana/pkg/solana/ccip/chainaccessor/solana_accessor.go:578.
+// readGasPrices requires a successful observation for each 2.0 destination chain.
 func (f *SolanaFeeQuoterReader) readGasPrices(ctx context.Context) ([]protocol.ChainSelector, map[protocol.ChainSelector]protocol.GasTokenPrice, error) {
 	destChainsV2, err := scanProgramAccounts(ctx, f, fee_quoter.Account_DestChainV2,
 		"destination chain v2", fee_quoter.ParseAccount_DestChainV2)
@@ -187,7 +182,6 @@ func (f *SolanaFeeQuoterReader) readGasPrices(ctx context.Context) ([]protocol.C
 }
 
 // observeDestChainsV2 runs up to observeConcurrency simulations at the same time.
-// A nil item is a skipped chain. An RPC failure stops all simulations.
 func (f *SolanaFeeQuoterReader) observeDestChainsV2(
 	ctx context.Context,
 	payer solana.PublicKey,
@@ -200,11 +194,6 @@ func (f *SolanaFeeQuoterReader) observeDestChainsV2(
 	for i, destChain := range destChains {
 		group.Go(func() error {
 			observation, err := f.observeDestChainV2(groupCtx, payer, destChain.ChainSelector)
-			if errors.Is(err, errObserveFailed) {
-				f.lggr.Errorw("Skipping destination chain: cannot read its gas price",
-					"chainSelector", destChain.ChainSelector, "error", err)
-				return nil
-			}
 			if err != nil {
 				return err
 			}
@@ -218,19 +207,16 @@ func (f *SolanaFeeQuoterReader) observeDestChainsV2(
 	return observations, nil
 }
 
-// gasPricesFromObservations leaves out the skipped chains and the gas prices with a zero timestamp.
+// A zero timestamp identifies a destination that has no gas price.
 func gasPricesFromObservations(
 	destChains []*fee_quoter.DestChainV2,
 	observations []*fee_quoter.FeeQuoterDestChainV2Observation,
 ) ([]protocol.ChainSelector, map[protocol.ChainSelector]protocol.GasTokenPrice) {
-	selectors := make([]protocol.ChainSelector, 0, len(destChains))
+	selectors := make([]protocol.ChainSelector, len(destChains))
 	prices := make(map[protocol.ChainSelector]protocol.GasTokenPrice, len(destChains))
 	for i, observation := range observations {
-		if observation == nil {
-			continue
-		}
 		selector := protocol.ChainSelector(destChains[i].ChainSelector)
-		selectors = append(selectors, selector)
+		selectors[i] = selector
 		gas := observation.UsdPerUnitGas
 		if gas.Timestamp == 0 {
 			continue
@@ -313,12 +299,12 @@ func (f *SolanaFeeQuoterReader) observeDestChainV2(ctx context.Context, payer so
 		return nil, fmt.Errorf("simulate observe_dest_chain_v2 for %d: empty response", selector)
 	}
 	if res.Value.Err != nil {
-		return nil, fmt.Errorf("%w for %d: %v, logs: %q", errObserveFailed, selector, res.Value.Err, res.Value.Logs)
+		return nil, fmt.Errorf("observe_dest_chain_v2 failed for %d: %v, logs: %q", selector, res.Value.Err, res.Value.Logs)
 	}
 	observation, err := common.ExtractAnchorTypedReturnValue[fee_quoter.FeeQuoterDestChainV2Observation](
 		ctx, res.Value.Logs, f.programID.String())
 	if err != nil {
-		return nil, fmt.Errorf("%w for %d: parse return value: %w", errObserveFailed, selector, err)
+		return nil, fmt.Errorf("observe_dest_chain_v2 for %d: parse return value: %w", selector, err)
 	}
 	return observation, nil
 }
@@ -354,6 +340,9 @@ func (f *SolanaFeeQuoterReader) serviceAuthorized(ctx context.Context) (bool, er
 			return false, fmt.Errorf("derive allowed price updater PDA for %s: %w", key, err)
 		}
 		res, err := f.rpc.GetAccountInfo(ctx, pda, rpc.CommitmentFinalized)
+		if errors.Is(err, rpc.ErrNotFound) {
+			continue
+		}
 		if err != nil {
 			return false, fmt.Errorf("read allowed price updater %s: %w", pda, err)
 		}

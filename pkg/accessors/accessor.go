@@ -14,6 +14,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
+	solkeys "github.com/smartcontractkit/chainlink-solana/pkg/solana/keys"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
@@ -32,6 +33,7 @@ type accessor struct {
 	destinationReader   chainaccess.DestinationReader
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
+	feeQuoterReader     *SolanaFeeQuoterReader
 
 	// stored for lazy keystore transmitter construction via SetKeystore
 	lggr             logger.Logger
@@ -60,8 +62,17 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 		return errors.New("contract transmitter already set")
 	}
 	if !a.destConfigured {
-		a.lggr.Debugw("skipping keystore contract transmitter setup for source-only chain",
-			"chainSelector", a.chainSelector)
+		if a.feeQuoterReader == nil || a.keyName == "" {
+			return nil
+		}
+		if ks == nil {
+			return errors.New("the fee quoter reader requires a keystore")
+		}
+		keys, err := solkeys.GetTxKeys(ctx, ks, []string{a.keyName}, solkeys.WithNoPrefix())
+		if err != nil {
+			return fmt.Errorf("load fee quoter key for chain %d: %w", a.chainSelector, err)
+		}
+		a.feeQuoterReader.SetServiceAddresses([]solana.PublicKey{keys[0].Address()})
 		return nil
 	}
 	if ks == nil || a.keyName == "" || a.rpc == nil || a.chainID == "" {
@@ -89,6 +100,9 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 		return fmt.Errorf("failed to create keystore contract transmitter for chain %d: %w", a.chainSelector, err)
 	}
 	a.contractTransmitter = ct
+	if a.feeQuoterReader != nil {
+		a.feeQuoterReader.SetServiceAddresses([]solana.PublicKey{ct.FeePayer()})
+	}
 
 	// The destination reader simulates the offramp get_ccvs_for_msg instruction, which Solana
 	// rejects with an unfunded fee payer. Reuse the funded transmitter key as that fee payer.
@@ -126,7 +140,10 @@ func (a *accessor) ContractTransmitter() (chainaccess.ContractTransmitter, error
 }
 
 func (a *accessor) FeeQuoterReader() (chainaccess.FeeQuoterReader, error) {
-	return nil, errors.New("solana fee quoter reader is not configured")
+	if a.feeQuoterReader == nil {
+		return nil, errors.New("solana fee quoter reader is not configured")
+	}
+	return a.feeQuoterReader, nil
 }
 
 func (a *accessor) FeeQuoterWriter() (chainaccess.FeeQuoterWriter, error) {

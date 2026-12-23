@@ -408,7 +408,7 @@ func BuildReadOnlySimulationTxWithLookupTables(
 	return tx, &rpc.SimulateTransactionOpts{
 		ReplaceRecentBlockhash: true,
 		SigVerify:              false,
-		Commitment:             rpc.CommitmentFinalized,
+		Commitment:             rpc.CommitmentConfirmed,
 	}, nil
 }
 
