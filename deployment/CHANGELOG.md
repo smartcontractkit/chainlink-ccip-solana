@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/deployment/v0.1.0...deployment/v0.1.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** use upstream solana-go ([#79](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/79)) ([e97d516](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/e97d5167b0a5f937be788c829602c70cd0355bab))
+* return permanentError for get ccv message and stop executor retry ([#70](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/70)) ([8eb3361](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/8eb33618938a5c1c5ddea2ae23ad1bdbca857401))
+
 ## [0.1.0](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/deployment/v0.0.1...deployment/v0.1.0) (2026-12-17)
 
 
