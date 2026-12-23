@@ -129,4 +129,11 @@ func TestDownloadArtifactsVerification(t *testing.T) {
 	require.NoError(t, err)
 	require.FileExists(t, filepath.Join(got, "target", "provenance.json"))
 	require.NoFileExists(t, filepath.Join(got, "partial"))
+
+	// NoCache replaces a valid cached package.
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "old"), []byte("x"), 0o600))
+	opts.NoCache = true
+	got, err = DownloadArtifacts(context.Background(), opts)
+	require.NoError(t, err)
+	require.NoFileExists(t, filepath.Join(got, "old"))
 }

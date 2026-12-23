@@ -109,9 +109,14 @@ per-mint state is the pool config PDA `[ccip_tokenpool_config, mint]`, the per-l
 - Token refs exist as `SPLTokens` **and** `SPL2022Tokens`; look up both.
 - Keep cross-major refs (1.6) while that token's 1.6 lanes are alive: the 1.6 adapter still resolves
   the pool by them. Delete them in a separate cleanup with `RemoteDelete` once those lanes are gone.
-- `TokenRefResolver` registration is first-wins per family: when both the 1.6 (chainlink-ccip) and
-  2.0 (this repo) adapters are linked, the 1.6 resolver handles address-only refs. Passing a pool
-  config PDA goes through it.
+- An address-only pool ref (a program ID or a pool config PDA) tells you the program and the type,
+  nothing more. `ResolveTokenPoolRef` and `solcommon.FindCompatiblePoolRef` return the newest ref of
+  the whole program, so its `Version` and `Qualifier` belong to an arbitrary token of that program.
+  Use them for `Address` and `Type` only; never pick a token's version or adapter from them.
+- One `TokenRefResolver` per family: a second registration panics (`RegisterTokenRefResolver` in
+  chainlink-ccip `deployment/tokens`). For Solana it is the 2.0 adapter of this repo
+  (`v2_0_0/adapters/init.go`); the 1.6 adapter in chainlink-ccip does not register one. Address-only
+  refs, including a pool config PDA, are resolved by it.
 
 ## Authority checks
 
