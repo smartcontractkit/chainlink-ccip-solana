@@ -18,12 +18,15 @@ import (
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	"github.com/smartcontractkit/chainlink-common/pkg/services"
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
+	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/chainselector"
 	ccip "github.com/smartcontractkit/chainlink-ccip-solana/pkg/config"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/pricereader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solutil"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/sourcereader"
@@ -39,8 +42,9 @@ var (
 	_ chainaccess.AccessorFactory            = (*factory)(nil)
 )
 
-// remoteJDConfigs holds CCV addresses and destination wiring from the JD job spec.
-type remoteJDConfigs struct {
+// RemoteConfig contains the contract addresses and retry settings that the caller supplies.
+type RemoteConfig struct {
+	FeeQuoterAddresses map[string]string
 	OnRampAddresses    map[string]string
 	RMNRemoteAddresses map[string]string
 	DestinationChain   map[string]chainaccess.DestinationChainConfig
@@ -55,35 +59,37 @@ type localConfig struct {
 	historyMonitorPeriod time.Duration
 	logPoller            logpoller.Config
 	destinationReader    destinationreader.Config
+	feeEstimator         feeestimator.Config
 	transmitter          transmitter.Config
 }
 
 // factory implements chainaccess.AccessorFactory for Solana.
 type factory struct {
-	lggr          logger.Logger
-	remoteConfigs remoteJDConfigs
-	localConfigs  map[protocol.ChainSelector]localConfig
+	lggr         logger.Logger
+	remoteConfig RemoteConfig
+	localConfigs map[protocol.ChainSelector]localConfig
 }
 
-// CreateAccessorFactory creates a Solana AccessorFactory from the given logger, local config and remote config.
+// CreateAccessorFactory combines the remote configuration with the local Solana settings.
 func CreateAccessorFactory(
 	lggr logger.Logger,
-	remoteConfig chainaccess.GenericConfig,
+	genericConfig chainaccess.GenericConfig,
 ) (chainaccess.AccessorFactory, error) {
 	localSettings, err := loadLocalChainConfigs(lggr)
 	if err != nil {
 		return nil, err
 	}
-	remoteSettings := remoteJDConfigs{
-		OnRampAddresses:    remoteConfig.OnRampAddresses,
-		RMNRemoteAddresses: remoteConfig.RMNRemoteAddresses,
-		DestinationChain:   remoteConfig.ChainConfiguration,
-		MaxRetryDuration:   remoteConfig.MaxRetryDuration,
+	remoteConfig := RemoteConfig{
+		FeeQuoterAddresses: genericConfig.FeeQuoterAddresses,
+		OnRampAddresses:    genericConfig.OnRampAddresses,
+		RMNRemoteAddresses: genericConfig.RMNRemoteAddresses,
+		DestinationChain:   genericConfig.ChainConfiguration,
+		MaxRetryDuration:   genericConfig.MaxRetryDuration,
 	}
-	if err = validateJDChainsHaveLocalConfig(remoteSettings, localSettings); err != nil {
+	if err = validateRemoteChainsHaveLocalConfig(remoteConfig, localSettings); err != nil {
 		return nil, err
 	}
-	return NewFactory(lggr, remoteSettings, localSettings), nil
+	return NewFactory(lggr, remoteConfig, localSettings), nil
 }
 
 // loadLocalChainConfigs loads Solana chain configs from the local Solana config file.
@@ -152,6 +158,7 @@ func loadLocalChainConfigs(lggr logger.Logger) (map[protocol.ChainSelector]local
 			historyMonitorPeriod: historyMonitorPeriod,
 			logPoller:            lpConfig,
 			destinationReader:    drConfig,
+			feeEstimator:         chain.FeeEstimator,
 			transmitter:          chain.Transmitter.WithDefaults(),
 		}
 	}
@@ -161,21 +168,23 @@ func loadLocalChainConfigs(lggr logger.Logger) (map[protocol.ChainSelector]local
 	return configs, nil
 }
 
-// validateJDChainsHaveLocalConfig ensures every Solana chain wired by the JD job spec
-// (source via onRamp+RMN, or destination via chain_configuration) has a corresponding
-// local config entry with a usable RPC URL. Fails fast at construction with all missing
-// selectors aggregated, instead of a cryptic per-chain error later in GetAccessor.
-func validateJDChainsHaveLocalConfig(
-	remote remoteJDConfigs,
+// validateRemoteChainsHaveLocalConfig lists all Solana chains that lack a local RPC endpoint.
+func validateRemoteChainsHaveLocalConfig(
+	remoteConfig RemoteConfig,
 	local map[protocol.ChainSelector]localConfig,
 ) error {
 	needsLocal := make(map[string]struct{})
-	for strSelector := range remote.OnRampAddresses {
-		if remote.OnRampAddresses[strSelector] != "" && remote.RMNRemoteAddresses[strSelector] != "" {
+	for strSelector := range remoteConfig.OnRampAddresses {
+		if remoteConfig.OnRampAddresses[strSelector] != "" && remoteConfig.RMNRemoteAddresses[strSelector] != "" {
 			needsLocal[strSelector] = struct{}{}
 		}
 	}
-	for strSelector := range remote.DestinationChain {
+	for selector, address := range remoteConfig.FeeQuoterAddresses {
+		if address != "" {
+			needsLocal[selector] = struct{}{}
+		}
+	}
+	for strSelector := range remoteConfig.DestinationChain {
 		needsLocal[strSelector] = struct{}{}
 	}
 
@@ -183,7 +192,7 @@ func validateJDChainsHaveLocalConfig(
 	for strSelector := range needsLocal {
 		sel, err := chainselector.Parse(strSelector)
 		if err != nil {
-			return fmt.Errorf("job spec chain selector %q: %w", strSelector, err)
+			return fmt.Errorf("chain selector in remote config %q: %w", strSelector, err)
 		}
 		family, err := chainsel.GetSelectorFamily(uint64(sel))
 		if err != nil {
@@ -199,16 +208,16 @@ func validateJDChainsHaveLocalConfig(
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		return fmt.Errorf("solana NOP config missing RPC for JD-wired chains: %v", missing)
+		return fmt.Errorf("solana NOP config missing RPC for chains in remote config: %v", missing)
 	}
 	return nil
 }
 
 // defaultMaxRetryDuration mirrors executor.maxRetryDurationDefault. The attempt cache
-// must cover the executor's retry window also when the job spec omits the duration.
+// must cover the executor's retry window also when the caller omits the duration.
 const defaultMaxRetryDuration = 8 * time.Hour
 
-// applyRetryFloor raises the attempt cache TTL to the JD MaxRetryDuration when
+// applyRetryFloor raises the attempt cache TTL to the configured MaxRetryDuration when
 // that is longer. The cache must cover the executor's full retry window.
 func applyRetryFloor(drConfig destinationreader.Config, retry time.Duration) destinationreader.Config {
 	if retry > drConfig.AttemptCacheTTL.Duration() {
@@ -220,16 +229,16 @@ func applyRetryFloor(drConfig destinationreader.Config, retry time.Duration) des
 // NewFactory creates a Solana AccessorFactory.
 func NewFactory(
 	lggr logger.Logger,
-	remoteSettings remoteJDConfigs,
+	remoteConfig RemoteConfig,
 	localSettings map[protocol.ChainSelector]localConfig,
 ) chainaccess.AccessorFactory {
-	if remoteSettings.MaxRetryDuration == 0 {
-		remoteSettings.MaxRetryDuration = defaultMaxRetryDuration
+	if remoteConfig.MaxRetryDuration == 0 {
+		remoteConfig.MaxRetryDuration = defaultMaxRetryDuration
 	}
 	return &factory{
-		lggr:          lggr,
-		remoteConfigs: remoteSettings,
-		localConfigs:  localSettings,
+		lggr:         lggr,
+		remoteConfig: remoteConfig,
+		localConfigs: localSettings,
 	}
 }
 
@@ -292,7 +301,9 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 		}
 	}
 
-	if destCfg, ok := f.remoteConfigs.DestinationChain[strSelector]; ok {
+	// A pricer can specify a signing key without an offramp.
+	destCfg := f.remoteConfig.DestinationChain[strSelector]
+	if destCfg.OffRampAddress != "" || destCfg.RmnAddress != "" {
 		destReader, err := f.newDestinationComponents(lggr, chainSelector, settings, client, destCfg, a)
 		if err != nil {
 			return nil, err
@@ -300,12 +311,39 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 		a.destinationReader = destReader
 	}
 
+	if address := f.remoteConfig.FeeQuoterAddresses[strSelector]; address != "" {
+		fqAddr, err := solutil.PublicKeyFromHex(address)
+		if err != nil || fqAddr.IsZero() {
+			return nil, fmt.Errorf("invalid fee quoter address for chain %d", chainSelector)
+		}
+		estimator, err := newFeeEstimator(settings, client, lggr)
+		if err != nil {
+			return nil, fmt.Errorf("create fee estimator for chain %d: %w", chainSelector, err)
+		}
+		a.feeEstimator = estimator
+		if err := estimator.Start(ctx); err != nil {
+			return nil, fmt.Errorf("start fee estimator: %w", err)
+		}
+		a.gasPriceReader = pricereader.NewGasPriceReader(estimator)
+	}
 	success = true
 	return a, nil
 }
 
+func newFeeEstimator(settings localConfig, client *solanarpc.Client, lggr logger.Logger) (fees.Estimator, error) {
+	cfg := solconfig.Defaults()
+	cfg.SetDefaults()
+	if err := settings.feeEstimator.ApplyTo(&cfg); err != nil {
+		return nil, err
+	}
+	if cfg.FeeEstimatorMode() == feeestimator.Fixed {
+		return fees.NewFixedPriceEstimator(&cfg)
+	}
+	return fees.NewBlockHistoryEstimator(client.Select, &cfg, lggr, settings.chainID)
+}
+
 func (f *factory) hasSourceConfig(strSelector string) bool {
-	return f.remoteConfigs.OnRampAddresses[strSelector] != "" && f.remoteConfigs.RMNRemoteAddresses[strSelector] != ""
+	return f.remoteConfig.OnRampAddresses[strSelector] != "" && f.remoteConfig.RMNRemoteAddresses[strSelector] != ""
 }
 
 func (f *factory) newSourceReader(
@@ -315,12 +353,12 @@ func (f *factory) newSourceReader(
 	settings localConfig,
 	rpcClient *solanarpc.Client,
 ) (chainaccess.SourceReader, logpoller.Service, error) {
-	onRampAddress, err := solutil.PublicKeyFromHex(f.remoteConfigs.OnRampAddresses[strSelector])
+	onRampAddress, err := solutil.PublicKeyFromHex(f.remoteConfig.OnRampAddresses[strSelector])
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid onRamp address for chain %s: %w", strSelector, err)
 	}
 
-	rmnAddress, err := solutil.PublicKeyFromHex(f.remoteConfigs.RMNRemoteAddresses[strSelector])
+	rmnAddress, err := solutil.PublicKeyFromHex(f.remoteConfig.RMNRemoteAddresses[strSelector])
 	if err != nil {
 		return nil, nil, fmt.Errorf("invalid rmnRemote address for chain %s: %w", strSelector, err)
 	}
@@ -405,7 +443,7 @@ func (f *factory) newDestinationComponents(
 		_ = lp.Close()
 	}()
 
-	drConfig := applyRetryFloor(settings.destinationReader, f.remoteConfigs.MaxRetryDuration)
+	drConfig := applyRetryFloor(settings.destinationReader, f.remoteConfig.MaxRetryDuration)
 
 	// note: we don't start logpoller here because dest reader owns its Start/Close lifecycle
 	dr, err = destinationreader.NewDestinationReader(destinationreader.Params{

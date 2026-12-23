@@ -54,7 +54,7 @@ func testSolLocalSetting(t *testing.T) (protocol.ChainSelector, string, localCon
 // accessorFixture holds inputs to NewFactory plus the selector passed to GetAccessor.
 type accessorFixture struct {
 	sel           protocol.ChainSelector
-	remoteConfigs remoteJDConfigs
+	remoteConfig  RemoteConfig
 	localSettings map[protocol.ChainSelector]localConfig
 }
 
@@ -94,7 +94,7 @@ func TestGetAccessor(t *testing.T) {
 				settings.nodes = nil
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						OnRampAddresses: map[string]string{
 							strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 						},
@@ -115,7 +115,7 @@ func TestGetAccessor(t *testing.T) {
 				sel, strSel, _ := testSolLocalSetting(t)
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						OnRampAddresses: map[string]string{
 							strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 						},
@@ -136,7 +136,7 @@ func TestGetAccessor(t *testing.T) {
 				sel, strSel, settings := testSolLocalSetting(t)
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						OnRampAddresses: map[string]string{
 							strSel: "not-valid-hex",
 						},
@@ -157,7 +157,7 @@ func TestGetAccessor(t *testing.T) {
 				sel, strSel, settings := testSolLocalSetting(t)
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						OnRampAddresses: map[string]string{
 							strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 						},
@@ -178,7 +178,7 @@ func TestGetAccessor(t *testing.T) {
 				sel, strSel, settings := testSolLocalSetting(t)
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						DestinationChain: map[string]chainaccess.DestinationChainConfig{
 							strSel: {OffRampAddress: "not-32-bytes"},
 						},
@@ -199,7 +199,7 @@ func TestGetAccessor(t *testing.T) {
 				}
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						DestinationChain: map[string]chainaccess.DestinationChainConfig{
 							strSel: {},
 						},
@@ -217,7 +217,7 @@ func TestGetAccessor(t *testing.T) {
 				sel, strSel, settings := testSolLocalSetting(t)
 				return accessorFixture{
 					sel: sel,
-					remoteConfigs: remoteJDConfigs{
+					remoteConfig: RemoteConfig{
 						OnRampAddresses: map[string]string{
 							strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 						},
@@ -252,7 +252,7 @@ func TestGetAccessor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fx := tc.fixture(t)
-			f := NewFactory(logger.Nop(), fx.remoteConfigs, fx.localSettings)
+			f := NewFactory(logger.Nop(), fx.remoteConfig, fx.localSettings)
 			acc, err := f.GetAccessor(ctx, fx.sel)
 			if tc.wantErr {
 				require.Error(t, err)
@@ -312,7 +312,7 @@ func TestGetAccessorCreatesIndependentClients(t *testing.T) {
 	sel, strSel, settings := testSolLocalSetting(t)
 	f := NewFactory(
 		logger.Nop(),
-		remoteJDConfigs{
+		RemoteConfig{
 			OnRampAddresses: map[string]string{
 				strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 			},
@@ -339,13 +339,13 @@ func TestGetAccessorCreatesIndependentClients(t *testing.T) {
 }
 
 // TestNewFactory_DefaultsMaxRetryDuration pins the factory boundary default: an omitted
-// job spec duration must give the executor's default retry window, so the attempt cache
+// retry duration must give the executor's default retry window, so the attempt cache
 // does not shrink to the poller lookback. The pattern mirrors the pinned EVM factory.
 func TestNewFactory_DefaultsMaxRetryDuration(t *testing.T) {
 	t.Parallel()
 
 	sel, strSel, settings := testSolLocalSetting(t)
-	remote := remoteJDConfigs{
+	remoteConfig := RemoteConfig{
 		OnRampAddresses: map[string]string{
 			strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 		},
@@ -356,21 +356,21 @@ func TestNewFactory_DefaultsMaxRetryDuration(t *testing.T) {
 
 	t.Run("omitted_duration_gets_executor_default", func(t *testing.T) {
 		t.Parallel()
-		f := NewFactory(logger.Test(t), remote, map[protocol.ChainSelector]localConfig{sel: settings})
-		require.Equal(t, defaultMaxRetryDuration, f.(*factory).remoteConfigs.MaxRetryDuration)
+		f := NewFactory(logger.Test(t), remoteConfig, map[protocol.ChainSelector]localConfig{sel: settings})
+		require.Equal(t, defaultMaxRetryDuration, f.(*factory).remoteConfig.MaxRetryDuration)
 	})
 
 	t.Run("explicit_duration_is_kept", func(t *testing.T) {
 		t.Parallel()
-		explicit := remote
+		explicit := remoteConfig
 		explicit.MaxRetryDuration = 2 * time.Hour
 		f := NewFactory(logger.Test(t), explicit, map[protocol.ChainSelector]localConfig{sel: settings})
-		require.Equal(t, 2*time.Hour, f.(*factory).remoteConfigs.MaxRetryDuration)
+		require.Equal(t, 2*time.Hour, f.(*factory).remoteConfig.MaxRetryDuration)
 	})
 }
 
 // TestApplyRetryFloor pins the retry floor: the attempt cache TTL must cover the
-// JD MaxRetryDuration, and a longer configured TTL must survive.
+// configured MaxRetryDuration, and a longer configured TTL must survive.
 func TestApplyRetryFloor(t *testing.T) {
 	t.Parallel()
 
@@ -397,7 +397,7 @@ func TestApplyRetryFloor(t *testing.T) {
 	})
 }
 
-func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
+func TestValidateRemoteChainsHaveLocalConfig(t *testing.T) {
 	t.Parallel()
 
 	sel, strSel, settings := testSolLocalSetting(t)
@@ -406,22 +406,22 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 	evmSel := protocol.ChainSelector(chainsel.ETHEREUM_MAINNET.Selector)
 
 	tests := []struct {
-		name        string
-		remote      remoteJDConfigs
-		local       map[protocol.ChainSelector]localConfig
-		wantErr     bool
-		errContains string
+		name         string
+		remoteConfig RemoteConfig
+		local        map[protocol.ChainSelector]localConfig
+		wantErr      bool
+		errContains  string
 	}{
 		{
 			name: "ignores_partial_source_config",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				OnRampAddresses: map[string]string{strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID)},
 			},
 			local: map[protocol.ChainSelector]localConfig{},
 		},
 		{
 			name: "missing_source_config_when_both_addresses_set",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				OnRampAddresses: map[string]string{
 					strSel: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 				},
@@ -431,22 +431,22 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 			},
 			local:       map[protocol.ChainSelector]localConfig{},
 			wantErr:     true,
-			errContains: "missing RPC for JD-wired chains",
+			errContains: "missing RPC for chains in remote config",
 		},
 		{
 			name: "missing_destination_config",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				DestinationChain: map[string]chainaccess.DestinationChainConfig{
 					strSel: {OffRampAddress: solutil.PublicKeyToHex(ccip_offramp.ProgramID)},
 				},
 			},
 			local:       map[protocol.ChainSelector]localConfig{},
 			wantErr:     true,
-			errContains: "missing RPC for JD-wired chains",
+			errContains: "missing RPC for chains in remote config",
 		},
 		{
 			name: "matching_local_config",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				DestinationChain: map[string]chainaccess.DestinationChainConfig{
 					strSel: {OffRampAddress: solutil.PublicKeyToHex(ccip_offramp.ProgramID)},
 				},
@@ -455,7 +455,7 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 		},
 		{
 			name: "skips_non_solana_selectors",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				DestinationChain: map[string]chainaccess.DestinationChainConfig{
 					chainselector.Format(evmSel): {},
 				},
@@ -464,7 +464,7 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 		},
 		{
 			name: "non_canonical_job_selector",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				DestinationChain: map[string]chainaccess.DestinationChainConfig{"0" + strSel: {}},
 			},
 			local:       map[protocol.ChainSelector]localConfig{sel: settings},
@@ -473,21 +473,21 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 		},
 		{
 			name: "invalid_job_selector",
-			remote: remoteJDConfigs{
+			remoteConfig: RemoteConfig{
 				DestinationChain: map[string]chainaccess.DestinationChainConfig{
 					"not-a-selector": {},
 				},
 			},
 			local:       map[protocol.ChainSelector]localConfig{},
 			wantErr:     true,
-			errContains: "job spec chain selector",
+			errContains: "chain selector in remote config",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := validateJDChainsHaveLocalConfig(tc.remote, tc.local)
+			err := validateRemoteChainsHaveLocalConfig(tc.remoteConfig, tc.local)
 			if tc.wantErr {
 				require.Error(t, err)
 				if tc.errContains != "" {
@@ -501,7 +501,7 @@ func TestValidateJDChainsHaveLocalConfig(t *testing.T) {
 
 	t.Run("lists_all_missing_selectors", func(t *testing.T) {
 		t.Parallel()
-		err := validateJDChainsHaveLocalConfig(remoteJDConfigs{
+		err := validateRemoteChainsHaveLocalConfig(RemoteConfig{
 			OnRampAddresses: map[string]string{
 				strSel:    solutil.PublicKeyToHex(ccip_offramp.ProgramID),
 				strSel333: solutil.PublicKeyToHex(ccip_offramp.ProgramID),
@@ -549,4 +549,54 @@ url = "http://127.0.0.1:9"
 	configs, err := loadLocalChainConfigs(logger.Nop())
 	require.NoError(t, err)
 	require.Equal(t, solanarpc.DefaultHistoryMonitorPeriod, configs[sel].historyMonitorPeriod)
+}
+
+func TestPricerFactoryWithSigningKey(t *testing.T) {
+	sel, selector, _ := testSolLocalSetting(t)
+	path := filepath.Join(t.TempDir(), "solana-config.toml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+[[chains."`+selector+`".nodes]]
+name = "primary"
+url = "http://127.0.0.1:9"
+[chains."`+selector+`".fee_estimator]
+mode = "fixed"
+compute_unit_price_default = 50000
+`), 0o600))
+	t.Setenv(ccip.SolanaConfigPathEnv, path)
+	var remoteConfig chainaccess.GenericConfig
+	remoteConfig.FeeQuoterAddresses = map[string]string{selector: solutil.PublicKeyToHex(ccip_offramp.ProgramID)}
+	remoteConfig.ChainConfiguration = map[string]chainaccess.DestinationChainConfig{selector: {TransmitterKeyName: "pricer"}}
+	factory, err := CreateAccessorFactory(logger.Nop(), remoteConfig)
+	require.NoError(t, err)
+	acc, err := factory.GetAccessor(t.Context(), sel)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, acc.Close()) })
+	reader, err := acc.GasPriceReader()
+	require.NoError(t, err)
+	again, err := acc.GasPriceReader()
+	require.NoError(t, err)
+	require.Same(t, reader, again)
+	price, err := reader.GetGasPrice(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "50000000000000000000000000", price.ExecutionFee.ToInt().String())
+	_, err = acc.DestinationReader()
+	require.Error(t, err)
+	_, err = acc.ContractTransmitter()
+	require.Error(t, err)
+}
+
+func TestPricerFactoryValidation(t *testing.T) {
+	sel, selector, settings := testSolLocalSetting(t)
+	local := map[protocol.ChainSelector]localConfig{sel: settings}
+	remoteConfig := RemoteConfig{FeeQuoterAddresses: map[string]string{selector: solutil.PublicKeyToHex(ccip_offramp.ProgramID)}}
+	require.ErrorContains(t, validateRemoteChainsHaveLocalConfig(remoteConfig, nil), selector)
+	remoteConfig.DestinationChain = map[string]chainaccess.DestinationChainConfig{selector: {RmnAddress: "1234"}}
+	_, err := NewFactory(logger.Nop(), remoteConfig, local).GetAccessor(t.Context(), sel)
+	require.ErrorContains(t, err, "offRamp address missing")
+	remoteConfig.DestinationChain = nil
+	for _, address := range []string{"invalid", "0000000000000000000000000000000000000000000000000000000000000000"} {
+		remoteConfig.FeeQuoterAddresses[selector] = address
+		_, err = NewFactory(logger.Nop(), remoteConfig, local).GetAccessor(t.Context(), sel)
+		require.ErrorContains(t, err, "invalid fee quoter address")
+	}
 }
