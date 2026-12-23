@@ -468,7 +468,7 @@
       "file": "programs/ccip-router/src/instructions/ccip_send/processor/mod.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        701
+        742
       ]
     },
     {
@@ -1167,22 +1167,22 @@
       "file": "programs/fee-quoter/src/instructions/v1/admin.rs",
       "check": "INV-LINT-EVENT",
       "lines": [
-        44,
-        54,
-        76,
-        96,
-        117,
-        132,
-        153,
-        156,
-        170,
-        180,
-        215,
-        228,
-        243,
-        255,
-        264,
-        295
+        40,
+        50,
+        72,
+        92,
+        113,
+        128,
+        149,
+        152,
+        166,
+        176,
+        211,
+        224,
+        239,
+        251,
+        260,
+        291
       ]
     },
     {
@@ -1205,8 +1205,8 @@
       "file": "programs/fee-quoter/src/instructions_v2/dest_chain.rs",
       "check": "INV-LINT-BUMP",
       "lines": [
-        136,
-        164
+        126,
+        154
       ]
     },
     {
