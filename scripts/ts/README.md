@@ -93,6 +93,13 @@ Decode any PDA from any configured program's IDL.
 #### `encode [input] [-f from] [-t to] [-p pad]`
 Convert between `hex`, `base58`, `intarray`, `base64`, `utf8`, `u16/u32/u64 le/be`. Reads from stdin when `input` is omitted; auto-detects `--from` and shows all targets when `--to` is omitted.
 
+#### `example-receiver initialize [--router <pubkey>]`
+Initialize the `example_ccip_receiver` program (the signer must be the program upgrade authority). `--router` defaults to the configured router.
+
+#### `example-receiver approve-sender <chain-selector> <sender>`
+#### `example-receiver unapprove-sender <chain-selector> <sender>`
+Approve / unapprove a remote sender for a source chain (owner only). `sender` is `0x`-prefixed hex (e.g. EVM) or base58 (e.g. SVM), at most 32 bytes.
+
 #### `receiver initialize`
 Initialize the `test_ccip_receiver` program (binds it to the configured router).
 
