@@ -5,8 +5,6 @@
  * exceed `Number.MAX_SAFE_INTEGER`.
  */
 
-import { CCIP_CHAIN_SELECTORS_MAINNET } from './chain-selectors.ts'
-
 const API_URL = 'https://api.ccip.chain.link/v2'
 const DIRECTORY_URL = 'https://ccip.chain.link'
 const TIMEOUT_MS = 15_000
@@ -140,10 +138,11 @@ const SHORT_NAMES: [aliases: string[], names: Record<Environment, string>][] = [
  */
 export function resolveChain(chains: Chain[], input: string, environment: Environment): Chain {
   const query = normalize(input)
-  const short = SHORT_NAMES.find(([aliases]) => aliases.includes(query))?.[1][environment]
+  // A suffixed short name (`arbitrum-mainnet`, `gnosis-testnet`) picks its own network
+  const [, base = query, network = environment] = query.match(/^(.+)-(mainnet|testnet)$/) ?? []
+  const short = SHORT_NAMES.find(([aliases]) => aliases.includes(base))?.[1][network as Environment]
   const inEnv = (c: Chain) => c.environment === environment
-  const names = (c: Chain) =>
-    [c.name, c.displayName, CCIP_CHAIN_SELECTORS_MAINNET[c.chainSelector] ?? ''].map(normalize)
+  const names = (c: Chain) => [c.name, c.displayName].map(normalize)
   // A query that says which network it means may match outside `environment`
   const namesNetwork = /mainnet|testnet|devnet|sepolia|hoodi|fuji|amoy/.test(query)
 
@@ -155,7 +154,7 @@ export function resolveChain(chains: Chain[], input: string, environment: Enviro
     (c) => inEnv(c) && (names(c).includes(query) || names(c).includes(`${query}-${environment}`)),
     (c) => namesNetwork && names(c).includes(query),
     (c) => inEnv(c) && normalize(c.chainId) === query,
-    (c) => inEnv(c) && [c.name, c.displayName].some((n) => normalize(n).includes(query)),
+    (c) => c.environment === network && names(c).some((n) => n.includes(base)),
   ]
 
   for (const matches of query ? tiers : []) {

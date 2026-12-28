@@ -128,9 +128,10 @@ CSV inputs live under `scripts/ts/resources/` (gitignored). Drop your own copies
 | **`token-pools.csv`** | `token_mint,token_pool_program,token_pool_pda` | yes | `inspect`, `find-address-roles`, `inspect-custom-pools`, `list-token-pools`, `get-mint-creation-dates` | The canonical file. `token_pool_program` may be `<addr>` or `<addr> (label)`. |
 | **`state-pdas.csv`** | `token_pool` (one State PDA per row) | yes | `gen-token-pool-csv` (input only) | Bootstrap input. Required header `token_pool`. |
 
-#### `tokens inspect [--state <pda> | --mint <addr> --csv <path> | --csv <path>]`
-Inspect token pool(s). Three input modes:
+#### `tokens inspect [--state <pda> | --mint <addr> [--csv <path>] | --csv <path>]`
+Inspect token pool(s). Four input modes:
 - `--state <pda>` — single State PDA, fully resolved on-chain (program from account owner, no CSV needed). Detailed view: mint, mint authority + multisig, Metaplex metadata, owner/proposed owner/rate-limit admin, TokenAdminRegistry.
+- `--mint <addr>` — find the pool currently registered for the mint through its on-chain TokenAdminRegistry lookup table, then run the detailed view (no CSV needed).
 - `--mint <addr> --csv <path>` — look up every pool listed for that mint in `token-pools.csv`, derive each State PDA from `(ccip_tokenpool_config, mint)` against the row's pool program, then run the detailed view for each match.
 - `--csv <path>` alone — batch mode over every entry's `token_pool_pda`, compact one-block-per-pool output.
 
