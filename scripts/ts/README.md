@@ -80,6 +80,15 @@ If `-k` is omitted, falls back to `config.walletPath`.
 Show last upgrade timestamp and on-chain IDL versions for every program in the active env.
 - `-w, --wide` — extra columns (ProgramData address)
 
+#### `chain <name> [--lane <chain> | --lanes] [--fee-tokens] [--json]`
+Look up a chain selector and the metadata shown in the [CCIP Directory](https://ccip.chain.link): main contracts. Needs no `--env`, RPC or wallet.
+- `name` — full chain name (`solana-mainnet`, `"Ethereum Sepolia"`), short name (`eth`, `sol`, `arb`, `op`, `base`, `avax`, `bsc`, `polygon`, ...), selector or chain ID; ambiguous names list the candidates
+- The global `--env` picks the network for short names: envs containing `mainnet` mean mainnet, any other (including the default `local`) means testnet/devnet, e.g. `--env mainnet chain sol` vs `chain sol` (Solana devnet). Full names and selectors work with any env
+- `--lane <chain>` — also show onramp, offramp, version and status in both directions of one lane
+- `--lanes` — same, for every lane of the chain
+- `--fee-tokens` — also show the fee tokens (always included in `--json`)
+- `--json` — machine-readable output, including inactive contract versions
+
 #### `type-version <address>`
 Simulate the program's `type_version` instruction and print the returned version string.
 
