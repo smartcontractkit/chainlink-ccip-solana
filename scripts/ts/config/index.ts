@@ -15,6 +15,8 @@ import type { Idl as LegacyIdl } from '@coral-xyz/anchor'
 
 import type { TestCcipReceiver } from '../../../contracts/target/types/test_ccip_receiver.ts'
 import testCcipReceiverIdl from '../../../contracts/target/idl/test_ccip_receiver.json' with { type: 'json' }
+import type { ExampleCcipReceiver } from '../../../contracts/target/types/example_ccip_receiver.ts'
+import exampleCcipReceiverIdl from '../../../contracts/target/idl/example_ccip_receiver.json' with { type: 'json' }
 import type { CcipRouter } from '../../../contracts/target/types/ccip_router.ts'
 import routerIdl from '../../../contracts/target/idl/ccip_router.json' with { type: 'json' }
 import type { BurnmintTokenPool } from '../../../contracts/target/types/burnmint_token_pool.ts'
@@ -29,6 +31,8 @@ import type { CcipOfframp } from '../../../contracts/target/types/ccip_offramp.t
 import offrampIdl from '../../../contracts/target/idl/ccip_offramp.json' with { type: 'json' }
 import type { RmnRemote } from '../../../contracts/target/types/rmn_remote.ts'
 import rmnIdl from '../../../contracts/target/idl/rmn_remote.json' with { type: 'json' }
+import type { ExampleCcipReceiverV2 as ReceiverV2 } from '../../../contracts/target/types/example_ccip_receiver_v2.ts'
+import ReceiverV2Idl from '../../../contracts/target/idl/example_ccip_receiver_v2.json' with { type: 'json' }
 
 // 1.6 IDLs — Anchor-generated typed bindings vendored under idls/1_6/.
 // Each upstream module exports both `type X` (compile-time) and `const IDL`
@@ -112,6 +116,8 @@ export type CcipVersion = '1.6' | '2.0'
 
 type IdlTypeMap = {
   receiver: TestCcipReceiver
+  exampleReceiver: ExampleCcipReceiver
+  receiverV2: ReceiverV2
   router: CcipRouter
   testPool: BurnmintTokenPool
   feeQuoter: FeeQuoter
@@ -124,6 +130,8 @@ type IdlTypeMap = {
 
 const IDL_MAP_2_0: { [Property in keyof IdlTypeMap]: any } = {
   receiver: testCcipReceiverIdl,
+  exampleReceiver: exampleCcipReceiverIdl,
+  receiverV2: ReceiverV2Idl,
   router: routerIdl,
   testPool: burnmintIdl,
   feeQuoter: feeQuoterIdl,
@@ -211,6 +219,11 @@ export default async function setup(cmd: Command, processEnv: boolean = true): P
     }
 
     programs.receiver = new Program<TestCcipReceiver>(testCcipReceiverIdl as TestCcipReceiver, provider)
+    programs.exampleReceiver = new Program<ExampleCcipReceiver>(
+      exampleCcipReceiverIdl as ExampleCcipReceiver,
+      provider
+    )
+    programs.receiverV2 = new Program<ReceiverV2>(ReceiverV2Idl as ReceiverV2, provider)
     programs.router = new Program<CcipRouter>(routerIdl as CcipRouter, provider)
     programs.testPool = new Program<BurnmintTokenPool>(burnmintIdl as BurnmintTokenPool, provider)
     programs.feeQuoter = new Program<FeeQuoter>(feeQuoterIdl as FeeQuoter, provider)
