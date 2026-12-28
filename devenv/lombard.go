@@ -328,7 +328,7 @@ func (c *Chain) deployLombardTokenAndPool(ctx context.Context, env *deployment.E
 
 	// devenv-only Lombard-wrapped test mint, pre-minted to the deployer so later burn/mint e2e
 	// steps have a funded source account.
-	preMint := uint64(1_000_000) * 1_000_000_000 // 1,000,000 tokens @ 9 decimals
+	preMint := uint64(1_000_000) // whole tokens; DeployToken scales by LombardSolanaMintDecimals
 	deployTokenOut, err := operations.ExecuteSequence(bundle, (&solseq.SolanaAdapter{}).DeployToken(), env.BlockChains, tokenapi.DeployTokenInput{
 		Name:              "Lombard Staked Bitcoin",
 		Symbol:            LombardTokenQualifier,

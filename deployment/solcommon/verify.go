@@ -290,6 +290,11 @@ func RegisterBuild(
 			"program", programName)
 		return nil, nil
 	}
+	if IsStagingRelease(prov.Release) {
+		b.Logger.Debugw("Skipping verified build registration for a staging release",
+			"program", programName, "release", prov.Release)
+		return nil, nil
+	}
 
 	authority, err := GetUpgradeAuthority(chain.Client, programID)
 	if err != nil {
@@ -314,7 +319,7 @@ func RegisterBuild(
 		return nil, err
 	}
 
-	if authority.Equals(chain.DeployerKey.PublicKey()) {
+	if authority.Equals(chain.Deployer().PublicKey()) {
 		if err = chain.Confirm([]solana.Instruction{ix}); err != nil {
 			return nil, fmt.Errorf("register verified build for %s: %w", programName, err)
 		}

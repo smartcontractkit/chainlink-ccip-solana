@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use anchor_lang::prelude::*;
-use ccip_common::seed;
+use anchor_lang::{prelude::*, Discriminator};
+use ccip_common::{account_management, seed};
 
 use crate::{
-    context::{valid_version, ANCHOR_DISCRIMINATOR, MAX_CONFIG_V},
+    context::{valid_version, AllowedOfframp, ANCHOR_DISCRIMINATOR, MAX_CONFIG_V},
     error::CcipRouterError,
     event::events::{self},
     state::{
@@ -285,5 +285,59 @@ pub struct UpdateReferenceAddresses<'info> {
 
     #[account(mut, address = config.owner @ CcipRouterError::Unauthorized)]
     pub authority: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+/// Permissionless: the values written are the PDA's own seeds.
+pub fn upgrade_allowed_offramp(
+    ctx: Context<UpgradeAllowedOfframp>,
+    source_chain_selector: u64,
+    offramp: Pubkey,
+) -> Result<()> {
+    let acc_info = ctx.accounts.allowed_offramp.to_account_info();
+
+    require!(
+        acc_info.try_borrow_data()?[..] == *AllowedOfframp::DISCRIMINATOR,
+        CcipRouterError::InvalidInputsAllowedOfframpAccount
+    );
+
+    account_management::resize(
+        &acc_info,
+        ANCHOR_DISCRIMINATOR + AllowedOfframp::INIT_SPACE,
+        &ctx.accounts.authority.to_account_info(),
+    )?;
+
+    AllowedOfframp {
+        source_chain_selector,
+        offramp,
+    }
+    .try_serialize(&mut &mut acc_info.try_borrow_mut_data()?[..])?;
+
+    Ok(())
+}
+
+#[derive(Accounts)]
+#[instruction(source_chain_selector: u64, offramp: Pubkey)]
+pub struct UpgradeAllowedOfframp<'info> {
+    #[account(
+        seeds = [seed::CONFIG],
+        bump,
+        constraint = valid_version(config.version, MAX_CONFIG_V) @ CcipRouterError::InvalidVersion,
+    )]
+    pub config: Account<'info, Config>,
+
+    /// CHECK: a legacy account doesn't deserialize; the handler checks the discriminator.
+    #[account(
+        mut,
+        seeds = [seed::ALLOWED_OFFRAMP, source_chain_selector.to_le_bytes().as_ref(), offramp.as_ref()],
+        bump,
+        owner = crate::ID, // this checks it was initialized
+        constraint = allowed_offramp.data_len() == AllowedOfframp::LEGACY_SIZE @ CcipRouterError::InvalidInputsAllowedOfframpAccount,
+    )]
+    pub allowed_offramp: UncheckedAccount<'info>,
+
+    #[account(mut)] // permissionless
+    pub authority: Signer<'info>,
+
     pub system_program: Program<'info, System>,
 }

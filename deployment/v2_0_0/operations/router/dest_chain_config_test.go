@@ -37,9 +37,9 @@ func TestTargetDestChainConfig(t *testing.T) {
 	require.False(t, changed)
 
 	// Fee and flag changes apply on top of the restated fields.
-	fee := uint16(10)
-	tokenFee := uint16(25)
-	maxFee := uint16(1000)
+	fee := uint32(10)
+	tokenFee := uint32(25)
+	maxFee := uint32(1000)
 	allowed := false
 	config, changed = targetDestChainConfig(SetDestChainConfigParams{
 		MessageNetworkFeeUSDCents:       &fee,

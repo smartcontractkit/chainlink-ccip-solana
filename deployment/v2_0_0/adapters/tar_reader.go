@@ -123,15 +123,17 @@ func (r *SolanaAdminRegistryManager) GetTokenAdminRegistryRef(e deployment.Envir
 	if _, ok := e.BlockChains.SolanaChains()[chainSelector]; !ok {
 		return datastore.AddressRef{}, fmt.Errorf("chain with selector %d not found", chainSelector)
 	}
-	refs := e.DataStore.Addresses().Filter(
-		datastore.AddressRefByChainSelector(chainSelector),
-		datastore.AddressRefByType(datastore.ContractType(routerops.ContractType)),
-		datastore.AddressRefByVersion(routerops.Version),
-	)
-	if len(refs) == 0 {
-		return datastore.AddressRef{}, fmt.Errorf("router not found in datastore for chain %d", chainSelector)
+	// The Router is upgraded in place, so match on the major: an in-place 2.x upgrade replaces the
+	// 2.0.0 ref and an exact version match would stop resolving.
+	routerRef, err := solcommon.FindAndFormatCompatibleRef(e.DataStore, datastore.AddressRef{
+		ChainSelector: chainSelector,
+		Type:          datastore.ContractType(routerops.ContractType),
+		Version:       routerops.Version,
+	}, chainSelector, datastore_utils.FullRef)
+	if err != nil {
+		return datastore.AddressRef{}, fmt.Errorf("router not found in datastore for chain %d: %w", chainSelector, err)
 	}
-	return refs[0], nil
+	return routerRef, nil
 }
 
 // resolveRouter returns the first override that resolves from the datastore, or the default Router.

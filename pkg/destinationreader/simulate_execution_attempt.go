@@ -147,20 +147,9 @@ func quorumInputs(results []protocol.VerifierResult, quorum protocol.CCVAddressI
 // by earlier instructions. It does not check whether execution reaches InProgress.
 // Transaction level errors and errors of other instructions do not match.
 func (d *DestinationReader) executeInstructionReverted(tx *solana.Transaction, simErr any) bool {
-	errMap, ok := simErr.(map[string]any)
+	index, _, ok := ccip.ParseInstructionError(simErr)
 	if !ok {
 		return false
 	}
-	failed, ok := errMap["InstructionError"].([]any)
-	if !ok || len(failed) != 2 {
-		return false
-	}
-	index, ok := failed[0].(float64)
-	if !ok {
-		return false
-	}
-	return slices.ContainsFunc(
-		findExecuteV2Instructions(tx, d.offrampProgramID),
-		func(i int) bool { return index == float64(i) },
-	)
+	return slices.Contains(findExecuteV2Instructions(tx, d.offrampProgramID), index)
 }

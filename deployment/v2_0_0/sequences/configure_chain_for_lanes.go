@@ -195,8 +195,8 @@ func configureChainForLanes(
 			DefaultExecutor:                 executorPubkey,
 			DefaultCcvs:                     defaultOutboundCCVs,
 			LaneMandatedCcvs:                laneMandatedOutboundCCVs,
-			MessageNetworkFeeUSDCents:       remoteConfig.MessageNetworkFeeUSDCents,
-			TokenTransferNetworkFeeUSDCents: remoteConfig.TokenNetworkFeeUSDCents,
+			MessageNetworkFeeUSDCents:       uint32(remoteConfig.MessageNetworkFeeUSDCents),
+			TokenTransferNetworkFeeUSDCents: uint32(remoteConfig.TokenNetworkFeeUSDCents),
 			BaseExecutionGasCost:            remoteConfig.BaseExecutionGasCost,
 			MaxFeePerMessageUSDCents:        DefaultMaxFeePerMessageUSDCents,
 			TokenReceiverAllowed:            remoteConfig.TokenReceiverAllowed != nil && *remoteConfig.TokenReceiverAllowed,
@@ -208,24 +208,26 @@ func configureChainForLanes(
 		result.Addresses = append(result.Addresses, routerOut.Output.Addresses...)
 		result.BatchOps = append(result.BatchOps, routerOut.Output.BatchOps...)
 
-		// Source-side: add dest chain on default Executor
-		executorOut, err := cldf_ops.ExecuteOperation(
-			b,
-			executorops.SetChainConfig,
-			solChain,
-			executorops.SetChainConfigParams{
-				LocalChainSelector:  solChain.Selector,
-				Executor:            executorPubkey,
-				RemoteChainSelector: remoteSelector,
-				UsdCentsFee:         0,
-				Enabled:             true,
-			},
-		)
-		if err != nil {
-			return seq_core.OnChainOutput{}, fmt.Errorf("failed to apply dest chain updates to default executor: %w", err)
+		if !remoteConfig.SkipExecutorConfig {
+			// Source-side: add dest chain on default Executor
+			executorOut, nerr := cldf_ops.ExecuteOperation(
+				b,
+				executorops.SetChainConfig,
+				solChain,
+				executorops.SetChainConfigParams{
+					LocalChainSelector:  solChain.Selector,
+					Executor:            executorPubkey,
+					RemoteChainSelector: remoteSelector,
+					UsdCentsFee:         uint32(remoteConfig.ExecutorDestChainConfig.USDCentsFee),
+					Enabled:             remoteConfig.ExecutorDestChainConfig.Enabled,
+				},
+			)
+			if nerr != nil {
+				return seq_core.OnChainOutput{}, fmt.Errorf("failed to apply dest chain updates to default executor: %w", nerr)
+			}
+			result.Addresses = append(result.Addresses, executorOut.Output.Addresses...)
+			result.BatchOps = append(result.BatchOps, executorOut.Output.BatchOps...)
 		}
-		result.Addresses = append(result.Addresses, executorOut.Output.Addresses...)
-		result.BatchOps = append(result.BatchOps, executorOut.Output.BatchOps...)
 
 		// Source-side: configure committee verifiers
 		for _, cv := range input.CommitteeVerifiers {
@@ -254,7 +256,7 @@ func configureChainForLanes(
 				LocalChainSelector:  solChain.Selector,
 				RemoteChainSelector: remoteSelector,
 				RouterSigner:        ccvSignerPDA,
-				FeeUSDCents:         remote.FeeUSDCents,
+				FeeUSDCents:         uint32(remote.FeeUSDCents),
 				GasForVerification:  remote.GasForVerification,
 				PayloadSizeBytes:    uint32(remote.PayloadSizeBytes),
 			}, &result.BatchOps); err != nil {

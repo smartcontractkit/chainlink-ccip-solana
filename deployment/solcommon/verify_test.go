@@ -1,6 +1,7 @@
 package solcommon
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"testing"
@@ -8,7 +9,9 @@ import (
 	"github.com/gagliardetto/solana-go"
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	cldf_solana "github.com/smartcontractkit/chainlink-deployments-framework/chain/solana"
+	"github.com/smartcontractkit/chainlink-deployments-framework/operations"
 )
 
 var verifyTestProgram = solana.MustPublicKeyFromBase58("Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C")
@@ -204,4 +207,16 @@ func TestCloseBuildRecordInstruction(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, anchorDiscriminator("close"), data)
 	require.Len(t, ix.Accounts(), 3)
+}
+
+func TestRegisterBuildSkipsStagingRelease(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, WriteProvenance(dir, Provenance{
+		Release: "contracts/v2.1.1-staging",
+		Commit:  "abc123def4567890abc123def4567890abc123de",
+	}))
+	b := operations.NewBundle(context.Background, logger.Test(t), operations.NewMemoryReporter())
+	batch, err := RegisterBuild(b, cldf_solana.Chain{ProgramsPath: dir}, verifyTestProgram, "ccip_router")
+	require.NoError(t, err)
+	require.Nil(t, batch)
 }

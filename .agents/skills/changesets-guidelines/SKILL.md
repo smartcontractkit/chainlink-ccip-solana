@@ -32,6 +32,15 @@ Solana-specific rules that make it concrete in this repo.
    anything is sent.
 9. **Ships with tests and a rollback.** A run-twice test, a proposal-mode test, and a rollback or
    recovery path (a changeset or a documented input).
+10. **Few signing rounds.** Each MCMS proposal needs its own round of signatures, so a flow emits one
+    proposal per signer set. Every step that the same timelock must approve goes into that proposal,
+    ordered so that each operation's preconditions hold when it executes (for example transfers, then
+    accepts, then the admin updates that only the new owner can sign). Split a proposal only when a
+    step needs another signer set (another environment's timelock), or when an input is known only
+    after an earlier proposal executes. Within one changeset, do not split the batch ops into
+    several proposals. Across changesets, keep each changeset narrow (rule 4) and run them in one
+    durable pipeline input with `merge-proposals`, which combines their proposals in changeset
+    order.
 
 ## Shape of a changeset in this repo
 
@@ -100,9 +109,14 @@ per-mint state is the pool config PDA `[ccip_tokenpool_config, mint]`, the per-l
 - Token refs exist as `SPLTokens` **and** `SPL2022Tokens`; look up both.
 - Keep cross-major refs (1.6) while that token's 1.6 lanes are alive: the 1.6 adapter still resolves
   the pool by them. Delete them in a separate cleanup with `RemoteDelete` once those lanes are gone.
-- `TokenRefResolver` registration is first-wins per family: when both the 1.6 (chainlink-ccip) and
-  2.0 (this repo) adapters are linked, the 1.6 resolver handles address-only refs. Passing a pool
-  config PDA goes through it.
+- An address-only pool ref (a program ID or a pool config PDA) tells you the program and the type,
+  nothing more. `ResolveTokenPoolRef` and `solcommon.FindCompatiblePoolRef` return the newest ref of
+  the whole program, so its `Version` and `Qualifier` belong to an arbitrary token of that program.
+  Use them for `Address` and `Type` only; never pick a token's version or adapter from them.
+- One `TokenRefResolver` per family: a second registration panics (`RegisterTokenRefResolver` in
+  chainlink-ccip `deployment/tokens`). For Solana it is the 2.0 adapter of this repo
+  (`v2_0_0/adapters/init.go`); the 1.6 adapter in chainlink-ccip does not register one. Address-only
+  refs, including a pool config PDA, are resolved by it.
 
 ## Authority checks
 
@@ -139,6 +153,7 @@ read-only against that environment:
 - [ ] signer read on chain; direct vs MCMS decided by `ConfirmOrBatch`
 - [ ] each step skips when already applied; run-twice test exists
 - [ ] proposal-mode test exists
+- [ ] one proposal per signer set: steps the same timelock approves are not split across proposals
 - [ ] refs written are declared; cross-major refs kept; same-major superseded via `RemoteDelete`
 - [ ] pools not controlled by the deployer or the timelock rejected in verify
 - [ ] rollback or recovery path documented

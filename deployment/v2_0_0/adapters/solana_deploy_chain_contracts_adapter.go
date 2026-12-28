@@ -41,7 +41,12 @@ func (a *SolanaDeployChainContractsAdapter) GetDefaultDeployContractParams(_ uin
 	}
 }
 
-func (a *SolanaDeployChainContractsAdapter) ResolveDeployAddresses(_ deployment.Environment, _ uint64) (ccvadapters.DeployChainResolvedAddresses, error) {
+// ResolveDeployAddresses passes the shared staging environment name as the deployer contract. Solana has
+// no deployer contract, and the sequence input has no other field that can tell it to use the staging build.
+func (a *SolanaDeployChainContractsAdapter) ResolveDeployAddresses(e deployment.Environment, _ uint64) (ccvadapters.DeployChainResolvedAddresses, error) {
+	if e.Name == solcommon.SharedStagingEnv {
+		return ccvadapters.DeployChainResolvedAddresses{DeployerContract: e.Name}, nil
+	}
 	return ccvadapters.DeployChainResolvedAddresses{
 		DeployerContract: solana.SystemProgramID.String(),
 	}, nil

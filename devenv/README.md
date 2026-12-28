@@ -6,8 +6,8 @@ Local development environment for Chainlink CCIP with Solana as both source and 
 
 - Docker
 - Go
-- [`just`](https://github.com/casey/just) (used by the CCV image build step)
-- `chainlink-ccv` checked out at `../chainlink-ccv` relative to this repo root
+- `yq`
+- GitHub SSH access to the internal `job-distributor` repo, only for the first build of `job-distributor:local`
 
 ## First-time setup
 
@@ -30,7 +30,7 @@ make start-devenv
 ```
 
 This will:
-1. Build the CCV Docker images (aggregator, indexer, verifier, etc.) from `../chainlink-ccv`
+1. Build `job-distributor:local` if it is missing, then build the CCV Docker images (aggregator, indexer, verifier, etc.) from the chainlink-ccv Git repo at the commit that the root `go.mod` selects. To test a local chainlink-ccv change, set `CCV_SRC=../chainlink-ccv`.
 2. Build the Solana-specific verifier Docker image (`cmd/committeeverifier/Dockerfile` --> `solana-verifier:latest`)
 3. Build the Solana executor Docker image (`cmd/executor/Dockerfile` --> `solana-executor:latest`)
 4. Build the Solana validator Docker image (`devenv/images/solana-validator/Dockerfile` --> `solana-validator:agave-<version>`)
@@ -43,16 +43,11 @@ Once running, the environment config is written to `env-phased-out.toml` at the 
 
 Agave only ships x86_64 Linux binaries, so on Apple Silicon the validator image is compiled from source. The first build takes a while.
 
-### Startup modes (phased vs. legacy)
+### Startup mode
 
-`make start-devenv` runs **phased mode**, the default and forward path. The CCV CLI's `--env-mode` flag selects the orchestrator:
+`make start-devenv` runs the CCV CLI in **phased mode** (`--env-mode phased`) with `devenv/env-phased.toml` and writes `env-phased-out.toml`.
 
-| Mode | Flag | Config file | Output file |
-| --- | --- | --- | --- |
-| Phased (default) | `--env-mode phased` | `devenv/env-phased.toml` | `env-phased-out.toml` |
-| Legacy / monolith | `--env-mode legacy` | `devenv/env-monolith.toml` | `env-monolith-out.toml` |
-
-Phased mode (`NewPhasedEnvironment`) brings the stack up in ordered phases — blockchains → JD + node registration → standalone verifiers → contract deploy → lane config → aggregator/indexer → job-spec generation → write output TOML. The legacy monolith path is being retired; new work should target phased.
+Phased mode (`NewPhasedEnvironment`) brings the stack up in ordered phases — blockchains → JD + node registration → standalone verifiers → contract deploy → lane config → aggregator/indexer → job-spec generation → write output TOML.
 
 ## Stopping the devenv
 
@@ -91,7 +86,7 @@ The e2e tests expect the devenv to already be running. With the devenv up, run f
 
 ```sh
 SMOKE_TEST_CONFIG=../../env-phased-out.toml \
-  go test -timeout 30m -v -count 1 ./devenv/tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
+  go -C devenv test -timeout 30m -v -count 1 ./tests/smoke/... -run 'TestSolana2EVM|TestEVM2Solana'
 ```
 
 Requires `make start-devenv` (or equivalent) so contracts, aggregator, and executors are running. The e2e tests read `../../env-phased-out.toml` (the phased output) for connection details.
@@ -147,13 +142,13 @@ Sustained CCIP message load using [wasp](https://github.com/smartcontractkit/cha
 
 ```sh
 # Solana → EVM (~5 RPS × 30s)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestSolana2EVMLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestSolana2EVMLoad
 
 # EVM → Solana (~5 RPS × 30s; uses CCV EVMTXGun)
-go test -timeout 10m -v -count=1 ./devenv/tests/load/... -run TestEVM2SolanaLoad
+go -C devenv test -timeout 10m -v -count=1 ./tests/load/... -run TestEVM2SolanaLoad
 
 # Both directions
-go test -timeout 15m -v -count=1 ./devenv/tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
+go -C devenv test -timeout 15m -v -count=1 ./tests/load/... -run 'TestSolana2EVMLoad|TestEVM2SolanaLoad'
 ```
 
 Assertions: all sent messages reach `ConfirmExecOnDest` on the destination chain; P90 end-to-end latency ≤ 1m.
@@ -179,27 +174,46 @@ The devenv then goes a step further: it initializes the router and offramp on-ch
 
 ## Upstream dependency tracking (chainlink-ccv)
 
-The ccv ref is managed via `scripts/ci/ccv-ref.yaml`:
-
-```yaml
-pinned: e5f4463c...   # required to pass for merge
-tracking: main         # PR + nightly, informational
-```
+The `go.mod` files hold the chainlink-ccv versions, and CI tests what they select. CI builds the chainlink-ccv images at the commit that the root `go.mod` selects, the same version that the shipped Solana images link.
 
 | Workflow | When | Ref | Gates merge? |
 | --- | --- | --- | --- |
-| `solana-ci.yml` → `devenv-pinned` job | PR / push to main | pinned | yes |
-| `test-load-devenv.yaml` → `devenv-load-pinned` | PR label `load-test:devenv` | pinned | no |
-| `solana-ci-nightly.yml` → `devenv-tracking` job | nightly cron + manual | tracking | no (informational) |
+| `solana-ci.yml` → `devenv-pinned` job | PR / push to main | root `go.mod` | yes |
+| `test-load-devenv.yaml` → `devenv-load-pinned` | PR label `load-test:devenv` | root `go.mod` | no |
+| `solana-ci-nightly.yml` → `devenv-tracking` job | nightly cron + manual | chainlink-ccv `main` | no (informational) |
 
 Smoke and chaos use `devenv-test` (smoke is required). Load uses `run-load-test` (both directions on one devenv, opt-in via `load-test:devenv` label; metrics in job summary + PR comment). See `devenv/tests/load/README.md`.
 
-### Repinning
+### Bumping
 
-When tracking goes red or the pinned SHA disappears (upstream squash-merge):
+Bump with `go get` and `go mod tidy`. Use a commit SHA as `REF`, not a release tag: the chainlink-ccv submodules have their own tag series, so a root tag does not resolve for them. At a tagged commit, the root module still resolves to the release tag.
 
-1. Run `make pin-ccv REF=<new-sha>` (updates yaml, go.mod, and local ccv checkout)
-2. Commit the changes
+```sh
+CCV=github.com/smartcontractkit/chainlink-ccv
+REF=<commit SHA>
+# For a release, get the SHA of the tag:
+REF=$(go list -m -f '{{.Origin.Hash}}' "$CCV@vX.Y.Z")
+
+# . and integration-tests
+go get "$CCV@$REF" && go mod tidy
+go -C integration-tests get "$CCV@$REF" && go -C integration-tests mod tidy
+
+# deployment
+go -C deployment get "$CCV@$REF" "$CCV/deployment@$REF" && go -C deployment mod tidy
+
+# devenv (integration/evm is explicit: the upstream local replace does not reach this repo)
+go -C devenv get "$CCV@$REF" "$CCV/deployment@$REF" "$CCV/build/devenv@$REF" "$CCV/integration/evm@$REF"
+go -C devenv mod tidy
+```
+
+Recommendations:
+
+- Move all chainlink-ccv modules to the same commit. chainlink-ccv tests its modules together only at one commit.
+- Merge the shipped modules (`/`, `deployment`) only on a release commit.
+- To test unreleased chainlink-ccv, run all the blocks with the commit SHA on a PR. CI then tests that commit end to end. Bump again to a release before you merge.
+- A bump of `devenv` only changes the test harness. The chainlink-ccv images still follow the root `go.mod`.
+
+A red nightly tracking run shows a break on upstream `main` before it is released.
 
 ## Inspecting the aggregator DB
 

@@ -30,6 +30,7 @@ import (
 const (
 	chaosExecTimeout = 6 * time.Minute
 	chaosSentTimeout = 3 * time.Minute
+	chaosCaseTimeout = 12 * time.Minute
 )
 
 func TestChaos_SolanaRPCFailover(t *testing.T) {
@@ -216,6 +217,8 @@ func setupChaosSession(t *testing.T) (context.Context, ccv.Lib, *ccv.Cfg, uint64
 	}))
 
 	ctx := ccv.Plog.WithContext(t.Context())
+	ctx, cancel := context.WithTimeout(ctx, chaosCaseTimeout)
+	t.Cleanup(cancel)
 	configPath := e2ehelpers.GetSmokeTestConfig()
 
 	in, err := ccv.LoadOutput[ccv.Cfg](configPath)

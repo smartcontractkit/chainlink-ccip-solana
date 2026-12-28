@@ -31,6 +31,8 @@ type PreloadedAccount struct {
 	Address solana.PublicKey
 	Owner   solana.PublicKey
 	Data    []byte
+	// Lamports defaults to 1 SOL.
+	Lamports uint64
 }
 
 // validatorAccountFile is the JSON format that `solana-test-validator --account` reads.
@@ -53,7 +55,10 @@ func preloadAccountFlags(t *testing.T, dir string, accounts []PreloadedAccount) 
 	for _, a := range accounts {
 		var f validatorAccountFile
 		f.Pubkey = a.Address.String()
-		f.Account.Lamports = solana.LAMPORTS_PER_SOL // rent-exempt for any account a test preloads
+		f.Account.Lamports = a.Lamports
+		if f.Account.Lamports == 0 {
+			f.Account.Lamports = solana.LAMPORTS_PER_SOL // rent-exempt for any account a test preloads
+		}
 		f.Account.Data = [2]string{base64.StdEncoding.EncodeToString(a.Data), "base64"}
 		f.Account.Owner = a.Owner.String()
 		file, err := json.Marshal(f)

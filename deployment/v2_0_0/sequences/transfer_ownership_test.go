@@ -343,7 +343,7 @@ func ownershipTestChains(deployer *solana.PrivateKey, client *rpc.Client, confir
 // operation per deployed program for the timelock to execute.
 func TestSequenceAcceptOwnershipBatchesEveryOwnableProgram(t *testing.T) {
 	deployer := solana.NewWallet().PrivateKey
-	chains := ownershipTestChains(&deployer, nil, nil)
+	chains := ownershipTestChains(&deployer, missingAccountStub(t), nil)
 	input := deployops.TransferOwnershipPerChainInput{
 		ChainSelector: mcmsReaderTestSelector,
 		ContractRef:   ownableTestRefs(),
@@ -465,34 +465,55 @@ func TestSequenceTransferOwnershipRejectsOwnerMismatch(t *testing.T) {
 
 func TestShouldAcceptOwnershipWithTransferOwnership(t *testing.T) {
 	deployer := solana.NewWallet().PrivateKey
-	env := deployment.Environment{BlockChains: ownershipTestChains(&deployer, nil, nil)}
+	ds := cldf_datastore.NewMemoryDataStore()
+	localTimelock := mcmsTestTimelock.String() + ".timelock"
+	require.NoError(t, ds.Addresses().Add(cldf_datastore.AddressRef{
+		ChainSelector: mcmsReaderTestSelector, Type: cldf_datastore.ContractType(common_utils.RBACTimelock),
+		Version: semver.MustParse("1.6.0"), Qualifier: "CLLCCIP", Address: localTimelock,
+	}))
+	env := deployment.Environment{BlockChains: ownershipTestChains(&deployer, nil, nil), DataStore: ds.Seal()}
 	adapter := &SolanaAdapter{}
-
-	// deploy.TransferToTimelock leaves CurrentOwner empty: the deployer owns freshly
-	// deployed contracts, so accept must run.
-	accept, err := adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{ChainSelector: mcmsReaderTestSelector})
+	localSigner, err := solcommon.ParseOwnerAddress(localTimelock)
 	require.NoError(t, err)
-	require.True(t, accept)
+	otherTimelock := solana.NewWallet().PublicKey().String() + ".timelock"
 
-	accept, err = adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{
-		ChainSelector: mcmsReaderTestSelector,
-		CurrentOwner:  deployer.PublicKey().String(),
-	})
-	require.NoError(t, err)
-	require.True(t, accept)
-
-	accept, err = adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{
-		ChainSelector: mcmsReaderTestSelector,
-		CurrentOwner:  solana.NewWallet().PublicKey().String(),
-	})
-	require.NoError(t, err)
-	require.False(t, accept)
+	tests := []struct {
+		name          string
+		currentOwner  string
+		proposedOwner string
+		want          bool
+	}{
+		// deploy.TransferToTimelock leaves CurrentOwner empty: the deployer owns freshly deployed contracts.
+		{"deployer to local timelock address", "", localTimelock, true},
+		{"deployer to local timelock signer", deployer.PublicKey().String(), localSigner.String(), true},
+		{"deployer to deployer", "", deployer.PublicKey().String(), true},
+		{"deployer to another environment's timelock", "", otherTimelock, false},
+		{"deployer to another key", deployer.PublicKey().String(), solana.NewWallet().PublicKey().String(), false},
+		{"timelock-owned contract", solana.NewWallet().PublicKey().String(), localTimelock, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			accept, acceptErr := adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{
+				ChainSelector: mcmsReaderTestSelector,
+				CurrentOwner:  tt.currentOwner,
+				ProposedOwner: tt.proposedOwner,
+			})
+			require.NoError(t, acceptErr)
+			require.Equal(t, tt.want, accept)
+		})
+	}
 
 	_, err = adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{
 		ChainSelector: mcmsReaderTestSelector,
 		CurrentOwner:  "not-a-key",
+		ProposedOwner: localTimelock,
 	})
 	require.ErrorContains(t, err, "failed to parse current owner")
+	_, err = adapter.ShouldAcceptOwnershipWithTransferOwnership(env, deployops.TransferOwnershipPerChainInput{
+		ChainSelector: mcmsReaderTestSelector,
+		ProposedOwner: "not-a-key",
+	})
+	require.ErrorContains(t, err, "failed to parse proposed owner")
 }
 
 var errReadFailed = errors.New("read failed")

@@ -27,6 +27,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_router"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/cctp_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/committee_verifier"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/example_ccip_receiver"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/example_ccip_receiver_v2"
 	lockrelease_tokenpool "github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/lockrelease_token_pool"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/lombard_token_pool"
@@ -2334,6 +2335,9 @@ func TestOffRamp(t *testing.T) {
 
 		type execOptions struct {
 			FTF bool
+			// Payload, when set, makes the transfer programmable: the message also delivers this
+			// data to test_ccip_receiver, so the lane-default committee verifier is required too.
+			Payload []byte
 		}
 
 		cctpCurrentNonce := uint8(1)
@@ -2367,11 +2371,20 @@ func TestOffRamp(t *testing.T) {
 			destBlob := ccip.SVMExecutorArgs{SvmDestBlob: ccip_common.SvmDestBlob{
 				UseAta: ccip_common.SvmTokenReceiverUsage_DeriveAtaDontCreate,
 			}}
+			if options.Payload != nil {
+				destBlob.Accounts = receiverCPIMessagingAccounts
+				destBlob.AccountIsWritableBitmap = receiverCPIMessagingBitmap
+			}
 			destBlobBytes, err := destBlob.BorshEncode()
 			require.NoError(t, err)
 
 			msg := testutils.MinimalMessageV1(config.EvmChainSelector)
 			msg.Receiver = solana.SystemProgramID[:] // no receiver, pure token transfer
+			if options.Payload != nil {
+				msg.Receiver = config.CcipLogicReceiver.Bytes()
+				msg.Data = options.Payload
+				msg.DataLength = uint16(len(options.Payload)) //nolint:gosec // G115 test payloads are far below 64KB
+			}
 			msg.TokenTransfer = &tokenTransfer
 			msg.TokenTransferLength = tokenTransferLength
 			msg.DestBlob = destBlobBytes
@@ -2432,11 +2445,18 @@ func TestOffRamp(t *testing.T) {
 			copy(verifierResult[len(verifierVersionTag):len(verifierVersionTag)+len(cctpMessageBytes)], cctpMessageBytes)
 			copy(verifierResult[len(verifierVersionTag)+len(cctpMessageBytes):], attestation)
 
-			return ccip_offramp.ExecutionInputsV2{
+			execInputs := ccip_offramp.ExecutionInputsV2{
 				EncodedMessage:  encodedMessage,
 				Ccvs:            []solana.PublicKey{config.CctpTokenPoolProgram},
 				VerifierResults: [][]byte{verifierResult},
-			}, cctpMessage
+			}
+			if options.Payload != nil {
+				committeeResult, signErr := testutils.SignCommitteeVerifierMessage(messageID, signers, 1)
+				require.NoError(t, signErr)
+				execInputs.Ccvs = []solana.PublicKey{config.CommitteeVerifierProgram, config.CctpTokenPoolProgram}
+				execInputs.VerifierResults = [][]byte{committeeResult, verifierResult}
+			}
+			return execInputs, cctpMessage
 		}
 
 		t.Run("standard transfer", func(t *testing.T) {
@@ -2465,6 +2485,41 @@ func TestOffRamp(t *testing.T) {
 			_, finalBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
 			require.NoError(t, err)
 			require.Equal(t, transferAmount-bin.BE.Uint64(cctpMsg.Body.FeeExecuted[24:]), uint64(finalBal-initBal)) //nolint:gosec // the math here is safe with the values in this test
+		})
+
+		t.Run("programmable transfer with a large payload", func(t *testing.T) {
+			// Mirrors a mainnet USDC transfer from Polygon (NONEVM-7091): committee and CCTP verifiers
+			// and a payload of this size, which the CCTP verifier's nested account resolution must
+			// handle alongside the full encoded message and both verifier results.
+			const payloadBytes = 1367
+			ensureCommitteeVerifierLane(t, 1)
+
+			payload := make([]byte, payloadBytes)
+			for i := range payload {
+				payload[i] = byte(i % 251)
+			}
+
+			_, initBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
+			require.NoError(t, err)
+			var counterBefore test_ccip_receiver.Counter
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, solanaGoClient, config.ReceiverTargetAccountPDA, config.DefaultCommitment, &counterBefore))
+
+			execInputs, _ := makeExecInputs(execOptions{Payload: payload})
+			resolved := resolveExecAccountsWithAutoBufferingInChunks(t, execInputs, user, 5)
+			result := testutils.SendAndConfirmWithLookupTables(
+				ctx, t, solanaGoClient, []solana.Instruction{resolved.Ix}, user, config.DefaultCommitment,
+				resolveLutMap(t, resolved.LookupTables),
+				common.AddComputeUnitLimit(1_400_000), common.AddHeapFrame(256*1024),
+			)
+			require.NotNil(t, result)
+
+			_, finalBal, err := tokens.TokenBalance(ctx, solanaGoClient, receiverATA, config.DefaultCommitment)
+			require.NoError(t, err)
+			require.Equal(t, transferAmount, uint64(finalBal-initBal)) //nolint:gosec // the math here is safe with the values in this test
+
+			var counterAfter test_ccip_receiver.Counter
+			require.NoError(t, common.GetAccountDataBorshIntoAnchor(ctx, solanaGoClient, config.ReceiverTargetAccountPDA, config.DefaultCommitment, &counterAfter))
+			require.Equal(t, counterBefore.Value+1, counterAfter.Value, "receiver ccip_receive must have run with the payload")
 		})
 	})
 
@@ -2858,6 +2913,102 @@ func TestOffRamp(t *testing.T) {
 			)
 			require.NotNil(t, result)
 		})
+	})
+
+	t.Run("ExecuteV2 legacy receiver normalizes sender for allowlist", func(t *testing.T) {
+		receiver := config.CcipBaseReceiver
+		receiverState, _, err := state.FindStateReceiverPDA(receiver)
+		require.NoError(t, err)
+		tokenAdmin, _, err := state.FindReceiverTokenAdminPDA(receiver)
+		require.NoError(t, err)
+
+		programData := testutils.GetProgramDataAddress(ctx, t, solanaGoClient, receiver)
+		initializeIx, err := example_ccip_receiver.NewInitializeInstruction(
+			config.CcipRouterProgram, receiverState, tokenAdmin, legacyAdmin.PublicKey(),
+			solana.SystemProgramID, receiver, programData,
+		)
+		require.NoError(t, err)
+		transferOwnershipIx, err := example_ccip_receiver.NewTransferOwnershipInstruction(
+			user.PublicKey(), receiverState, legacyAdmin.PublicKey(),
+		)
+		require.NoError(t, err)
+		testutils.SendAndConfirm(ctx, t, solanaGoClient,
+			[]solana.Instruction{initializeIx, transferOwnershipIx}, legacyAdmin, config.DefaultCommitment)
+		acceptOwnershipIx, err := example_ccip_receiver.NewAcceptOwnershipInstruction(receiverState, user.PublicKey())
+		require.NoError(t, err)
+		testutils.SendAndConfirm(ctx, t, solanaGoClient, []solana.Instruction{acceptOwnershipIx}, user, config.DefaultCommitment)
+
+		wireSender := []byte(testutils.MinimalMessageV1(config.EvmChainSelector).Sender)
+		legacySenderLength := int(env.ValidSourceChainConfig.LegacyAddressLength)
+		require.Len(t, wireSender, 32)
+		require.Equal(t, 20, legacySenderLength)
+		approvedSender := wireSender[len(wireSender)-legacySenderLength:]
+		approvedSenderPDA, err := state.FindApprovedSender(config.EvmChainSelector, approvedSender, receiver)
+		require.NoError(t, err)
+		approveIx, err := example_ccip_receiver.NewApproveSenderInstruction(
+			config.EvmChainSelector, approvedSender, receiverState, approvedSenderPDA,
+			user.PublicKey(), solana.SystemProgramID,
+		)
+		require.NoError(t, err)
+		testutils.SendAndConfirm(ctx, t, solanaGoClient, []solana.Instruction{approveIx}, user, config.DefaultCommitment)
+
+		type receiverExecution struct {
+			inputs    ccip_offramp.ExecutionInputsV2
+			messageID [32]byte
+		}
+		buildExecution := func(t *testing.T, sender []byte, sequence uint64) receiverExecution {
+			t.Helper()
+			require.GreaterOrEqual(t, len(sender), legacySenderLength)
+			normalizedSender := sender[len(sender)-legacySenderLength:]
+			senderPDA, findErr := state.FindApprovedSender(config.EvmChainSelector, normalizedSender, receiver)
+			require.NoError(t, findErr)
+			destBlob := ccip.SVMExecutorArgs{SvmDestBlob: ccip_common.SvmDestBlob{
+				UseAta:   ccip_common.SvmTokenReceiverUsage_DeriveAtaDontCreate,
+				Accounts: []solana.PublicKey{senderPDA, receiverState},
+			}}
+			destBlobBytes, encodeErr := destBlob.BorshEncode()
+			require.NoError(t, encodeErr)
+
+			msg := testutils.MinimalMessageV1(config.EvmChainSelector)
+			msg.Receiver = receiver.Bytes()
+			msg.DestBlob = destBlobBytes
+			msg.DestBlobLength = uint16(len(destBlobBytes)) //nolint:gosec // bounded by two receiver accounts
+			msg.SequenceNumber = protocol.SequenceNumber(sequence)
+			msg.Sender = protocol.UnknownAddress(sender)
+			encodedMessage, encodeErr := msg.Encode()
+			require.NoError(t, encodeErr)
+			messageID, idErr := msg.MessageID()
+			require.NoError(t, idErr)
+			verifierResults, signErr := testutils.SignCommitteeVerifierMessage([32]byte(messageID), signers, 1)
+			require.NoError(t, signErr)
+			return receiverExecution{
+				inputs: ccip_offramp.ExecutionInputsV2{
+					EncodedMessage:  encodedMessage,
+					Ccvs:            []solana.PublicKey{config.CommitteeVerifierProgram},
+					VerifierResults: [][]byte{verifierResults},
+				},
+				messageID: [32]byte(messageID),
+			}
+		}
+
+		approvedExecution := buildExecution(t, wireSender, 7101)
+		approvedResolved := resolveExecAccountsWithAutoBuffering(t, approvedExecution.inputs, user)
+		approvedResult := testutils.SendAndConfirmWithLookupTables(ctx, t, solanaGoClient,
+			[]solana.Instruction{approvedResolved.Ix}, user, config.DefaultCommitment,
+			resolveLutMap(t, approvedResolved.LookupTables), common.AddComputeUnitLimit(400_000))
+		require.Nil(t, approvedResult.Meta.Err, "approved legacy sender must reach ccip_receive")
+		receivedEvent, err := common.ParseEventFromLogs(approvedResult.Meta.LogMessages, example_ccip_receiver.ParseEvent_MessageReceived)
+		require.NoError(t, err)
+		require.Equal(t, approvedExecution.messageID, receivedEvent.MessageId)
+
+		unapprovedSender := append([]byte(nil), wireSender...)
+		unapprovedSender[len(unapprovedSender)-1] ^= 1
+		unapprovedExecution := buildExecution(t, unapprovedSender, 7102)
+		unapprovedResolved := resolveExecAccountsWithAutoBuffering(t, unapprovedExecution.inputs, user)
+		testutils.SendAndFailWithLookupTables(ctx, t, solanaGoClient,
+			[]solana.Instruction{unapprovedResolved.Ix}, user, config.DefaultCommitment,
+			resolveLutMap(t, unapprovedResolved.LookupTables),
+			[]string{"Error Code: " + common.AccountNotInitialized_AnchorError.String()}, common.AddComputeUnitLimit(400_000))
 	})
 
 	// Exercise the OffRamp -> v2-receiver integration: the OffRamp queries the v2 receiver's `get_ccvs_and_finality_config` via CPI,

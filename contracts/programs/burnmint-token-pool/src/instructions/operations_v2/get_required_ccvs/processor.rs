@@ -135,6 +135,24 @@ mod tests {
     }
 
     #[test]
+    fn include_defaults_marker_is_returned_verbatim() {
+        let config = CCVConfig {
+            threshold_amount: 100,
+            outbound_ccvs: vec![OUT_BASE],
+            threshold_outbound_ccvs: vec![Pubkey::default()],
+            inbound_ccvs: vec![Pubkey::default()],
+            threshold_inbound_ccvs: vec![],
+        };
+
+        let below = get_required_ccvs_for(&config, MessageDirection::Outbound, 99);
+        assert_eq!(below.required_ccvs, vec![OUT_BASE]);
+        let above = get_required_ccvs_for(&config, MessageDirection::Outbound, 100);
+        assert_eq!(above.required_ccvs, vec![OUT_BASE, Pubkey::default()]);
+        let inbound = get_required_ccvs_for(&config, MessageDirection::Inbound, 0);
+        assert_eq!(inbound.required_ccvs, vec![Pubkey::default()]);
+    }
+
+    #[test]
     fn inbound_uses_local_amount_for_threshold_ccvs() {
         // 1,000 tokens @ 6 remote decimals.
         let amount = ProtocolAmount::from(1_000_000_000u64);

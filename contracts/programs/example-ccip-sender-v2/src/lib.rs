@@ -11,6 +11,13 @@ pub mod tokens;
 use instructions::*;
 use resolve_accounts::*;
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
+#[cfg(feature = "staging-build")]
+declare_id!("2h9bGREpCVLeX7ZDUBKkhhcuB4uZoGmEsqW1miBd2gLt");
+#[cfg(not(feature = "staging-build"))]
 declare_id!("7VM6AK4DwejGLZ1x28zHr8GCQhtTuHcQwQdHGVpi12eh");
 
 pub const ANCHOR_DISCRIMINATOR: usize = 8;

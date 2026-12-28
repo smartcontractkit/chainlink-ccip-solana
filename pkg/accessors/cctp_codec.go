@@ -30,6 +30,11 @@ var solanaDomains = map[protocol.ChainSelector]uint32{
 }
 
 func (a *accessor) Domain(selector protocol.ChainSelector) (uint32, bool) {
+	return CCTPDomain(selector)
+}
+
+// CCTPDomain returns the Circle CCTP domain for a Solana chain selector.
+func CCTPDomain(selector protocol.ChainSelector) (uint32, bool) {
 	domain, ok := solanaDomains[selector]
 	return domain, ok
 }

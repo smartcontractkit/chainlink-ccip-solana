@@ -6,6 +6,7 @@ import (
 
 	"github.com/gagliardetto/solana-go"
 
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 
@@ -17,6 +18,10 @@ import (
 type ccvMessageRPC interface {
 	ccip.AccountResolutionRPC
 	common.AccountInfoReader
+}
+
+var nonRetryableGetCCVsErrors = map[uint32]struct{}{
+	ccip.RequestedFinalityNotAllowed_CcipOfframpError.Code(): {},
 }
 
 // getCCVsForMessage simulates the offramp get_ccvs_for_msg instruction and returns the
@@ -53,7 +58,12 @@ func getCCVsForMessage(
 	}
 	if res.Value.Err != nil {
 		// Include the program logs for onchain error details (account name)
-		return nil, fmt.Errorf("get_ccvs_for_msg simulation failed: %v, logs: %q", res.Value.Err, res.Value.Logs)
+		simErr := fmt.Errorf("get_ccvs_for_msg simulation failed: %v, logs: %q", res.Value.Err, res.Value.Logs)
+		_, code, ok := ccip.ParseInstructionError(res.Value.Err)
+		if _, nonRetryable := nonRetryableGetCCVsErrors[code]; ok && nonRetryable {
+			return nil, fmt.Errorf("%w: %w", chainaccess.ErrPermanentMessageRejection, simErr)
+		}
+		return nil, simErr
 	}
 
 	resp, err := common.ExtractAnchorTypedReturnValue[ccip_offramp.GetCcvsForMsgResponse](

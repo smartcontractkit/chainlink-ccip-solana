@@ -3,6 +3,7 @@ package changesets
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/gagliardetto/solana-go"
@@ -86,6 +87,9 @@ func upgradeProgramVerify(env cldf.Environment, input UpgradeProgramChangesetInp
 		if err := solcommon.ValidateReleaseTag(input.Version); err != nil {
 			return fmt.Errorf("invalid version: %w", err)
 		}
+		if solcommon.IsStagingRelease(input.Version) {
+			return fmt.Errorf("invalid version %q: omit the \"-staging\" suffix, the environment selects the staging build", input.Version)
+		}
 	}
 	if input.MCMS != (mcms.Input{}) {
 		mcmsInput := input.MCMS
@@ -103,6 +107,11 @@ func upgradeProgramApply(e cldf.Environment, input UpgradeProgramChangesetInput)
 	addresses, err := e.DataStore.Addresses().Fetch()
 	if err != nil {
 		return cldf.ChangesetOutput{}, fmt.Errorf("fetch existing addresses: %w", err)
+	}
+	input.Version = solcommon.ReleaseForEnvironment(e.Name, input.Version)
+	artifactVersion, err := sequences.StageLatestArtifacts(e.GetContext(), e.BlockChains.SolanaChains()[input.ChainSelector], input.Version)
+	if err != nil {
+		return cldf.ChangesetOutput{}, err
 	}
 	refVersion, err := programRefVersion(input.ProgramType, input.Version, programsPath(e, input.ChainSelector))
 	if err != nil {
@@ -129,7 +138,7 @@ func upgradeProgramApply(e cldf.Environment, input UpgradeProgramChangesetInput)
 		ProgramType:       input.ProgramType,
 		MCMSQualifier:     input.MCMS.Qualifier,
 		Qualifier:         input.Qualifier,
-		Version:           input.Version,
+		Version:           artifactVersion,
 		RefVersion:        refVersion,
 	})
 	if err != nil {
@@ -175,6 +184,11 @@ func verifyBuildApply(e cldf.Environment, input VerifyBuildChangesetInput) (cldf
 	if err != nil {
 		return cldf.ChangesetOutput{}, fmt.Errorf("fetch existing addresses: %w", err)
 	}
+	input.Version = solcommon.ReleaseForEnvironment(e.Name, input.Version)
+	artifactVersion, err := sequences.StageLatestArtifacts(e.GetContext(), e.BlockChains.SolanaChains()[input.ChainSelector], input.Version)
+	if err != nil {
+		return cldf.ChangesetOutput{}, err
+	}
 	refVersion, err := programRefVersion(input.ProgramType, input.Version, programsPath(e, input.ChainSelector))
 	if err != nil {
 		return cldf.ChangesetOutput{}, err
@@ -186,7 +200,7 @@ func verifyBuildApply(e cldf.Environment, input VerifyBuildChangesetInput) (cldf
 		MCMSQualifier:      input.MCMS.Qualifier,
 		RemoteVerification: input.RemoteVerification,
 		Qualifier:          input.Qualifier,
-		Version:            input.Version,
+		Version:            artifactVersion,
 		RefVersion:         refVersion,
 	})
 	if err != nil {
@@ -363,8 +377,8 @@ func programsPath(e cldf.Environment, chainSelector uint64) string {
 	return ""
 }
 
-// programRefVersion is the ref version after the upgrade: the release's version, or for a local build
-// the version its IDL declares (the registry default without an IDL). A program-per-version program whose
+// programRefVersion is the ref version after the upgrade: the release's version, or for "latest" and a
+// local build the version its IDL declares (the registry default without an IDL). A program-per-version program whose
 // registry version is on another major than the release keeps its registry version.
 func programRefVersion(programType sequences.ProgramUpgradeType, pipelineVersion, programsPath string) (*semver.Version, error) {
 	info, supported := sequences.ProgramRefInfoFor(programType)
@@ -376,7 +390,13 @@ func programRefVersion(programType sequences.ProgramUpgradeType, pipelineVersion
 		return nil, err
 	}
 	if !local {
-		releaseVersion, releaseErr := solcommon.ReleaseVersion(release)
+		var releaseVersion *semver.Version
+		var releaseErr error
+		if solcommon.IsLatestRelease(release) {
+			releaseVersion, releaseErr = solcommon.IDLVersion(filepath.Join(programsPath, info.ProgramName+".json"))
+		} else {
+			releaseVersion, releaseErr = solcommon.ReleaseVersion(release)
+		}
 		if releaseErr != nil {
 			return nil, releaseErr
 		}

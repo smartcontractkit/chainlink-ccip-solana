@@ -343,6 +343,8 @@ impl BaseOverrideConfig {
 
 #[derive(InitSpace, AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct CCVConfig {
+    // In every list below, `Pubkey::default()` (`INCLUDE_DEFAULT_CCVS`) means "also require the
+    // lane-default CCVs".
     pub threshold_amount: u64, // In Solana this is configured per remote chain (not per token pool as in EVM) for simplicity.
     // max_len = 0 for InitSpace calculation, the actual length is calculated using the length of the vectors, `realloc` should be used to handle the increase in account size accordingly.
     #[max_len(0)]

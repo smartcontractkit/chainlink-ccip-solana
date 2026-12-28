@@ -142,4 +142,6 @@ pub enum CcipRouterError {
     TokenOwnedByMultisig,
     #[msg("Pool interface version 2 requires the WithoutExtendedLookupTable account resolution")]
     PoolV2RequiresWithoutExtendedLookupTable,
+    #[msg("Invalid AllowedOfframp account: not a legacy-layout AllowedOfframp")]
+    InvalidInputsAllowedOfframpAccount,
 }

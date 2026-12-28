@@ -11,15 +11,17 @@ name = "lombard_token_pool"
 [features]
 no-entrypoint = []
 cpi = ["no-entrypoint"]
-default = ["mainnet"]
+# `entrypoint!` omits its own 32KB bump allocator when this feature is enabled.
+custom-heap = []
+default = ["mainnet", "custom-heap"]
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "ccip_common/idl-build"]
 # Selects which real Lombard bridge/mailbox program IDs `lombard_cpi` resolves to
-mainnet = []
-gastald = []
-staging = []
-bft = []
-localnet = []
-devnet = []
+mainnet = ["custom-heap"]
+gastald = ["custom-heap"]
+staging = ["custom-heap"]
+bft = ["custom-heap"]
+localnet = ["custom-heap"]
+devnet = ["custom-heap"]
 
 [dependencies]
 anchor-lang = { workspace = true }
@@ -32,6 +34,7 @@ anchor_discriminator = { path = "../../crates/anchor_discriminator" }
 solana-security-txt = "1.1.1"
 solana-sha256-hasher = { version = "3", features = ["sha2"] }
 solana-keccak-hasher = { workspace = true, features = ["sha3"] }
+probing-bump-allocator = { path = "../../crates/probing-bump-allocator" }
 
 [dev-dependencies]
 hex = "0.4.3"

@@ -1,7 +1,8 @@
 name: Build & Push Main Images
 
 # On every push to main (and on PRs labeled `build-publish-docker`), build the Solana verifier, executor,
-# and token verifier Docker images in parallel and push them to the production ECR tagged with the full git SHA.
+# and token verifier Docker images in parallel. A push to main publishes <sha>-rc to the primary and secondary
+# release ECRs. A labeled PR publishes <head sha> to the build ECR.
 
 on:
   push:
@@ -36,32 +37,91 @@ jobs:
           - name: solana-verifier
             dockerfile: cmd/committeeverifier/Dockerfile
             repo_var: COMMITTEE_VERIFIER_ECR_REPOSITORY
+            repository: containers/chainlink-ccip-solana-committee-verifier
           - name: solana-executor
             dockerfile: cmd/executor/Dockerfile
             repo_var: EXECUTOR_ECR_REPOSITORY
+            repository: containers/chainlink-ccip-solana-executor
           - name: solana-token-verifier
             dockerfile: cmd/tokenverifier/Dockerfile
             repo_var: TOKEN_VERIFIER_ECR_REPOSITORY
+            repository: containers/chainlink-ccip-solana-token-verifier
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Install Go
+        uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
+        with:
+          go-version-file: go.mod
+          go-cache-dep-path: "**/go.sum"
+          skip-cache-save: ${{ github.event_name != 'push' }}
+
+      - name: Derive VERSION and COMMIT_SHA
+        id: identity
+        run: |
+          {
+            echo "args<<EOF"
+            go run github.com/smartcontractkit/chainlink-ccv/tools/buildargs --kv
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
 
       - name: Authenticate to AWS ECR
+        if: github.event_name == 'pull_request'
         uses: ./.github/actions/aws-ecr-auth
         with:
           role-to-assume: ${{ secrets.CCV_IAM_ROLE }}
           aws-region: us-west-2
           registry-type: private
 
+      - name: Authenticate to AWS ECR (primary)
+        if: github.event_name == 'push'
+        uses: ./.github/actions/aws-ecr-auth
+        with:
+          role-to-assume: ${{ secrets.CCV_IAM_ROLE_PRIMARY }}
+          aws-region: us-west-2
+          registry-type: private
+
+      - name: Authenticate to AWS ECR (secondary)
+        if: github.event_name == 'push'
+        uses: ./.github/actions/aws-ecr-auth
+        with:
+          role-to-assume: ${{ secrets.CCV_IAM_ROLE_SECONDARY }}
+          aws-region: us-east-2
+          registry-type: private
+
+      - name: Compute image tags
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_TAG: ${{ vars.ECR_REGISTRY }}/${{ vars[matrix.image.repo_var] }}:${{ github.event.pull_request.head.sha }}
+          PRIMARY: ${{ secrets.ECR_REGISTRY_PRIMARY }}/${{ matrix.image.repository }}:${{ github.sha }}-rc
+          SECONDARY: ${{ secrets.ECR_REGISTRY_SECONDARY }}/${{ matrix.image.repository }}:${{ github.sha }}-rc
+        run: |
+          {
+            echo "tags<<EOF"
+            if [ "$EVENT" = pull_request ]; then
+              echo "$PR_TAG"
+            else
+              echo "$PRIMARY"
+              echo "$SECONDARY"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build & push image
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
           context: .
           file: ${{ matrix.image.dockerfile }}
+          build-args: ${{ steps.identity.outputs.args }}
           push: true
-          tags: ${{ vars.ECR_REGISTRY }}/${{ vars[matrix.image.repo_var] }}:${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha,timeout=10m,scope=${{ matrix.image.name }}
           cache-to: type=gha,timeout=10m,scope=${{ matrix.image.name }},mode=max

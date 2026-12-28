@@ -17,6 +17,7 @@ import (
 	bin "github.com/gagliardetto/binary"
 	"github.com/gagliardetto/solana-go"
 
+	chainsel "github.com/smartcontractkit/chain-selectors"
 	common_utils "github.com/smartcontractkit/chainlink-ccip/deployment/utils"
 	"github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	ccvadapters "github.com/smartcontractkit/chainlink-ccip/deployment/v2_0_0/adapters"
@@ -40,7 +41,6 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/rmn_remote"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/test_ccip_invalid_receiver"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/test_ccip_receiver"
-	solcommonutils "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
@@ -198,14 +198,23 @@ func GenerateKeys(ctx context.Context, programsPath string) (map[string]solana.P
 }
 
 // stageReleaseArtifacts downloads the given release's tarball and stages its
-// programs, IDLs and provenance manifest into programsPath.
-func stageReleaseArtifacts(ctx context.Context, programsPath, release string) error {
+// programs, IDLs and provenance manifest into the chain's ProgramsPath. Mainnet
+// takes only pinned production releases: "latest" is unreleased code from main, and
+// a staging build has the staging program IDs.
+func stageReleaseArtifacts(ctx context.Context, chain cldf_solana.Chain, release string) error {
+	if chain.Selector == chainsel.SOLANA_MAINNET.Selector &&
+		(solcommon.IsLatestRelease(release) || solcommon.IsStagingRelease(release)) {
+		return fmt.Errorf("release %q cannot be used on mainnet: use a pinned production version like \"v2.0.0\"", release)
+	}
+	programsPath := chain.ProgramsPath
+	tag, asset := solcommon.ReleaseAsset(release)
 	destDir, err := utils.DownloadArtifacts(ctx, utils.DownloadArtifactsOpts{
 		Host:         "github.com",
 		Organization: "smartcontractkit",
 		Repository:   "chainlink-ccip-solana",
-		Release:      release,
-		Asset:        "artifacts.tar.gz",
+		Release:      tag,
+		Asset:        asset,
+		NoCache:      solcommon.IsLatestRelease(release),
 		Verify:       verifyReleaseArtifacts(release),
 	})
 	if err != nil {
@@ -303,12 +312,12 @@ var DeployChainContracts = operations.NewSequence(
 		// deploys its local build; production downloads a pinned release tag
 		// (canonical IDs shared by prod-testnet and mainnet).
 		if input.DeployerContract != "devenv" {
-			release, local, srcErr := solcommon.ResolveArtifactSource()
+			release, local, srcErr := solcommon.ResolveArtifactSource(solcommon.ReleaseForEnvironment(input.DeployerContract, ""))
 			if srcErr != nil {
 				return ccvadapters.DeployChainContractsOutput{}, srcErr
 			}
 			if !local {
-				if stageErr := stageReleaseArtifacts(b.GetContext(), chain.ProgramsPath, release); stageErr != nil {
+				if stageErr := stageReleaseArtifacts(b.GetContext(), chain, release); stageErr != nil {
 					return ccvadapters.DeployChainContractsOutput{}, stageErr
 				}
 			}
@@ -492,7 +501,7 @@ var DeployChainContracts = operations.NewSequence(
 		if _, err = operations.ExecuteOperation(b, executorops.Initialize, chain, executorops.Params{
 			Executor:              executorAddress,
 			MaxCcvsPerMsg:         defaultExecutorCfg.MaxCCVsPerMsg,
-			FeeAggregator:         chain.DeployerKey.PublicKey(),                    // TODO: move all config to the defaultExecutorCfg
+			FeeAggregator:         chain.Deployer().PublicKey(),                     // TODO: move all config to the defaultExecutorCfg
 			AllowedFinalityConfig: executor.FinalityConfig{Flags: 0, BlockDepth: 1}, // TODO: move all config to the defaultExecutorCfg
 			CcvAllowlistEnabled:   defaultExecutorCfg.DynamicConfig.CcvAllowlistEnabled,
 		}); err != nil {
@@ -537,7 +546,7 @@ var DeployChainContracts = operations.NewSequence(
 				ata.tokenProgram,
 				ata.mint,
 				ata.authority,
-				chain.DeployerKey.PublicKey(),
+				chain.Deployer().PublicKey(),
 			)
 			if ataErr != nil {
 				return ccvadapters.DeployChainContractsOutput{}, fmt.Errorf("failed to create the instruction to create associated token account for Executor vault ATA (mint: %s, ccv: %s, ata/vaultAta: %s): %w", ata.mint.String(), executorAddress.String(), ata.ata.String(), ataErr)
@@ -605,7 +614,7 @@ var DeployChainContracts = operations.NewSequence(
 			return ccvadapters.DeployChainContractsOutput{}, fmt.Errorf("failed to create ccipSend LUT entries: %w", err)
 		}
 
-		ccipSendLUTAddr, err := solcommonutils.SetupLookupTable(b.GetContext(), chain.Client, *chain.DeployerKey, ccipSendLUTEntries)
+		ccipSendLUTAddr, err := solcommon.SetupLookupTable(b.GetContext(), chain, ccipSendLUTEntries)
 		if err != nil {
 			return ccvadapters.DeployChainContractsOutput{}, fmt.Errorf("create ccipSend lookup table: %w", err)
 		}

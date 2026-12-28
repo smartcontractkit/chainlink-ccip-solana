@@ -1180,7 +1180,7 @@ func TestTokenPool(t *testing.T) {
 							testutils.SendAndFailWith(ctx, t, solanaGoClient, []solana.Instruction{ix}, admin, config.DefaultCommitment, []string{"already in use"})
 						})
 						// set_ccv_config rejects malformed CCV lists (mirrors the router's dest-config checks):
-						// no zero-address CCVs, and threshold CCVs require a non-zero threshold amount.
+						// no duplicate CCVs, and threshold CCVs require a non-zero threshold amount.
 						t.Run("set_ccv_config rejects invalid CCV config", func(t *testing.T) {
 							// Use a fresh remote selector so each case init's chain_config_v2 from scratch.
 							// Each case reverts, so the account is never persisted and the next case init's
@@ -1215,15 +1215,15 @@ func TestTokenPool(t *testing.T) {
 							a := solana.NewWallet().PublicKey()
 							b := solana.NewWallet().PublicKey()
 
-							// The zero/default pubkey is not a valid CCV.
+							// The zero address, like any CCV, may appear only once.
 							setCcv(tp.SetChainConfigV2Params{
 								Mint:                   mint,
 								RemoteChainSelector:    invalidCfgSelector,
 								TokenTransferFeeConfig: tp.TokenTransferFeeConfig{},
 								CcvConfig: tp.CcvConfig{
-									OutboundCcvs: []solana.PublicKey{{}},
+									OutboundCcvs: []solana.PublicKey{{}, {}},
 								},
-							}, "CcvZeroAddressNotAllowed")
+							}, "DuplicateCCVNotAllowed")
 
 							// Threshold CCVs configured but threshold amount is zero => they would never apply.
 							setCcv(tp.SetChainConfigV2Params{

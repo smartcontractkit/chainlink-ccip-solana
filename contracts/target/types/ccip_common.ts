@@ -8,7 +8,7 @@ export type CcipCommon = {
   "address": "Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C",
   "metadata": {
     "name": "ccipCommon",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "spec": "0.1.0"
   },
   "instructions": [
@@ -234,6 +234,11 @@ export type CcipCommon = {
       "code": 10033,
       "name": "invalidCantonAddress",
       "msg": "Invalid Canton address"
+    },
+    {
+      "code": 10034,
+      "name": "invalidStellarAddress",
+      "msg": "Invalid Stellar address"
     }
   ],
   "types": [

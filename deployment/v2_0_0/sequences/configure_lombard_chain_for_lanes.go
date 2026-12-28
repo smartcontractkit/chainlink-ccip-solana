@@ -195,7 +195,7 @@ var ConfigureLombardChainForLanes = cldf_ops.NewSequence(
 				LombardVerifier:     poolRef,
 				RemoteChainSelector: remoteSel,
 				RouterSigner:        routerSignerPDA,
-				FeeUSDCents:         remoteCfg.FeeUSDCents,
+				FeeUSDCents:         uint32(remoteCfg.FeeUSDCents),
 				GasForVerification:  remoteCfg.GasForVerification,
 				PayloadSizeBytes:    uint32(remoteCfg.PayloadSizeBytes),
 			}, &batchOps); err != nil {

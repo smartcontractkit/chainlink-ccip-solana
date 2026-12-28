@@ -53,13 +53,13 @@ type ConnectChainsParams struct {
 	// Fee accounting fields of the lane. The network fee is charged per message (message vs
 	// token-transfer rate), and the base execution gas cost is added to the executor receipt's
 	// gas accounting on every send.
-	MessageNetworkFeeUSDCents       uint16
-	TokenTransferNetworkFeeUSDCents uint16
+	MessageNetworkFeeUSDCents       uint32
+	TokenTransferNetworkFeeUSDCents uint32
 	BaseExecutionGasCost            uint32
 	// Per-message fee cap of the lane (the per-lane equivalent of EVM's global
 	// maxFeeJuelsPerMsg). The router rejects any message whose summed receipt fees exceed it, so
 	// a lane left at zero rejects every send.
-	MaxFeePerMessageUSDCents uint16
+	MaxFeePerMessageUSDCents uint32
 }
 
 var Deploy = operations.NewOperation(
@@ -197,10 +197,10 @@ var ConnectChains = operations.NewOperation(
 			DefaultCcvs:             input.DefaultCcvs,
 			LaneMandatedCcvs:        input.LaneMandatedCcvs,
 			AddressBytesLength:      input.RemoteAddressBytesLength,
-			MessageNetworkFee:       ccip_router.UsdCents{V0: uint32(input.MessageNetworkFeeUSDCents)},
-			TokenTransferNetworkFee: ccip_router.UsdCents{V0: uint32(input.TokenTransferNetworkFeeUSDCents)},
+			MessageNetworkFee:       ccip_router.UsdCents{V0: input.MessageNetworkFeeUSDCents},
+			TokenTransferNetworkFee: ccip_router.UsdCents{V0: input.TokenTransferNetworkFeeUSDCents},
 			BaseExecutionGasCost:    ccip_router.CrossChainGas{V0: input.BaseExecutionGasCost},
-			MaxFeePerMessage:        ccip_router.UsdCents{V0: uint32(input.MaxFeePerMessageUSDCents)},
+			MaxFeePerMessage:        ccip_router.UsdCents{V0: input.MaxFeePerMessageUSDCents},
 			TokenReceiverAllowed:    input.TokenReceiverAllowed,
 		}
 		var ixn solana.Instruction
@@ -333,6 +333,7 @@ var AddOffRamp = operations.NewOperation(
 		}
 		if allowed {
 			b.Logger.Infof("OffRamp %s is already allowed on Router %s for remote chain %d", input.OffRamp, input.Router, input.RemoteChainSelector)
+			upgradeLegacyAllowedOfframp(b, chain, input.Router, AllowedOfframpSeeds{SourceChainSelector: input.RemoteChainSelector, OffRamp: input.OffRamp})
 			return sequences.OnChainOutput{}, nil
 		}
 		ixn, err := ccip_router.NewAddOfframpInstruction(
@@ -792,7 +793,7 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 		// we need to override the admin if there is a pending admin
 		if !pendingAdmin.IsZero() {
 			// we need to register via ccip admin if the mint authority is not the deployer
-			if tokenMintAuthority != chain.DeployerKey.PublicKey() {
+			if tokenMintAuthority != chain.Deployer().PublicKey() {
 				tmp, ixErr := ccip_router.NewCcipAdminOverridePendingAdministratorInstruction(
 					input.Admin, // admin of the tokenAdminRegistry PDA
 					routerConfigPDA,
@@ -809,7 +810,7 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 					return TokenAdminRegistryOut{}, fmt.Errorf("failed to extract data payload from override pending admin instruction: %w", ixErr)
 				}
 				ixn = solana.NewInstruction(input.Router, tmp.Accounts(), ixData)
-				if ccipAdmin != chain.DeployerKey.PublicKey() {
+				if ccipAdmin != chain.Deployer().PublicKey() {
 					needProposal = true
 				}
 			} else {
@@ -830,14 +831,14 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 					return TokenAdminRegistryOut{}, fmt.Errorf("failed to extract data payload from override pending admin instruction: %w", ixErr)
 				}
 				ixn = solana.NewInstruction(input.Router, tmp.Accounts(), ixData)
-				if tokenMintAuthority != chain.DeployerKey.PublicKey() {
+				if tokenMintAuthority != chain.Deployer().PublicKey() {
 					needProposal = true
 				}
 			}
 		} else {
 			// no pending admin, normal registration
 			// we need to register via ccip admin if the mint authority is not the deployer
-			if tokenMintAuthority != chain.DeployerKey.PublicKey() {
+			if tokenMintAuthority != chain.Deployer().PublicKey() {
 				tmp, ixErr := ccip_router.NewCcipAdminProposeAdministratorInstruction(
 					input.Admin, // admin of the tokenAdminRegistry PDA
 					routerConfigPDA,
@@ -854,7 +855,7 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 					return TokenAdminRegistryOut{}, fmt.Errorf("failed to extract data payload from propose administrator instruction: %w", ixErr)
 				}
 				ixn = solana.NewInstruction(input.Router, tmp.Accounts(), ixData)
-				if ccipAdmin != chain.DeployerKey.PublicKey() {
+				if ccipAdmin != chain.Deployer().PublicKey() {
 					needProposal = true
 				}
 			} else {
@@ -875,7 +876,7 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 					return TokenAdminRegistryOut{}, fmt.Errorf("failed to extract data payload from propose administrator instruction: %w", ixErr)
 				}
 				ixn = solana.NewInstruction(input.Router, tmp.Accounts(), ixData)
-				if tokenMintAuthority != chain.DeployerKey.PublicKey() {
+				if tokenMintAuthority != chain.Deployer().PublicKey() {
 					needProposal = true
 				}
 			}
@@ -908,24 +909,44 @@ var RegisterTokenAdminRegistry = operations.NewOperation(
 	},
 )
 
+// BuildAcceptTokenAdminRegistryInstruction builds the router instruction that lets admin accept the
+// pending administrator role for tokenMint. Callers that queue Register through MCMS use it to bundle
+// Accept into the same batch op, so Accept does not have to read TAR state that is not yet settled.
+func BuildAcceptTokenAdminRegistryInstruction(router, tokenMint, admin solana.PublicKey) (solana.Instruction, error) {
+	routerConfigPDA, _, err := state.FindConfigPDA(router)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive router config PDA: %w", err)
+	}
+	tokenAdminRegistryPDA, _, err := state.FindTokenAdminRegistryPDA(tokenMint, router)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive token admin registry PDA: %w", err)
+	}
+	tempIx, err := ccip_router.NewAcceptAdminRoleTokenAdminRegistryInstruction(
+		routerConfigPDA,
+		tokenAdminRegistryPDA,
+		tokenMint,
+		admin,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate instructions: %w", err)
+	}
+	ixData, err := tempIx.Data()
+	if err != nil {
+		return nil, fmt.Errorf("failed to extract data payload router accept admin role token admin registry instruction: %w", err)
+	}
+	return solana.NewInstruction(router, tempIx.Accounts(), ixData), nil
+}
+
 var AcceptTokenAdminRegistry = operations.NewOperation(
 	"router:accept-token-admin-registry",
 	Version,
 	"Accepts a Token Admin Registry with the Router contract",
 	func(b operations.Bundle, chain cldf_solana.Chain, input TokenAdminRegistryParams) (sequences.OnChainOutput, error) {
 		solcommon.SetProgramID(&ccip_router.ProgramID, ccip_router.ParseInstructionWithoutAccounts, input.Router)
-		routerConfigPDA, _, err := state.FindConfigPDA(input.Router)
-		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("failed to derive router config PDA: %w", err)
-		}
-		tokenAdminRegistryPDA, _, err := state.FindTokenAdminRegistryPDA(input.TokenMint, input.Router)
-		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("failed to derive token admin registry PDA: %w", err)
-		}
 		var pendingAdmin solana.PublicKey
 		var currentAdmin solana.PublicKey
 		var tokenAdminRegistryAccount ccip_router.TokenAdminRegistry
-		tokenAdminRegistryAccount, _, err = loadTokenAdminRegistry(b, chain, input.Router, input.TokenMint)
+		tokenAdminRegistryAccount, _, err := loadTokenAdminRegistry(b, chain, input.Router, input.TokenMint)
 		if err != nil && !errors.Is(err, rpc.ErrNotFound) {
 			return sequences.OnChainOutput{}, fmt.Errorf("failed to read token admin registry for mint %s: %w", input.TokenMint, err)
 		}
@@ -960,29 +981,28 @@ var AcceptTokenAdminRegistry = operations.NewOperation(
 				return sequences.OnChainOutput{}, fmt.Errorf("no pending admin found for token admin registry, expected timelock signer %s but got %s", timelockDesc, input.Admin.String())
 			}
 			pendingAdmin = input.Admin
-		} else if !isTimelock(pendingAdmin) && pendingAdmin != chain.DeployerKey.PublicKey() {
-			// we can only sign as either the deployer or timelock
-			return sequences.OnChainOutput{}, fmt.Errorf("pending admin %s does not match timelock signer %s or deployer %s", pendingAdmin.String(), timelockDesc, chain.DeployerKey.PublicKey().String())
+		} else if !isTimelock(pendingAdmin) && pendingAdmin != chain.Deployer().PublicKey() {
+			// MCMS batches don't execute immediately: Register may have queued an override to
+			// timelock/deployer while on-chain PendingAdministrator still shows a prior third party.
+			// Trust input.Admin (the intended accept signer from orchestration) when the admin slot is
+			// not yet settled.
+			switch {
+			case currentAdmin.IsZero() && (isTimelock(input.Admin) || input.Admin == chain.Deployer().PublicKey()):
+				pendingAdmin = input.Admin
+			default:
+				// we can only sign as either the deployer or timelock
+				return sequences.OnChainOutput{}, fmt.Errorf("pending admin %s does not match timelock signer %s or deployer %s", pendingAdmin.String(), timelockDesc, chain.Deployer().PublicKey().String())
+			}
 		}
 		// sign as the pending admin to accept
 		// when there is no pending admin, we assume the authority is timelock
-		tempIx, err := ccip_router.NewAcceptAdminRoleTokenAdminRegistryInstruction(
-			routerConfigPDA,
-			tokenAdminRegistryPDA,
-			input.TokenMint,
-			pendingAdmin,
-		)
+		ixn, err := BuildAcceptTokenAdminRegistryInstruction(input.Router, input.TokenMint, pendingAdmin)
 		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("failed to generate instructions: %w", err)
+			return sequences.OnChainOutput{}, err
 		}
-		ixData, err := tempIx.Data()
-		if err != nil {
-			return sequences.OnChainOutput{}, fmt.Errorf("failed to extract data payload router accept admin role token admin registry instruction: %w", err)
-		}
-		ixn := solana.NewInstruction(input.Router, tempIx.Accounts(), ixData)
 		// pending admin unset = we're proposing and accepting in the same batch, so timelock must be the signer
 		// pending admin set = we need a proposal if the admin is not the deployer
-		if pendingAdmin.IsZero() || pendingAdmin != chain.DeployerKey.PublicKey() {
+		if pendingAdmin.IsZero() || pendingAdmin != chain.Deployer().PublicKey() {
 			var batches types.BatchOperation
 			batches, err = solcommon.BuildMCMSBatchOperation(
 				chain.Selector,
@@ -1130,5 +1150,9 @@ type SetPoolInterfaceImplParams struct {
 
 type TokenAdminRegistryOut struct {
 	sequences.OnChainOutput
+
+	// PendingSigner is the key that needs to sign the accept instruction on-chain or via MCMS to
+	// complete the registration/transfer. It is zero when nothing was proposed (the registry already
+	// had the requested admin), so callers can skip Accept.
 	PendingSigner solana.PublicKey
 }

@@ -72,4 +72,24 @@ func TestLatestRefByAddress(t *testing.T) {
 
 	_, err = latestRefByAddress(ds.Seal(), sel, solana.NewWallet().PublicKey().String())
 	require.Error(t, err)
+
+	// A non-pool ref sharing the address must not win: the CCTP pool program is registered as a
+	// CCTPVerifier too, and every caller here wants the pool type.
+	clash := datastore.NewMemoryDataStore()
+	for _, typ := range []string{"CCTPVerifier", "CCTPTokenPool"} {
+		require.NoError(t, clash.Addresses().Add(datastore.AddressRef{
+			ChainSelector: sel, Address: program, Type: datastore.ContractType(typ), Version: semver.MustParse("2.0.0"), Qualifier: "q",
+		}))
+	}
+	got, err = latestRefByAddress(clash.Seal(), sel, program)
+	require.NoError(t, err)
+	require.Equal(t, "CCTPTokenPool", got.Type.String())
+
+	// Only a verifier at that address: not found, rather than the wrong type.
+	verifierOnly := datastore.NewMemoryDataStore()
+	require.NoError(t, verifierOnly.Addresses().Add(datastore.AddressRef{
+		ChainSelector: sel, Address: program, Type: "CCTPVerifier", Version: semver.MustParse("2.0.0"), Qualifier: "q",
+	}))
+	_, err = latestRefByAddress(verifierOnly.Seal(), sel, program)
+	require.ErrorContains(t, err, "no token pool ref found")
 }

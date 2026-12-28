@@ -38,6 +38,10 @@ use crate::{
     state::{LombardChain, RemoteAdapter, SupportedToken},
 };
 
+probing_bump_allocator::install_global_allocator!(
+    anchor_lang::solana_program::entrypoint::HEAP_START_ADDRESS as usize
+);
+
 #[cfg(feature = "mainnet")]
 declare_id!("Lomb8TTCwJKEhZrJ1J8UbsCRjNSf7NNQUEr4qo3dkSk");
 #[cfg(feature = "gastald")]
