@@ -33,7 +33,7 @@ const config: Config = {
   rpcUrl: 'https://api.mainnet-beta.solana.com',
   explorerUrl: (sig) => `https://explorer.solana.com/tx/${sig}`,
   walletPath: '~/.config/solana/id.json',
-  ccipVersion: '1.6',                       // mainnet default; override with --ccip-version
+  ccipVersion: '2.0',                       // mainnet default; override with --ccip-version
   programs: {
     router:               new PublicKey('Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C'),
     feeQuoter:            new PublicKey('FeeQPGkKDeRV1MgoYfMH6L8o3KeuYjwUZrgn4LRKfjHi'),
@@ -48,7 +48,7 @@ export default config
 
 Env files are gitignored (`config/envs/*` except `.gitkeep`) — they typically contain wallet paths and per-operator RPC endpoints.
 
-**Convention:** `mainnet.ts` sets `ccipVersion: '1.6'`; every other env (local, devnet, staging) sets `'2.0'`.
+**Convention:** All envs (local, devnet, staging, mainnet) set `'2.0'` by default.
 
 ### Wallet
 

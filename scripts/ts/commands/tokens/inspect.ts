@@ -283,17 +283,14 @@ async function printLookupTable(connection: Connection, tar: TokenAdminRegistry)
  */
 async function printRemoteChains(ctx: SetupResult, programKey: PoolProgramKey, mint: PublicKey) {
   // The ChainConfig account does not store its selector (it only lives in the PDA seed), so the
-  // candidate selectors and their names come from the CCIP Directory
-  const names = new Map(
-    (await fetchChains())
-      .filter((c) => c.environment === 'mainnet')
-      .map((c) => [BigInt(c.chainSelector), c.name])
-  )
+  // candidate selectors and their names come from the CCIP Directory. Mainnet and testnet ones are
+  // both tried, so that this works against any cluster.
+  const names = new Map((await fetchChains()).map((c) => [BigInt(c.chainSelector), c.name]))
   const selectors = [...names.keys()]
   const found = await fetchChainConfigs(ctx, programKey, mint, selectors)
 
   printSection(
-    `Remote Chains  ${chalk.gray(`(${found.length}/${selectors.length} known mainnet selectors configured)`)}`
+    `Remote Chains  ${chalk.gray(`(${found.length}/${selectors.length} known selectors configured)`)}`
   )
   if (found.length === 0) {
     console.info(chalk.gray('  — no configured remote chains'))
