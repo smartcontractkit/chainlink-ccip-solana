@@ -323,11 +323,11 @@ func configureChainForLanes(
 		}
 		sourceOnRamps := make([][]byte, 0, len(remoteConfig.OnRamps))
 		for _, onRamp := range remoteConfig.OnRamps {
-			paddedOnRamp, padErr := solcommon.LeftPadTo32Bytes(onRamp)
-			if padErr != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("pad source onramp for remote %d: %w", remoteSelector, padErr)
+			normalizedOnRamp, normalizeErr := normalizeSourceOnRamp(onRamp)
+			if normalizeErr != nil {
+				return seq_core.OnChainOutput{}, fmt.Errorf("normalize source onramp for remote %d: %w", remoteSelector, normalizeErr)
 			}
-			sourceOnRamps = append(sourceOnRamps, paddedOnRamp)
+			sourceOnRamps = append(sourceOnRamps, normalizedOnRamp)
 		}
 		isEnabled := true
 		if remoteConfig.AllowTrafficFrom != nil {
@@ -368,6 +368,15 @@ func configureChainForLanes(
 	}
 
 	return result, nil
+}
+
+// normalizeSourceOnRamp preserves legacy padding for short addresses while
+// allowing longer source-family wire encodings accepted by the OffRamp.
+func normalizeSourceOnRamp(onRamp []byte) ([]byte, error) {
+	if len(onRamp) > 32 {
+		return onRamp, nil
+	}
+	return solcommon.LeftPadTo32Bytes(onRamp)
 }
 
 // laneTestSendersAllowlist returns the allowlist changes to write for a lane.
