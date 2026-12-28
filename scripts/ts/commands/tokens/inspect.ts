@@ -100,6 +100,9 @@ export default new Command()
     } else if (mint) {
       const tar = await fetchTarForMint(ctx, new PublicKey(mint))
       if (!tar) throw new Error(`No TokenAdminRegistry found for mint ${mint}`)
+      if (tar.account.lookupTable.equals(PublicKey.default)) {
+        throw new Error(`No pool registered in the TokenAdminRegistry for mint ${mint}`)
+      }
       const { value: alt } = await ctx.provider.connection.getAddressLookupTable(tar.account.lookupTable)
       // Entry 3 of a pool's lookup table is its State PDA, see LOOKUP_TABLE_LABELS
       const pool = alt?.state.addresses[3]
@@ -285,7 +288,12 @@ async function printRemoteChains(ctx: SetupResult, programKey: PoolProgramKey, m
   // The ChainConfig account does not store its selector (it only lives in the PDA seed), so the
   // candidate selectors and their names come from the CCIP Directory. Mainnet and testnet ones are
   // both tried, so that this works against any cluster.
-  const names = new Map((await fetchChains()).map((c) => [BigInt(c.chainSelector), c.name]))
+  const chains = await fetchChains().catch((err: unknown) => {
+    console.warn(`Remote chains unavailable: ${err instanceof Error ? err.message : String(err)}`)
+    return null
+  })
+  if (!chains) return
+  const names = new Map(chains.map((c) => [BigInt(c.chainSelector), c.name]))
   const selectors = [...names.keys()]
   const found = await fetchChainConfigs(ctx, programKey, mint, selectors)
 
