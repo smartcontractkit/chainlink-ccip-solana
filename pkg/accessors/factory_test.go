@@ -12,6 +12,7 @@ import (
 	chainsel "github.com/smartcontractkit/chain-selectors"
 	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
@@ -21,6 +22,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/chainselector"
 	ccip "github.com/smartcontractkit/chainlink-ccip-solana/pkg/config"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solutil"
 )
@@ -599,4 +601,48 @@ func TestPricerFactoryValidation(t *testing.T) {
 		_, err = NewFactory(logger.Nop(), remoteConfig, local).GetAccessor(t.Context(), sel)
 		require.ErrorContains(t, err, "invalid fee quoter address")
 	}
+}
+
+func TestDestinationRequiresValidFeeConfig(t *testing.T) {
+	sel, selector, settings := testSolLocalSetting(t)
+	settings.feeEstimator = feeestimator.Config{Mode: feeestimator.Fixed}
+	remote := RemoteConfig{DestinationChain: map[string]chainaccess.DestinationChainConfig{
+		selector: {OffRampAddress: solutil.PublicKeyToHex(ccip_offramp.ProgramID), RmnAddress: solutil.PublicKeyToHex(committee_verifier.ProgramID)},
+	}}
+	factory := NewFactory(logger.Nop(), remote, map[protocol.ChainSelector]localConfig{sel: settings})
+	acc, err := factory.GetAccessor(t.Context(), sel)
+	require.ErrorContains(t, err, "fixed CU price 0")
+	require.Nil(t, acc)
+}
+
+func TestSharedFeeEstimator(t *testing.T) {
+	sel, selector, settings := testSolLocalSetting(t)
+	settings.feeEstimator = feeestimator.Config{Mode: feeestimator.BlockHistory, ComputeUnitPriceDefault: 50_000}
+	f := NewFactory(logger.Nop(), RemoteConfig{
+		FeeQuoterAddresses: map[string]string{selector: solutil.PublicKeyToHex(ccip_offramp.ProgramID)},
+		DestinationChain: map[string]chainaccess.DestinationChainConfig{selector: {
+			OffRampAddress:     solutil.PublicKeyToHex(ccip_offramp.ProgramID),
+			RmnAddress:         solutil.PublicKeyToHex(committee_verifier.ProgramID),
+			TransmitterKeyName: "executor",
+		}},
+	}, map[protocol.ChainSelector]localConfig{sel: settings})
+	acc, err := f.GetAccessor(t.Context(), sel)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, acc.Close()) })
+	a := acc.(*accessor)
+	estimator := a.feeEstimator
+	require.NotNil(t, estimator)
+	ks, err := keystore.LoadKeystore(t.Context(), keystore.NewMemoryStorage(), "test-password", keystore.WithScryptParams(keystore.FastScryptParams))
+	require.NoError(t, err)
+	_, err = ks.CreateKeys(t.Context(), keystore.CreateKeysRequest{Keys: []keystore.CreateKeyRequest{{KeyName: "executor", KeyType: keystore.Ed25519}}})
+	require.NoError(t, err)
+	require.NoError(t, a.SetKeystore(t.Context(), ks))
+	_, err = acc.ContractTransmitter()
+	require.NoError(t, err)
+	require.Same(t, estimator, a.feeEstimator)
+	reader, err := acc.GasPriceReader()
+	require.NoError(t, err)
+	price, err := reader.GetGasPrice(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, "50000000000000000000000000", price.ExecutionFee.ToInt().String())
 }

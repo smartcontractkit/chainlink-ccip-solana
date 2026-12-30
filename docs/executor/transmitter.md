@@ -38,6 +38,31 @@ The buffer holds up to 64 chunks.
 
 A rejected message is never executed, and it leaves no on-chain trail. A manual execution fails with the same program error. To monitor these rejections, alert on the transmitter `Errorw` log "rejecting message that execute_v2 rejects on every attempt". The log has the fields `messageID`, `sourceChainSelector`, `sender` and `reason`. The executor also counts the rejection as an unrecoverable failure with the class `TransmitterRejected`, but without the reason.
 
+## Compute unit price and retries
+
+The accessor starts one shared estimator if the chain has a destination configuration or a fee quoter address.
+The gas price reader, transmitter, and destination reader use this estimator.
+An accessor for a source chain alone does not start an estimator.
+
+| Component | Mode | Function |
+| --- | --- | --- |
+| Shared estimator | `blockhistory` by default, or `fixed` | Supplies the compute unit price within the configured limits. |
+| Internal estimator of the transaction manager (TXM) | Always `fixed` | Supplies a default price without a second block polling loop. |
+
+For each inline transaction, buffer write, execution, or cleanup, the transmitter reads the shared estimate.
+It overrides the TXM default price and sets both transaction price limits to that estimate.
+For example, if the estimate is 50,000 micro-lamports per compute unit, the TXM uses 50,000 for that transaction.
+The estimate can change between simulation and submission.
+
+The transmitter disables fee bumps and rebroadcast after blockhash expiration (`TxExpirationRebroadcast`).
+A replacement blockhash would cause the TXM to read its internal price again.
+The TXM rebroadcasts the same signed transaction at the original price.
+If the executor retries the message, the transmitter reads the current estimate for each new transaction.
+
+A fee bump changes the transaction and requires a new signature. Solana can process both versions and charge fees for both.
+The TXM can report finality for one version while the other version can still write to the buffer.
+This can cause a conflict with buffer cleanup.
+
 ## Inline path
 
 The transmitter uses the inline path when the resolved tx is 1232 bytes or less.
@@ -142,7 +167,7 @@ A failure before the first verify CPI leaves no CCV data in the tx, so the reade
 
 The sender controls up to 64 messaging accounts through the dest blob, so a sender can cause `TooManyAccountLocks` or `MaxLoadedAccountsDataSizeExceeded`.
 The executor limits the rate: it retries a message at a fixed interval (pool size × `execution_interval`) until the message expires (`max_retry_duration`).
-Each failed retry pays the chunk writes and the close, and the exec tx when it lands (about 5,000 lamports per tx with the default `txm` fees).
+The fee payer pays the base fee and the priority fee for each transaction that Solana processes, including failed transactions.
 Its cleanup also waits until the blockhash of the failed exec tx expires (about 60 to 90 seconds), because `txm` reports a landed failure as `Fatal`.
 
 ### Cleanup after a failure
@@ -177,7 +202,7 @@ In both cases, cleanup closes the buffer, and the executor retries the message. 
 1. Marks the transmitter closed, so that later `ConvertAndWriteMessageToChain` calls return `ErrTransmitterClosed`.
 2. Closes the balance monitor and `txm`.
 
-`Close()` does not track in-flight buffered submissions. The caller's context (the executor shutdown) cancels them. The Solana accessor's `Close()` calls `Close()`.
+`Close()` does not track in-flight buffered submissions. The caller's context (the executor shutdown) cancels them. The accessor closes the transmitter before it stops the estimator. It closes the RPC client last.
 
 ## Balance monitoring
 
@@ -185,7 +210,27 @@ The transmitter runs the `chainlink-solana` balance monitor for the transmitter 
 
 ## Configuration
 
-Set these keys in the transmitter section of the local Solana configuration:
+The `fee_estimator` section configures the [shared estimator](#compute-unit-price-and-retries) in the accessor.
+The internal TXM estimator stays in `fixed` mode for both settings of `mode`.
+The following example shows the defaults.
+
+```toml
+[chains."16423721717087811551".fee_estimator]
+mode = "blockhistory"
+compute_unit_price_min = 1
+compute_unit_price_max = 500000
+compute_unit_price_default = 0
+block_history_size = 150
+block_history_poll_period = "5s"
+block_history_batch_load_size = 20
+```
+
+Prices use micro-lamports per compute unit.
+In `blockhistory` mode, the estimator uses `compute_unit_price_default` until the first estimate.
+With these defaults, the minimum increases the initial price from 0 to 1.
+For a fixed price, set `mode` to `"fixed"`. Set `compute_unit_price_default` to a positive value within the price limits.
+
+The `transmitter` section controls transaction timing.
 
 ```toml
 [chains."16423721717087811551".transmitter]
@@ -203,6 +248,8 @@ An omitted or zero value uses the default. A negative value fails validation.
 
 ## Usage
 
+Callers that construct a transmitter directly must supply a `feeestimator.PriceReader` and manage its lifecycle.
+
 ```go
 ct, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
     Lggr:          lggr,
@@ -211,6 +258,7 @@ ct, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
     RPC:           rpcClient,
     Keystore:      ks,
     KeyName:       transmitter.DefaultKeyName,
+    FeeEstimator:  estimator,
 })
 ```
 

@@ -29,6 +29,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	solcommon "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 )
 
@@ -77,6 +78,7 @@ type SolanaContractTransmitter struct {
 	rpcClient        RPCClient
 	feePayerPubKey   solana.PublicKey
 	txm              soltxm.TxManager
+	feeEstimator     feeestimator.PriceReader
 	balanceMonitor   services.Service
 	ccipLog          logger.Logger
 	cfg              Config
@@ -102,12 +104,33 @@ type Params struct {
 	Keystore         keystore.Keystore
 	KeyName          string
 	Config           Config
+	FeeEstimator     feeestimator.PriceReader
+}
+
+func newTXMConfig(cfg Config) *solconfig.TOMLConfig {
+	tomlCfg := solconfig.Defaults()
+	// The accessor polls for prices. A fixed TXM estimator needs no RPC requests.
+	tomlCfg.Chain.FeeEstimatorMode = new(feeestimator.Fixed)
+	// A new blockhash would reset the price to the internal TXM estimate.
+	tomlCfg.Chain.TxExpirationRebroadcast = new(false)
+	// A fee bump creates a new signature. Both versions can land and incur fees.
+	// Buffer cleanup also requires that no other version can still write to the buffer.
+	tomlCfg.Chain.FeeBumpPeriod = commonconfig.MustNewDuration(0)
+	tomlCfg.Chain.TxRetentionTimeout = &cfg.TxRetentionTimeout
+	tomlCfg.Chain.BalancePollPeriod = commonconfig.MustNewDuration(time.Minute)
+	return &tomlCfg
 }
 
 func NewSolanaContractTransmitter(ctx context.Context, p Params) (*SolanaContractTransmitter, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	cfg := p.Config.WithDefaults()
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid transmitter config: %w", err)
+	}
+	if p.FeeEstimator == nil {
+		return nil, errors.New("fee estimator is required")
 	}
 	if p.Keystore == nil {
 		return nil, errors.New("keystore is required")
@@ -129,17 +152,12 @@ func NewSolanaContractTransmitter(ctx context.Context, p Params) (*SolanaContrac
 	l := logger.Sugared(p.Lggr).Named("Transmitter")
 	l.Infow("solana executor fee payer ready", "pubkey", feePayerPubKey.String(), "chainSelector", p.ChainSelector)
 
-	tomlCfg := solconfig.Defaults()
-	tomlCfg.SetDefaults()
-
-	// Keep terminal status records available for finality polling.
-	tomlCfg.Chain.TxRetentionTimeout = &cfg.TxRetentionTimeout
-	tomlCfg.Chain.BalancePollPeriod = commonconfig.MustNewDuration(time.Minute)
-	txmInst, err := soltxm.NewTxm(p.ChainID, utils.NewOnceLoader(p.RPC.Select), p.RPC.Send, &tomlCfg, ks, p.Lggr)
+	tomlCfg := newTXMConfig(cfg)
+	txmInst, err := soltxm.NewTxm(p.ChainID, utils.NewOnceLoader(p.RPC.Select), p.RPC.Send, tomlCfg, ks, p.Lggr)
 	if err != nil {
 		return nil, fmt.Errorf("new txm: %w", err)
 	}
-	balanceMonitor, err := monitor.NewBalanceMonitor(p.ChainID, &tomlCfg, p.Lggr, ks,
+	balanceMonitor, err := monitor.NewBalanceMonitor(p.ChainID, tomlCfg, p.Lggr, ks,
 		utils.NewOnceLoader(func(ctx context.Context) (monitor.BalanceClient, error) { return p.RPC.Select(ctx) }))
 	if err != nil {
 		return nil, fmt.Errorf("new balance monitor: %w", err)
@@ -160,6 +178,7 @@ func NewSolanaContractTransmitter(ctx context.Context, p Params) (*SolanaContrac
 		rpcClient:        p.RPC,
 		feePayerPubKey:   feePayerPubKey,
 		txm:              txmInst,
+		feeEstimator:     p.FeeEstimator,
 		balanceMonitor:   balanceMonitor,
 		ccipLog:          logger.Named(p.Lggr, "ccip.ResolveExecAccounts"),
 		cfg:              cfg,
@@ -318,11 +337,23 @@ func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execI
 	return tx, lutMap, recent, nil
 }
 
+func (t *SolanaContractTransmitter) enqueue(ctx context.Context, tx *solana.Transaction, txID *string, lastValid uint64, opts ...txmutils.SetTxConfig) error {
+	// The shared estimator already applies the chain limits. Keep this price for all retries.
+	price := t.feeEstimator.BaseComputeUnitPrice()
+	opts = append(opts, func(cfg *txmutils.TxConfig) {
+		cfg.BaseComputeUnitPrice = price
+		cfg.ComputeUnitPriceMin = price
+		cfg.ComputeUnitPriceMax = price
+		cfg.FeeBumpPeriod = 0
+	})
+	return t.txm.Enqueue(ctx, t.feePayerPubKey.String(), tx, txID, lastValid, opts...)
+}
+
 func (t *SolanaContractTransmitter) enqueueInline(ctx context.Context, tx *solana.Transaction, recent *rpc.GetLatestBlockhashResult, report protocol.AbstractAggregatedReport) error {
 	txID := uuid.NewString()
 	lastValid := recent.Value.LastValidBlockHeight
 	cuLimit := computeUnitLimit(report.Message)
-	if err := t.txm.Enqueue(ctx, t.feePayerPubKey.String(), tx, &txID, lastValid,
+	if err := t.enqueue(ctx, tx, &txID, lastValid,
 		txmutils.SetComputeUnitLimit(cuLimit),
 	); err != nil {
 		return fmt.Errorf("txm enqueue: %w", err)

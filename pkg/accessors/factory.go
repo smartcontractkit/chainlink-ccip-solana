@@ -303,19 +303,15 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 
 	// A pricer can specify a signing key without an offramp.
 	destCfg := f.remoteConfig.DestinationChain[strSelector]
-	if destCfg.OffRampAddress != "" || destCfg.RmnAddress != "" {
-		destReader, err := f.newDestinationComponents(lggr, chainSelector, settings, client, destCfg, a)
-		if err != nil {
-			return nil, err
-		}
-		a.destinationReader = destReader
-	}
-
-	if address := f.remoteConfig.FeeQuoterAddresses[strSelector]; address != "" {
+	hasDestination := destCfg.OffRampAddress != "" || destCfg.RmnAddress != ""
+	address := f.remoteConfig.FeeQuoterAddresses[strSelector]
+	if address != "" {
 		fqAddr, err := solutil.PublicKeyFromHex(address)
 		if err != nil || fqAddr.IsZero() {
 			return nil, fmt.Errorf("invalid fee quoter address for chain %d", chainSelector)
 		}
+	}
+	if hasDestination || address != "" {
 		estimator, err := newFeeEstimator(settings, client, lggr)
 		if err != nil {
 			return nil, fmt.Errorf("create fee estimator for chain %d: %w", chainSelector, err)
@@ -324,7 +320,16 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 		if err := estimator.Start(ctx); err != nil {
 			return nil, fmt.Errorf("start fee estimator: %w", err)
 		}
-		a.gasPriceReader = pricereader.NewGasPriceReader(estimator)
+	}
+	if address != "" {
+		a.gasPriceReader = pricereader.NewGasPriceReader(a.feeEstimator)
+	}
+	if hasDestination {
+		destReader, err := f.newDestinationComponents(lggr, chainSelector, settings, client, destCfg, a)
+		if err != nil {
+			return nil, err
+		}
+		a.destinationReader = destReader
 	}
 	success = true
 	return a, nil
@@ -332,7 +337,6 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 
 func newFeeEstimator(settings localConfig, client *solanarpc.Client, lggr logger.Logger) (fees.Estimator, error) {
 	cfg := solconfig.Defaults()
-	cfg.SetDefaults()
 	if err := settings.feeEstimator.ApplyTo(&cfg); err != nil {
 		return nil, err
 	}
@@ -454,6 +458,7 @@ func (f *factory) newDestinationComponents(
 		RPC:              rpcClient,
 		LogPoller:        lp,
 		Config:           drConfig,
+		FeeEstimator:     a.feeEstimator,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("destination reader for chain %d: %w", chainSelector, err)

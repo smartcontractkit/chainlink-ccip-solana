@@ -45,6 +45,7 @@ func newLeakCheckTransmitter(t *testing.T) *SolanaContractTransmitter {
 		RPC:           rpcClient,
 		Keystore:      newTestTransmitterKeystore(t),
 		KeyName:       DefaultKeyName,
+		FeeEstimator:  testPrice(50_000),
 	})
 	require.NoError(t, err)
 	return tr
@@ -74,7 +75,6 @@ func TestVerifyNoLeaks_passesWithClosedTransmitter(t *testing.T) {
 	commontests.VerifyNoLeaks(t)
 
 	tr := newLeakCheckTransmitter(t)
-
 	t.Cleanup(func() { require.NoError(t, tr.Close()) })
 }
 

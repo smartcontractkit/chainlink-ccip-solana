@@ -135,6 +135,13 @@ func (f *blockhashRPC) GetLatestBlockhash(context.Context) (*rpc.GetLatestBlockh
 	}}, nil
 }
 
+type changingPrice uint64
+
+func (p *changingPrice) BaseComputeUnitPrice() uint64 {
+	*p += 10_000
+	return uint64(*p)
+}
+
 func TestWriteChunks_NewBlockhashPerChunk(t *testing.T) {
 	t.Parallel()
 	chunks := [][]byte{{1}, {2}, {3}}
@@ -142,23 +149,29 @@ func TestWriteChunks_NewBlockhashPerChunk(t *testing.T) {
 	type enqueued struct {
 		blockhash solana.Hash
 		lastValid uint64
+		price     uint64
 	}
 	run := func(t *testing.T, failOn byte) ([]enqueued, error) {
 		fakeRPC := &blockhashRPC{failOn: failOn}
 		txm := txmmocks.NewTxManager(t)
 		var got []enqueued
 		txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-			RunAndReturn(func(_ context.Context, _ string, tx *solana.Transaction, _ *string, lastValid uint64, _ ...txmutils.SetTxConfig) error {
-				got = append(got, enqueued{tx.Message.RecentBlockhash, lastValid})
+			RunAndReturn(func(_ context.Context, _ string, tx *solana.Transaction, _ *string, lastValid uint64, opts ...txmutils.SetTxConfig) error {
+				var cfg txmutils.TxConfig
+				for _, opt := range opts {
+					opt(&cfg)
+				}
+				got = append(got, enqueued{tx.Message.RecentBlockhash, lastValid, cfg.BaseComputeUnitPrice})
 				return nil
 			})
 		txm.EXPECT().GetTransactionStatus(mock.Anything, mock.Anything).Return(commontypes.Finalized, nil).Maybe()
 
 		tr := &SolanaContractTransmitter{
-			lggr:      logger.Sugared(logger.Nop()),
-			rpcClient: fakeRPC,
-			txm:       txm,
-			cfg:       Config{BufferedConfig: BufferedConfig{TxStatusPollInterval: *config.MustNewDuration(time.Millisecond)}},
+			lggr:         logger.Sugared(logger.Nop()),
+			rpcClient:    fakeRPC,
+			txm:          txm,
+			feeEstimator: new(changingPrice),
+			cfg:          Config{BufferedConfig: BufferedConfig{TxStatusPollInterval: *config.MustNewDuration(time.Millisecond)}},
 		}
 		b := &bufferedExecution{t: tr}
 		return got, b.writeChunks(t.Context(), []byte{1, 2, 3}, chunks)
@@ -169,9 +182,9 @@ func TestWriteChunks_NewBlockhashPerChunk(t *testing.T) {
 		got, err := run(t, 0)
 		require.NoError(t, err)
 		require.Equal(t, []enqueued{
-			{solana.Hash{1}, 101},
-			{solana.Hash{2}, 102},
-			{solana.Hash{3}, 103},
+			{solana.Hash{1}, 101, 10_000},
+			{solana.Hash{2}, 102, 20_000},
+			{solana.Hash{3}, 103, 30_000},
 		}, got)
 	})
 
@@ -179,7 +192,7 @@ func TestWriteChunks_NewBlockhashPerChunk(t *testing.T) {
 		t.Parallel()
 		got, err := run(t, 2)
 		require.ErrorContains(t, err, "refresh blockhash for chunk 1")
-		require.Equal(t, []enqueued{{solana.Hash{1}, 101}}, got)
+		require.Equal(t, []enqueued{{solana.Hash{1}, 101, 10_000}}, got)
 	})
 }
 
@@ -226,9 +239,10 @@ func TestExecuteAndWaitFailedTx(t *testing.T) {
 	txm.EXPECT().GetTransactionStatus(mock.Anything, mock.Anything).Return(commontypes.Fatal, nil)
 	b := &bufferedExecution{
 		t: &SolanaContractTransmitter{
-			lggr: logger.Sugared(logger.Nop()),
-			txm:  txm,
-			cfg:  Config{BufferedConfig: BufferedConfig{TxStatusPollInterval: *config.MustNewDuration(time.Millisecond)}},
+			lggr:         logger.Sugared(logger.Nop()),
+			txm:          txm,
+			feeEstimator: testPrice(50_000),
+			cfg:          Config{BufferedConfig: BufferedConfig{TxStatusPollInterval: *config.MustNewDuration(time.Millisecond)}},
 		},
 		authority:    solana.NewWallet().PublicKey(),
 		computeUnits: 300_000,
@@ -256,11 +270,12 @@ func (f *chainRPC) GetLatestBlockhash(context.Context) (*rpc.GetLatestBlockhashR
 	return &rpc.GetLatestBlockhashResult{Value: &rpc.LatestBlockhashResult{LastValidBlockHeight: f.height + 5}}, nil
 }
 
-func newChainTransmitter(fake *chainRPC, txm *txmmocks.TxManager) *SolanaContractTransmitter {
+func newChainTransmitter(fake RPCClient, txm *txmmocks.TxManager) *SolanaContractTransmitter {
 	return &SolanaContractTransmitter{
-		lggr:      logger.Sugared(logger.Nop()),
-		rpcClient: fake,
-		txm:       txm,
+		lggr:         logger.Sugared(logger.Nop()),
+		rpcClient:    fake,
+		txm:          txm,
+		feeEstimator: testPrice(50_000),
 		cfg: Config{BufferedConfig: BufferedConfig{
 			TxStatusPollInterval: *config.MustNewDuration(time.Millisecond),
 			BufferedFlowTimeout:  *config.MustNewDuration(time.Minute),
@@ -339,7 +354,7 @@ func TestWaitUntilNoTxCanLand(t *testing.T) {
 func TestEnqueueDisablesFeeBump(t *testing.T) {
 	t.Parallel()
 	txm := txmmocks.NewTxManager(t)
-	got := txmutils.TxConfig{FeeBumpPeriod: time.Second}
+	got := txmutils.TxConfig{FeeBumpPeriod: time.Second, ComputeUnitPriceMax: 1000}
 	txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, _ string, _ *solana.Transaction, _ *string, _ uint64, opts ...txmutils.SetTxConfig) error {
 			for _, opt := range opts {
@@ -350,6 +365,8 @@ func TestEnqueueDisablesFeeBump(t *testing.T) {
 	b := &bufferedExecution{t: newChainTransmitter(&chainRPC{}, txm)}
 	require.NoError(t, b.enqueue(t.Context(), nil, "a"))
 	require.Zero(t, got.FeeBumpPeriod)
+	require.Equal(t, uint64(50_000), got.BaseComputeUnitPrice)
+	require.Equal(t, got.BaseComputeUnitPrice, got.ComputeUnitPriceMax)
 	require.Len(t, b.inFlightTxs, 1)
 }
 
@@ -427,15 +444,7 @@ func TestWriteChunks_ProceedsOnCompleteBuffer(t *testing.T) {
 		txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 		txm.EXPECT().GetTransactionStatus(mock.Anything, mock.Anything).Return(commontypes.Failed, nil)
 		b := &bufferedExecution{
-			t: &SolanaContractTransmitter{
-				lggr:      logger.Sugared(logger.Nop()),
-				rpcClient: fake,
-				txm:       txm,
-				cfg: Config{BufferedConfig: BufferedConfig{
-					TxStatusPollInterval: *config.MustNewDuration(time.Millisecond),
-					BufferedFlowTimeout:  *config.MustNewDuration(time.Minute),
-				}},
-			},
+			t:         newChainTransmitter(fake, txm),
 			bufferPDA: pda,
 		}
 		return b.writeChunks(t.Context(), []byte{1, 2}, [][]byte{{1}, {2}})
@@ -498,15 +507,7 @@ func TestWriteChunks_DrainsRecoveredFailures(t *testing.T) {
 		txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 		txm.EXPECT().GetTransactionStatus(mock.Anything, mock.Anything).Return(commontypes.Failed, nil)
 		b := &bufferedExecution{
-			t: &SolanaContractTransmitter{
-				lggr:      logger.Sugared(logger.Nop()),
-				rpcClient: fake,
-				txm:       txm,
-				cfg: Config{BufferedConfig: BufferedConfig{
-					TxStatusPollInterval: *config.MustNewDuration(time.Millisecond),
-					BufferedFlowTimeout:  *config.MustNewDuration(time.Minute),
-				}},
-			},
+			t:         newChainTransmitter(fake, txm),
 			bufferPDA: pda,
 		}
 		return runResult{fake: fake, exec: b}, b.writeChunks(ctx, []byte{1, 2}, [][]byte{{1}, {2}})

@@ -8,6 +8,8 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 )
 
 var _ chainaccess.GasPriceReader = (*GasPriceReader)(nil)
@@ -15,15 +17,11 @@ var _ chainaccess.GasPriceReader = (*GasPriceReader)(nil)
 // One SOL contains 10^15 micro-lamports. CCV uses 10^36 units per SOL.
 var microLamportScale = new(big.Int).Exp(big.NewInt(10), big.NewInt(21), nil)
 
-type ComputeUnitPriceReader interface {
-	BaseComputeUnitPrice() uint64
-}
-
 type GasPriceReader struct {
-	estimator ComputeUnitPriceReader
+	estimator feeestimator.PriceReader
 }
 
-func NewGasPriceReader(estimator ComputeUnitPriceReader) *GasPriceReader {
+func NewGasPriceReader(estimator feeestimator.PriceReader) *GasPriceReader {
 	return &GasPriceReader{estimator: estimator}
 }
 
