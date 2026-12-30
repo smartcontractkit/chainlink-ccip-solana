@@ -329,7 +329,16 @@ func newTransmitter(ctx context.Context, t *testing.T, env *testutils.TestEnv) (
 	t.Cleanup(func() { require.NoError(t, tr.Close()) })
 
 	fund := system.NewTransferInstruction(100*solana.LAMPORTS_PER_SOL, testutils.User.PublicKey(), tr.FeePayer()).Build()
-	testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{fund}, testutils.User, config.DefaultCommitment)
+	funded := testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{fund}, testutils.User, rpc.CommitmentFinalized)
+	// The transmitter reads a finalized blockhash. The TXM simulates at confirmed commitment.
+	require.Eventually(t, func() bool {
+		recent, err := rpcClient.GetLatestBlockhash(ctx)
+		if err != nil || recent.Context.Slot < funded.Slot {
+			return false
+		}
+		valid, err := env.Client.IsBlockhashValid(ctx, recent.Value.Blockhash, rpc.CommitmentConfirmed)
+		return err == nil && valid.Value
+	}, 30*time.Second, 200*time.Millisecond, "wait for a finalized blockhash that the TXM can use after funding")
 	return tr, ks, rpcClient
 }
 
