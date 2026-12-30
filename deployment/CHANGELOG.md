@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/deployment/v0.1.1...deployment/v0.1.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deployment:** reuse shared Solana governance helpers ([#93](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/93)) ([d740055](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/d740055de41e0a54561f83185f728b03643d9490))
+* **deployment:** support DeployerKeyOwned handover in Solana committee verifier adapter ([#41](https://github.com/smartcontractkit/chainlink-ccip-solana/issues/41)) ([860f4f4](https://github.com/smartcontractkit/chainlink-ccip-solana/commit/860f4f42cfb61af8dc872837e4f72848c99cec27))
+
 ## [0.1.1](https://github.com/smartcontractkit/chainlink-ccip-solana/compare/deployment/v0.1.0...deployment/v0.1.1) (2026-12-22)
 
 
