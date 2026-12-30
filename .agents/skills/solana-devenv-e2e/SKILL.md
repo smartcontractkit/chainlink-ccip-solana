@@ -65,7 +65,7 @@ Based on the user's question, read the appropriate source files:
 - `devenv/tests/load/evm2sol_test.go` — `TestEVM2SolanaLoad`
 
 **For environment config:**
-- `devenv/env-monolith.toml` / `devenv/env-phased.toml` — topology (chains, verifiers, executors, aggregator, indexer)
+- `devenv/env-phased.toml` — topology (chains, verifiers, executors, aggregator, indexer)
 - `devenv/cmd/ccv/main.go` — CLI entry point, chainreg registration
 
 **For deployment operations:**

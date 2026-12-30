@@ -14,6 +14,7 @@ import (
 	"github.com/gagliardetto/solana-go/rpc/jsonrpc"
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_common"
@@ -187,6 +188,58 @@ func TestGetCCVSForMessage_Errors(t *testing.T) {
 
 			_, err := dr.GetCCVSForMessage(context.Background(), buildTestMessage(t, dr.chainSelector))
 			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestGetCCVSForMessage_PermanentRejection(t *testing.T) {
+	okResolve := simResponse(simReturnLog(t, testOfframpProgramID, marshalAnchor(t, resolveDone())), nil)
+
+	instructionErr := func(code int) map[string]any {
+		return map[string]any{"InstructionError": []any{float64(1), map[string]any{"Custom": float64(code)}}}
+	}
+
+	tests := []struct {
+		name          string
+		simErr        any
+		wantPermanent bool
+	}{
+		{
+			name:          "9046 - permanent",
+			simErr:        instructionErr(9046),
+			wantPermanent: true,
+		},
+		{
+			name:          "other custom error - retryable",
+			simErr:        instructionErr(9047),
+			wantPermanent: false,
+		},
+		{
+			name: "string detail - retryable",
+			simErr: map[string]any{
+				"InstructionError": []any{float64(1), "ProgramFailedToComplete"},
+			},
+			wantPermanent: false,
+		},
+		{
+			name:          "out-of-range custom error - retryable",
+			simErr:        instructionErr(1<<32 + 9046),
+			wantPermanent: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rpcClient, _ := newSimClient(t, okResolve, simResponse(nil, tt.simErr))
+			dr := newReaderWithRPC(t, rpcClient, true)
+
+			_, err := dr.GetCCVSForMessage(context.Background(), buildTestMessage(t, dr.chainSelector))
+			require.ErrorContains(t, err, "get_ccvs_for_msg simulation failed")
+			if tt.wantPermanent {
+				require.ErrorIs(t, err, chainaccess.ErrPermanentMessageRejection)
+			} else {
+				require.NotErrorIs(t, err, chainaccess.ErrPermanentMessageRejection)
+			}
 		})
 	}
 }

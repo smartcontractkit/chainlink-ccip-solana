@@ -75,7 +75,7 @@ var Initialize = operations.NewOperation(
 	"Initializes the Executor contract",
 	func(b operations.Bundle, chain cldf_solana.Chain, input Params) (sequences.OnChainOutput, error) {
 		solcommon.SetProgramID(&executor.ProgramID, executor.ParseInstructionWithoutAccounts, input.Executor)
-		if chain.DeployerKey == nil {
+		if chain.Deployer() == nil {
 			return sequences.OnChainOutput{}, errors.New("missing Solana deployer key")
 		}
 		if input.Executor.IsZero() {
@@ -169,7 +169,7 @@ type SetChainConfigParams struct {
 	LocalChainSelector  uint64
 	Executor            solana.PublicKey
 	RemoteChainSelector uint64
-	UsdCentsFee         uint16
+	UsdCentsFee         uint32
 	Enabled             bool
 }
 
@@ -179,7 +179,7 @@ var SetChainConfig = operations.NewOperation(
 	"Configures the Executor for remote chain",
 	func(b operations.Bundle, chain cldf_solana.Chain, input SetChainConfigParams) (sequences.OnChainOutput, error) {
 		solcommon.SetProgramID(&executor.ProgramID, executor.ParseInstructionWithoutAccounts, input.Executor)
-		if chain.DeployerKey == nil {
+		if chain.Deployer() == nil {
 			return sequences.OnChainOutput{}, errors.New("missing Solana deployer key")
 		}
 		if input.Executor.IsZero() {
@@ -197,7 +197,7 @@ var SetChainConfig = operations.NewOperation(
 		instruction, err := executor.NewSetChainConfigInstruction(
 			executor.SetChainConfigParams{
 				RemoteChainSelector: input.RemoteChainSelector,
-				UsdCentsFee:         executor.UsdCents{V0: uint32(input.UsdCentsFee)},
+				UsdCentsFee:         executor.UsdCents{V0: input.UsdCentsFee},
 				Enabled:             input.Enabled,
 			},
 			statePDA,

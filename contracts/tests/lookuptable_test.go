@@ -1,9 +1,7 @@
 package contracts
 
 import (
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/gagliardetto/solana-go"
 	addresslookuptable "github.com/gagliardetto/solana-go/programs/address-lookup-table"
@@ -34,42 +32,22 @@ func TestSVMLookupTables(t *testing.T) {
 		instructions = append(instructions, system.NewTransferInstruction(1_000_000_000, sender.PublicKey(), k.PublicKey()).Build())
 	}
 
-	loadLookupTable := func(k []solana.PublicKey) solana.PublicKey {
-		// create lookup table
-		slot, serr := c.GetSlot(ctx, rpc.CommitmentFinalized)
-		require.NoError(t, serr)
-		table, instruction, ierr := common.NewCreateLookupTableInstruction(
-			sender.PublicKey(),
-			sender.PublicKey(),
-			slot,
-		)
-		require.NoError(t, ierr)
-		testutils.SendAndConfirm(ctx, t, c, []solana.Instruction{instruction}, sender, rpc.CommitmentConfirmed)
-
-		// add entries to lookup table
-		testutils.SendAndConfirm(ctx, t, c, []solana.Instruction{
-			common.NewExtendLookupTableInstruction(
-				table, sender.PublicKey(), sender.PublicKey(),
-				k,
-			),
-		}, sender, rpc.CommitmentConfirmed)
-
-		return table
-	}
-
-	// use two separate tables + leave additional addresses that are not in tables
-	table0 := loadLookupTable(pubkeys[0:15])
-	table1 := loadLookupTable(append(pubkeys[15:30], solana.SystemProgramID)) // the program that is called is not used from a lookup table
-
-	// fetch lookup table
-	t0data, err := addresslookuptable.GetAddressLookupTableStateWithOpts(ctx, c, table0, &rpc.GetAccountInfoOpts{
-		Commitment: rpc.CommitmentConfirmed,
-	})
+	// Use two separate tables and leave additional addresses outside the tables.
+	table0, err := common.SetupLookupTable(ctx, c, sender, pubkeys[0:15])
 	require.NoError(t, err)
-	t1data, err := addresslookuptable.GetAddressLookupTableStateWithOpts(ctx, c, table1, &rpc.GetAccountInfoOpts{
-		Commitment: rpc.CommitmentConfirmed,
-	})
+	entries := pubkeys[15:30:30]
+	entries = append(entries, solana.SystemProgramID)
+	table1, err := common.SetupLookupTable(ctx, c, sender, entries)
 	require.NoError(t, err)
+	require.NotEqual(t, table0, table1)
+
+	opts := &rpc.GetAccountInfoOpts{Commitment: rpc.CommitmentFinalized}
+	t0data, err := addresslookuptable.GetAddressLookupTableStateWithOpts(ctx, c, table0, opts)
+	require.NoError(t, err)
+	require.Equal(t, pubkeys[:15], t0data.Addresses)
+	t1data, err := addresslookuptable.GetAddressLookupTableStateWithOpts(ctx, c, table1, opts)
+	require.NoError(t, err)
+	require.Equal(t, entries, t1data.Addresses)
 
 	// tx should fail without lookup tables (too large)
 	blockhash, err := c.GetLatestBlockhash(ctx, rpc.CommitmentFinalized)
@@ -89,33 +67,23 @@ func TestSVMLookupTables(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "VersionedTransaction too large: 2312 bytes")
 
-	// tx should not fail with lookup tables (874 bytes) - takes a few moments for the tables to load on state?
-	err = errors.New("waiting for successful run")
-	count := 0
-	for err != nil && count < 5 {
-		count++
-		time.Sleep(time.Second)
-		blockhash, err = c.GetLatestBlockhash(ctx, rpc.CommitmentFinalized)
-		require.NoError(t, err)
-		tx, err = solana.NewTransaction(
-			instructions,
-			blockhash.Value.Blockhash,
-			solana.TransactionAddressTables(map[solana.PublicKey]solana.PublicKeySlice{
-				table0: t0data.Addresses,
-				table1: t1data.Addresses,
-			}),
-			solana.TransactionPayer(sender.PublicKey()),
-		)
-		require.NoError(t, err)
-		_, err = tx.Sign(func(_ solana.PublicKey) *solana.PrivateKey {
-			return &sender
-		})
-		require.NoError(t, err)
-		if _, err = c.SendTransactionWithOpts(ctx, tx, rpc.TransactionOpts{
-			PreflightCommitment: rpc.CommitmentProcessed,
-		}); err != nil {
-			t.Log("failed: retrying in 1s")
-		}
-	}
+	// The same instructions fit once the table entries are available.
+	tx, err = solana.NewTransaction(
+		instructions,
+		blockhash.Value.Blockhash,
+		solana.TransactionAddressTables(map[solana.PublicKey]solana.PublicKeySlice{
+			table0: t0data.Addresses,
+			table1: t1data.Addresses,
+		}),
+		solana.TransactionPayer(sender.PublicKey()),
+	)
+	require.NoError(t, err)
+	_, err = tx.Sign(func(_ solana.PublicKey) *solana.PrivateKey {
+		return &sender
+	})
+	require.NoError(t, err)
+	_, err = c.SendTransactionWithOpts(ctx, tx, rpc.TransactionOpts{
+		PreflightCommitment: rpc.CommitmentProcessed,
+	})
 	require.NoError(t, err)
 }

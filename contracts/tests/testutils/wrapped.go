@@ -52,9 +52,15 @@ func SendAndFailWithLookupTables(ctx context.Context, t *testing.T, rpcClient *r
 }
 
 func SendAndFailWithRPCError(ctx context.Context, t *testing.T, rpcClient *rpc.Client, instructions []solana.Instruction,
-	signer solana.PrivateKey, commitment rpc.CommitmentType, expectedErrors []string, opts ...common.TxModifier,
+	signer solana.PrivateKey, commitment rpc.CommitmentType, expectedTxError any, opts ...common.TxModifier,
 ) {
-	require.NoError(t, common.SendAndFailWithRPCError(ctx, rpcClient, instructions, signer, commitment, expectedErrors, opts...))
+	require.NoError(t, common.SendAndFailWithRPCError(ctx, rpcClient, instructions, signer, commitment, expectedTxError, opts...))
+}
+
+func SendAndFailWithInstructionError(ctx context.Context, t *testing.T, rpcClient *rpc.Client, instructions []solana.Instruction,
+	signer solana.PrivateKey, commitment rpc.CommitmentType, instructionIndex int, customCode uint32, opts ...common.TxModifier,
+) {
+	require.NoError(t, common.SendAndFailWithInstructionError(ctx, rpcClient, instructions, signer, commitment, instructionIndex, customCode, opts...))
 }
 
 func SimulateTransaction(ctx context.Context, t *testing.T, rpcClient *rpc.Client, instructions []solana.Instruction, payer solana.PublicKey) *rpc.SimulateTransactionResponse {

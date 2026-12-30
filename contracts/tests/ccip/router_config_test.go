@@ -4,9 +4,11 @@
 package contracts
 
 import (
+	"context"
 	"testing"
 
 	"github.com/gagliardetto/solana-go"
+	"github.com/gagliardetto/solana-go/rpc"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_router"
@@ -14,11 +16,33 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/tests/testutils"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
+	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 )
+
+// Rent-exempt minimum of an 8-byte account under the default rent; checked against the validator.
+const legacyAllowedOfframpRentLamports uint64 = (128 + 8) * 3480 * 2
+
+func legacyAllowedOfframp(t *testing.T, selector uint64, offramp solana.PublicKey, lamports uint64) testutils.PreloadedAccount {
+	pda, err := state.FindAllowedOfframpPDA(selector, offramp, config.CcipRouterProgram)
+	require.NoError(t, err)
+	return testutils.PreloadedAccount{
+		Address:  pda,
+		Owner:    config.CcipRouterProgram,
+		Data:     ccip_router.Account_AllowedOfframp[:],
+		Lamports: lamports,
+	}
+}
 
 func TestRouterConfig(t *testing.T) {
 	t.Parallel()
-	env := testutils.NewTestEnv(t).Build()
+
+	const legacyUpgradeSelector, legacyRemoveSelector uint64 = 1001, 1002
+	legacyOfframp := solana.NewWallet().PublicKey()
+	// At the rent minimum, so that its upgrade tops up the rent.
+	legacyToUpgrade := legacyAllowedOfframp(t, legacyUpgradeSelector, legacyOfframp, legacyAllowedOfframpRentLamports)
+	legacyToRemove := legacyAllowedOfframp(t, legacyRemoveSelector, legacyOfframp, 0)
+
+	env := testutils.NewTestEnv(t).WithPreloadedAccounts(legacyToUpgrade, legacyToRemove).Build()
 	ctx := env.Ctx()
 	client := env.Client
 	admin := testutils.Admin
@@ -294,11 +318,86 @@ func TestRouterConfig(t *testing.T) {
 
 	// ----- Offramp Permissions ----- //
 	t.Run("Offramp permissions", func(t *testing.T) {
-		instruction, err := ccip_router.NewAddOfframpInstruction(
+		addOfframp := func() {
+			instruction, err := ccip_router.NewAddOfframpInstruction(
+				config.EvmChainSelector, config.CcipOfframpProgram, config.AllowedOfframpEvmPDA, config.RouterConfigPDA, admin.PublicKey(), solana.SystemProgramID,
+			)
+			require.NoError(t, err)
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{instruction}, admin, config.DefaultCommitment)
+		}
+		addOfframp()
+
+		requireAllowedOfframp(ctx, t, client, config.AllowedOfframpEvmPDA, config.EvmChainSelector, config.CcipOfframpProgram)
+
+		instruction, err := ccip_router.NewRemoveOfframpInstruction(
 			config.EvmChainSelector, config.CcipOfframpProgram, config.AllowedOfframpEvmPDA, config.RouterConfigPDA, admin.PublicKey(), solana.SystemProgramID,
 		)
 		require.NoError(t, err)
 		testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{instruction}, admin, config.DefaultCommitment)
+		requireAccountClosed(ctx, t, client, config.AllowedOfframpEvmPDA)
+
+		// Later subtests use it.
+		addOfframp()
+	})
+
+	t.Run("Legacy AllowedOfframp", func(t *testing.T) {
+		minLegacyRent, err := client.GetMinimumBalanceForRentExemption(ctx, 8, config.DefaultCommitment)
+		require.NoError(t, err)
+		require.Equal(t, legacyAllowedOfframpRentLamports, minLegacyRent, "the legacy fixture assumes the default rent")
+
+		upgradeIx := func(selector uint64, offramp, pda solana.PublicKey, authority solana.PublicKey) solana.Instruction {
+			ix, ixErr := ccip_router.NewUpgradeAllowedOfframpInstruction(
+				selector, offramp, config.RouterConfigPDA, pda, authority, solana.SystemProgramID,
+			)
+			require.NoError(t, ixErr)
+			return ix
+		}
+
+		t.Run("Upgrade rejects args that don't match the seeds", func(t *testing.T) {
+			ix := upgradeIx(legacyRemoveSelector, legacyOfframp, legacyToUpgrade.Address, user.PublicKey())
+			testutils.SendAndFailWith(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment, []string{"Error Code: " + common.ConstraintSeeds_AnchorError.String()})
+		})
+
+		t.Run("Anyone can upgrade it, paying for the rent", func(t *testing.T) {
+			ix := upgradeIx(legacyUpgradeSelector, legacyOfframp, legacyToUpgrade.Address, user.PublicKey())
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment)
+
+			requireAllowedOfframp(ctx, t, client, legacyToUpgrade.Address, legacyUpgradeSelector, legacyOfframp)
+
+			minRent, rentErr := client.GetMinimumBalanceForRentExemption(ctx, 48, config.DefaultCommitment)
+			require.NoError(t, rentErr)
+			info, infoErr := client.GetAccountInfoWithOpts(ctx, legacyToUpgrade.Address, &rpc.GetAccountInfoOpts{Commitment: config.DefaultCommitment})
+			require.NoError(t, infoErr)
+			require.Equal(t, minRent, info.Value.Lamports, "the upgrade tops the rent up to the new minimum")
+		})
+
+		t.Run("An upgraded account can't be upgraded again", func(t *testing.T) {
+			ix := upgradeIx(legacyUpgradeSelector, legacyOfframp, legacyToUpgrade.Address, user.PublicKey())
+			testutils.SendAndFailWith(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment, []string{"Error Code: " + ccip.InvalidInputsAllowedOfframpAccount_CcipRouterError.String()})
+		})
+
+		t.Run("An account added in the current layout can't be upgraded", func(t *testing.T) {
+			ix := upgradeIx(config.EvmChainSelector, config.CcipOfframpProgram, config.AllowedOfframpEvmPDA, user.PublicKey())
+			testutils.SendAndFailWith(ctx, t, client, []solana.Instruction{ix}, user, config.DefaultCommitment, []string{"Error Code: " + ccip.InvalidInputsAllowedOfframpAccount_CcipRouterError.String()})
+		})
+
+		t.Run("A legacy account can be removed without upgrading it", func(t *testing.T) {
+			ix, ixErr := ccip_router.NewRemoveOfframpInstruction(
+				legacyRemoveSelector, legacyOfframp, legacyToRemove.Address, config.RouterConfigPDA, admin.PublicKey(), solana.SystemProgramID,
+			)
+			require.NoError(t, ixErr)
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, admin, config.DefaultCommitment)
+			requireAccountClosed(ctx, t, client, legacyToRemove.Address)
+		})
+
+		t.Run("An upgraded account can be removed", func(t *testing.T) {
+			ix, ixErr := ccip_router.NewRemoveOfframpInstruction(
+				legacyUpgradeSelector, legacyOfframp, legacyToUpgrade.Address, config.RouterConfigPDA, admin.PublicKey(), solana.SystemProgramID,
+			)
+			require.NoError(t, ixErr)
+			testutils.SendAndConfirm(ctx, t, client, []solana.Instruction{ix}, admin, config.DefaultCommitment)
+			requireAccountClosed(ctx, t, client, legacyToUpgrade.Address)
+		})
 	})
 
 	// ----- Ownership Transfer ----- //
@@ -368,4 +467,27 @@ func TestRouterConfig(t *testing.T) {
 		require.NoError(t, err, "failed to get account info")
 		require.Equal(t, solana.PublicKey{}, configAccount.ProposedOwner)
 	})
+}
+
+func requireAllowedOfframp(ctx context.Context, t *testing.T, client *rpc.Client, pda solana.PublicKey, selector uint64, offramp solana.PublicKey) {
+	t.Helper()
+	info, err := client.GetAccountInfoWithOpts(ctx, pda, &rpc.GetAccountInfoOpts{Commitment: config.DefaultCommitment})
+	require.NoError(t, err)
+	require.Equal(t, config.CcipRouterProgram, info.Value.Owner)
+	data := info.Value.Data.GetBinary()
+	require.Len(t, data, 48)
+	require.Equal(t, ccip_router.Account_AllowedOfframp[:], data[:8])
+	require.Equal(t, common.Uint64ToLE(selector), data[8:16])
+	require.Equal(t, offramp.Bytes(), data[16:48])
+
+	parsed, err := ccip_router.ParseAccount_AllowedOfframp(data)
+	require.NoError(t, err)
+	require.Equal(t, selector, parsed.SourceChainSelector)
+	require.Equal(t, offramp, parsed.Offramp)
+}
+
+func requireAccountClosed(ctx context.Context, t *testing.T, client *rpc.Client, address solana.PublicKey) {
+	t.Helper()
+	_, err := client.GetAccountInfoWithOpts(ctx, address, &rpc.GetAccountInfoOpts{Commitment: config.DefaultCommitment})
+	require.ErrorIs(t, err, rpc.ErrNotFound)
 }

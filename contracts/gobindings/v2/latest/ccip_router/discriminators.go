@@ -89,6 +89,7 @@ var (
 	Instruction_UpdateReferenceAddresses                        = [8]byte{119, 179, 218, 249, 217, 184, 181, 9}
 	Instruction_UpdateRmnRemote                                 = [8]byte{66, 12, 215, 147, 14, 176, 55, 214}
 	Instruction_UpdateSvmChainSelector                          = [8]byte{164, 212, 71, 101, 166, 113, 26, 93}
+	Instruction_UpgradeAllowedOfframp                           = [8]byte{158, 131, 187, 70, 135, 122, 227, 217}
 	Instruction_UpgradeTokenAdminRegistry                       = [8]byte{124, 26, 79, 44, 190, 150, 213, 49}
 	Instruction_WithdrawBilledFunds                             = [8]byte{16, 116, 73, 38, 77, 232, 6, 28}
 )

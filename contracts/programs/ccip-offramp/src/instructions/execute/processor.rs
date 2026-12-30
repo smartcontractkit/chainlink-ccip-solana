@@ -8,7 +8,7 @@ use anchor_lang::InstructionData;
 use anchor_spl::associated_token::spl_associated_token_account;
 use committee_verifier as verifier;
 
-use ccip_common::messages::{MessageV1, SVMDestBlob};
+use ccip_common::messages::{normalized_address, MessageV1, SVMDestBlob};
 use ccip_common::seed;
 use ccip_common::state::AccountSchemaVersion;
 
@@ -550,7 +550,11 @@ fn call_receiver<'info>(
         Any2SVMMessage {
             message_id,
             source_chain_selector,
-            sender,
+            sender: normalized_address(
+                &sender,
+                ctx.accounts.source_chain.config.legacy_address_length as usize,
+                CcipOfframpError::SenderAddressIncompatibleWithSourceChain,
+            )?,
             data: data_field,
             // 0 or 1 element: a v2 message carries at most one token transfer. The v1 receiver
             // interface only exposes the bare amount, so the `token_receiver` + usage are dropped.

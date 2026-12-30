@@ -409,7 +409,7 @@ func (d *DestinationReader) HasHonestAttempt(ctx context.Context, message protoc
 			if errors.Is(simErr, errSimulatedExecutionReverted) {
 				d.lggr.Warnw("execute_v2 simulation reverted, message needs manual execution",
 					"messageID", msgID, "err", simErr)
-				return chainaccess.HonestAttemptCheck{Honest: true}, nil
+				return chainaccess.HonestAttemptCheck{Honest: true, HonestAttemptFailed: true}, nil
 			}
 			if errors.Is(simErr, errSimulatedExecutionFailed) {
 				return chainaccess.HonestAttemptCheck{}, fmt.Errorf("execution attempt simulation: %w", simErr)

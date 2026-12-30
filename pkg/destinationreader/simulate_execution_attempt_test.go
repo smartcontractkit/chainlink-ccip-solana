@@ -152,6 +152,7 @@ func TestHasHonestAttempt_SimulationArm(t *testing.T) {
 				require.NoError(t, hErr)
 			}
 			require.Equal(t, tc.want, got.Honest)
+			require.Equal(t, tc.want, got.HonestAttemptFailed)
 			require.Equal(t, !tc.want && tc.wantErr == "", got.NotHonestAttemptExists)
 			require.Equal(t, tc.wantSims, calls.Load())
 		})

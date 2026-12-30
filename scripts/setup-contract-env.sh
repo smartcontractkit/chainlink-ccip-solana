@@ -192,12 +192,6 @@ case ":$PATH:" in
 esac
 info "anchor-go ${ANCHOR_GO_VERSION} installed."
 
-# ─── chainlink-ccv checkout ─────────────────────────────────────────────────────
-
-REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-info "Syncing ../chainlink-ccv to pinned ref from ccv-ref.yaml..."
-(cd "$REPO_DIR" && make sync-ccv-checkout) || warn "Could not sync ../chainlink-ccv. You may need to do it manually."
-
 # ─── Verify ─────────────────────────────────────────────────────────────────────
 
 echo ""

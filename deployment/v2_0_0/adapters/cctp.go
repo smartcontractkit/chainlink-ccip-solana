@@ -18,8 +18,6 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/tokens"
 	"github.com/smartcontractkit/chainlink-ccip-solana/deployment/solcommon"
-	cctpverifierops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/cctpverifier"
-	tokenpoolops "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/operations/tokenpools"
 	solseq "github.com/smartcontractkit/chainlink-ccip-solana/deployment/v2_0_0/sequences"
 )
 
@@ -93,91 +91,7 @@ func (a *CCTPChainAdapter) UpdateAuthorities() *operations.Sequence[ccipadapters
 				return seq_core.OnChainOutput{}, fmt.Errorf("no %s ref in ContractRefs for chain %d", common_utils.CCTPTokenPool, input.ChainSelector)
 			}
 
-			var result seq_core.OnChainOutput
-			merge := func(src seq_core.OnChainOutput) {
-				result.Addresses = append(result.Addresses, src.Addresses...)
-				result.BatchOps = append(result.BatchOps, src.BatchOps...)
-			}
-
-			b.Logger.Infow("Updating rate-limit admin of CCTP pool to timelock signer",
-				"pool", pool.String(), "timelockSigner", timelockSigner.String())
-			rlAdminOut, err := operations.ExecuteOperation(b, tokenpoolops.UpdateRateLimitAdminCctp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
-				Program:   pool,
-				TokenMint: mint,
-				NewOwner:  timelockSigner,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("update pool rate-limit admin: %w", err)
-			}
-			merge(rlAdminOut.Output)
-
-			b.Logger.Infow("Transferring ownership of CCTP pool to timelock signer",
-				"pool", pool.String(), "timelockSigner", timelockSigner.String())
-			transferOut, err := operations.ExecuteOperation(b, tokenpoolops.TransferOwnershipCctp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
-				Program:   pool,
-				TokenMint: mint,
-				NewOwner:  timelockSigner,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("transfer pool ownership: %w", err)
-			}
-			merge(transferOut.Output)
-
-			b.Logger.Infow("Accepting ownership of CCTP pool by timelock signer",
-				"pool", pool.String(), "timelockSigner", timelockSigner.String())
-			acceptOut, err := operations.ExecuteOperation(b, tokenpoolops.AcceptOwnershipCctp, chain, tokenpoolops.TokenPoolTransferOwnershipInput{
-				Program:   pool,
-				TokenMint: mint,
-				NewOwner:  timelockSigner,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("accept pool ownership: %w", err)
-			}
-			merge(acceptOut.Output)
-
-			b.Logger.Infow("Transferring verifier ownership to timelock signer",
-				"program", pool.String(), "timelockSigner", timelockSigner.String())
-			verifierTransferOut, err := operations.ExecuteOperation(b, cctpverifierops.TransferOwnership, chain, cctpverifierops.TransferOwnershipParams{
-				CctpVerifier:  pool,
-				ProposedOwner: timelockSigner,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("transfer verifier ownership: %w", err)
-			}
-			merge(verifierTransferOut.Output)
-
-			b.Logger.Infow("Accepting verifier ownership by timelock signer",
-				"program", pool.String(), "timelockSigner", timelockSigner.String())
-			verifierAcceptOut, err := operations.ExecuteOperation(b, cctpverifierops.AcceptOwnership, chain, cctpverifierops.AcceptOwnershipParams{
-				CctpVerifier: pool,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("accept verifier ownership: %w", err)
-			}
-			merge(verifierAcceptOut.Output)
-
-			b.Logger.Infow("Transferring verifier storage-location admin to timelock signer",
-				"program", pool.String(), "timelockSigner", timelockSigner.String())
-			storageAdminTransferOut, err := operations.ExecuteOperation(b, cctpverifierops.TransferStorageLocationAdmin, chain, cctpverifierops.TransferStorageLocationAdminParams{
-				CctpVerifier:                 pool,
-				ProposedStorageLocationAdmin: timelockSigner,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("transfer verifier storage-location admin: %w", err)
-			}
-			merge(storageAdminTransferOut.Output)
-
-			b.Logger.Infow("Accepting verifier storage-location admin by timelock signer",
-				"program", pool.String(), "timelockSigner", timelockSigner.String())
-			storageAdminAcceptOut, err := operations.ExecuteOperation(b, cctpverifierops.AcceptStorageLocationAdmin, chain, cctpverifierops.Params{
-				CctpVerifier: pool,
-			})
-			if err != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("accept verifier storage-location admin: %w", err)
-			}
-			merge(storageAdminAcceptOut.Output)
-
-			return result, nil
+			return solseq.UpdateCCTPAuthorities(b, chain, solseq.CCTPPoolAuthoritiesInput{Pool: pool, Mint: mint, NewOwner: timelockSigner})
 		})
 }
 
@@ -197,9 +111,7 @@ func (a *CCTPChainAdapter) MigrateHybridLockReleaseLiquidity() *operations.Seque
 	)
 }
 
-// TokenAddress returns the chain's USDC mint. Solana's DeployToken registers mints under their
-// actual SPL program type (SPLTokens or SPL2022Tokens) rather than a generic "Token" type, so
-// both are tried.
+// TokenAddress returns the chain's USDC mint: the SPLTokens ref with the USDC qualifier.
 func (a *CCTPChainAdapter) TokenAddress(ds datastore.DataStore, _ cldf_chain.BlockChains, chainSelector uint64) ([]byte, error) {
 	mint, err := a.usdcMint(ds, chainSelector)
 	if err != nil {
@@ -225,7 +137,7 @@ func (a *CCTPChainAdapter) TokenDecimals(_ operations.Bundle, _ datastore.DataSt
 // PoolAddress returns the address a remote chain should register as this chain's pool for USDC:
 // the per-mint pool state PDA, not the shared pool program.
 func (a *CCTPChainAdapter) PoolAddress(ds datastore.DataStore, _ cldf_chain.BlockChains, chainSelector uint64, _ datastore.AddressRef) ([]byte, error) {
-	poolProgram, mint, err := a.poolAndMint(ds, chainSelector)
+	poolProgram, mint, err := a.PoolAndMint(ds, chainSelector)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +174,7 @@ func (a *CCTPChainAdapter) AllowedCallerOnSource(ds datastore.DataStore, _ cldf_
 // receive_message CPI and forwards exactly the delta, so it asserts that CCTP minted into that
 // account.
 func (a *CCTPChainAdapter) MintRecipientOnDest(ds datastore.DataStore, _ cldf_chain.BlockChains, chainSelector uint64) ([]byte, error) {
-	poolProgram, mint, err := a.poolAndMint(ds, chainSelector)
+	poolProgram, mint, err := a.PoolAndMint(ds, chainSelector)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +191,7 @@ func (a *CCTPChainAdapter) MintRecipientOnDest(ds datastore.DataStore, _ cldf_ch
 }
 
 func (a *CCTPChainAdapter) poolSignerBytes(ds datastore.DataStore, chainSelector uint64) ([]byte, error) {
-	poolProgram, mint, err := a.poolAndMint(ds, chainSelector)
+	poolProgram, mint, err := a.PoolAndMint(ds, chainSelector)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +202,7 @@ func (a *CCTPChainAdapter) poolSignerBytes(ds datastore.DataStore, chainSelector
 	return poolSigner.Bytes(), nil
 }
 
-func (a *CCTPChainAdapter) poolAndMint(ds datastore.DataStore, chainSelector uint64) (poolProgram, mint solana.PublicKey, err error) {
+func (a *CCTPChainAdapter) PoolAndMint(ds datastore.DataStore, chainSelector uint64) (poolProgram, mint solana.PublicKey, err error) {
 	if poolProgram, err = a.poolProgram(ds, chainSelector); err != nil {
 		return solana.PublicKey{}, solana.PublicKey{}, err
 	}
@@ -314,21 +226,14 @@ func (a *CCTPChainAdapter) poolProgram(ds datastore.DataStore, chainSelector uin
 	return solcommon.ToAddress(ref)
 }
 
-// usdcMint resolves the chain's USDC mint, preferring the USDC qualifier and falling back to a
-// wildcard (empty qualifier) lookup for datastores that registered the mint unqualified.
 func (a *CCTPChainAdapter) usdcMint(ds datastore.DataStore, chainSelector uint64) (solana.PublicKey, error) {
-	splTypes := []cldf_deployment.ContractType{solcommon.SPLTokens, solcommon.SPL2022Tokens}
-	for _, qualifier := range []string{USDCTokenQualifier, ""} {
-		for _, contractType := range splTypes {
-			ref, err := solcommon.FindLatestRef(ds, datastore.AddressRef{
-				Type:      datastore.ContractType(contractType),
-				Qualifier: qualifier,
-			}, chainSelector)
-			if err == nil {
-				return solcommon.ToAddress(ref)
-			}
-		}
+	ref, err := solcommon.FindLatestRef(ds, datastore.AddressRef{
+		Type:      datastore.ContractType(solcommon.SPLTokens),
+		Qualifier: USDCTokenQualifier,
+	}, chainSelector)
+	if err != nil {
+		return solana.PublicKey{}, fmt.Errorf("find USDC mint on chain %d (looked for %s with qualifier %q)",
+			chainSelector, solcommon.SPLTokens, USDCTokenQualifier)
 	}
-	return solana.PublicKey{}, fmt.Errorf("find USDC mint on chain %d (looked for %s/%s with qualifier %q then unqualified)",
-		chainSelector, solcommon.SPLTokens, solcommon.SPL2022Tokens, USDCTokenQualifier)
+	return solcommon.ToAddress(ref)
 }

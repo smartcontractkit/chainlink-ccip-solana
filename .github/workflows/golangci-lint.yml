@@ -24,7 +24,7 @@ jobs:
         uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
         with:
           go-version-file: go.mod
-          go-cache-dep-path: go.sum
+          go-cache-dep-path: "**/go.sum"
           skip-cache-save: ${{ github.event_name != 'push' }}
 
       - name: Check go.mod tidy
@@ -80,7 +80,7 @@ jobs:
         uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
         with:
           go-version-file: ${{ matrix.path }}/go.mod
-          go-cache-dep-path: go.sum
+          go-cache-dep-path: "**/go.sum"
           skip-cache-save: ${{ github.event_name != 'push' }}
 
       - name: Fetch lint config
