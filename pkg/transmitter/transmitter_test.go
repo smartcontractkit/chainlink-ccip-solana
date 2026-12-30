@@ -4,37 +4,36 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/gagliardetto/solana-go"
+	"github.com/gagliardetto/solana-go/rpc"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccv/executor"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
-	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	commontests "github.com/smartcontractkit/chainlink-common/pkg/utils/tests"
+	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 	soltxm "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm"
+	txmmocks "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm/mocks"
+	txmutils "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm/utils"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
-	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 )
 
-func TestNewSolanaContractTransmitter_canceledContext(t *testing.T) {
+func TestCanceledContextPreventsStartup(t *testing.T) {
 	commontests.VerifyNoLeaks(t)
-	ks := newTestTransmitterKeystore(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	tr, err := NewSolanaContractTransmitter(ctx, Params{
-		Lggr:     logger.Nop(),
-		ChainID:  "localnet",
-		RPC:      &solanarpc.Client{},
-		Keystore: ks,
-		KeyName:  DefaultKeyName,
-	})
-	if tr != nil {
-		t.Cleanup(func() { require.NoError(t, tr.Close()) })
-	}
+	tx, err := NewTxServices(ctx, TxServicesParams{})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Nil(t, tx)
+
+	tr, err := NewSolanaContractTransmitter(ctx, Params{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, tr)
 }
@@ -236,4 +235,39 @@ func TestCheckDestBlob(t *testing.T) {
 			}
 		})
 	}
+}
+
+type testPrice uint64
+
+func (p testPrice) BaseComputeUnitPrice() uint64 { return uint64(p) }
+
+func TestTXMFeeConfig(t *testing.T) {
+	cfg := newTXMConfig(DefaultConfig())
+	require.Equal(t, feeestimator.Fixed, cfg.FeeEstimatorMode())
+	require.Zero(t, cfg.FeeBumpPeriod())
+	require.False(t, cfg.TxExpirationRebroadcast())
+	_, err := NewTxServices(t.Context(), TxServicesParams{})
+	require.ErrorContains(t, err, "fee estimator is required")
+	_, err = NewSolanaContractTransmitter(t.Context(), Params{})
+	require.ErrorContains(t, err, "transaction manager is required")
+}
+
+func TestInlinePreservesEstimatedPriceWithoutFeeBumps(t *testing.T) {
+	cfg := newTXMConfig(DefaultConfig())
+	got := txmutils.TxConfig{FeeBumpPeriod: time.Second, ComputeUnitPriceMax: cfg.ComputeUnitPriceMax()}
+	txm := txmmocks.NewTxManager(t)
+	txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, _ string, _ *solana.Transaction, _ *string, _ uint64, opts ...txmutils.SetTxConfig) error {
+			for _, opt := range opts {
+				opt(&got)
+			}
+			return nil
+		}).Once()
+	tr := newChainTransmitter(&chainRPC{}, txm)
+	recent := &rpc.GetLatestBlockhashResult{Value: &rpc.LatestBlockhashResult{LastValidBlockHeight: 42}}
+	report := protocol.AbstractAggregatedReport{Message: protocol.Message{ExecutionGasLimit: 200_000}}
+	require.NoError(t, tr.enqueueInline(t.Context(), &solana.Transaction{}, recent, report))
+	require.Zero(t, got.FeeBumpPeriod)
+	require.Equal(t, uint64(50_000), fees.CalculateFee(got.BaseComputeUnitPrice, got.ComputeUnitPriceMax, got.ComputeUnitPriceMin, 0))
+	require.Equal(t, uint32(200_000), got.ComputeUnitLimit)
 }

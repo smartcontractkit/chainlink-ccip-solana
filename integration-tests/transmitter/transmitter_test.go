@@ -35,6 +35,10 @@ import (
 
 const committeeThreshold = 3
 
+type testPrice uint64
+
+func (p testPrice) BaseComputeUnitPrice() uint64 { return uint64(p) }
+
 // TestBufferedFlow runs the real transmitter against a local validator with payloads that are
 // too big to execute inline, so every message takes the buffered flow.
 func TestBufferedFlow(t *testing.T) {
@@ -302,14 +306,23 @@ func newTransmitter(ctx context.Context, t *testing.T, env *testutils.TestEnv) (
 	_, err = ks.CreateKeys(ctx, keystore.CreateKeysRequest{Keys: []keystore.CreateKeyRequest{{KeyName: transmitter.DefaultKeyName, KeyType: keystore.Ed25519}}})
 	require.NoError(t, err)
 
+	tx, err := transmitter.NewTxServices(ctx, transmitter.TxServicesParams{
+		FeeEstimator: testPrice(50_000),
+		Lggr:         logger.Test(t),
+		ChainID:      chainID,
+		RPC:          rpcClient,
+		Keystore:     ks,
+		KeyName:      transmitter.DefaultKeyName,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tx.Close()) })
+
 	tr, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
 		Lggr:             logger.Test(t),
 		ChainSelector:    protocol.ChainSelector(config.SvmChainSelector),
-		ChainID:          chainID,
 		OfframpProgramID: config.CcipOfframpProgram,
 		RPC:              rpcClient,
-		Keystore:         ks,
-		KeyName:          transmitter.DefaultKeyName,
+		TxServices:       tx,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, tr.Close()) })

@@ -7,8 +7,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
+	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/internal/mocks"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
@@ -28,11 +30,10 @@ func TestAccessor_SetKeystore_usesCallerContext(t *testing.T) {
 	cancel()
 
 	a := &accessor{
-		lggr:           logger.Nop(),
-		chainID:        "localnet",
-		rpc:            &solanarpc.Client{},
-		keyName:        transmitter.DefaultKeyName,
-		destConfigured: true,
+		lggr:    logger.Nop(),
+		chainID: "localnet",
+		rpc:     &solanarpc.Client{},
+		keyName: transmitter.DefaultKeyName,
 	}
 	require.ErrorIs(t, a.SetKeystore(ctx, contextCheckingKeystore{}), context.Canceled)
 }
@@ -76,4 +77,35 @@ func TestAccessorUnsupportedCapabilities(t *testing.T) {
 	gasReader, err := a.GasPriceReader()
 	require.Nil(t, gasReader)
 	require.EqualError(t, err, "solana gas price reader is not configured")
+}
+
+type trackedTransmitter struct {
+	chainaccess.ContractTransmitter
+	closed *[]string
+}
+
+func (t trackedTransmitter) Close() error {
+	*t.closed = append(*t.closed, "transmitter")
+	return nil
+}
+
+type trackedEstimator struct {
+	fees.Estimator
+	closed *[]string
+}
+
+func (e trackedEstimator) Close() error {
+	*e.closed = append(*e.closed, "estimator")
+	return nil
+}
+
+func TestAccessorClosesEstimatorAfterTransmitter(t *testing.T) {
+	var closed []string
+	a := &accessor{
+		contractTransmitter: trackedTransmitter{closed: &closed},
+		feeEstimator:        trackedEstimator{closed: &closed},
+	}
+	require.NoError(t, a.Close())
+	require.NoError(t, a.Close())
+	require.Equal(t, []string{"transmitter", "estimator"}, closed)
 }

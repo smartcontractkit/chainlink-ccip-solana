@@ -38,13 +38,22 @@ func newLeakCheckTransmitter(t *testing.T) *SolanaContractTransmitter {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, rpcClient.Close()) })
 
+	tx, err := NewTxServices(t.Context(), TxServicesParams{
+		FeeEstimator: testPrice(50_000),
+		Lggr:         logger.Nop(),
+		ChainID:      "localnet",
+		RPC:          rpcClient,
+		Keystore:     newTestTransmitterKeystore(t),
+		KeyName:      DefaultKeyName,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tx.Close()) })
+
 	tr, err := NewSolanaContractTransmitter(t.Context(), Params{
 		Lggr:          logger.Nop(),
 		ChainSelector: protocol.ChainSelector(1),
-		ChainID:       "localnet",
 		RPC:           rpcClient,
-		Keystore:      newTestTransmitterKeystore(t),
-		KeyName:       DefaultKeyName,
+		TxServices:    tx,
 	})
 	require.NoError(t, err)
 	return tr
@@ -74,12 +83,11 @@ func TestVerifyNoLeaks_passesWithClosedTransmitter(t *testing.T) {
 	commontests.VerifyNoLeaks(t)
 
 	tr := newLeakCheckTransmitter(t)
-
 	t.Cleanup(func() { require.NoError(t, tr.Close()) })
 }
 
 // TestClose_idempotent asserts Close can be called multiple times without panicking
-// (sync.Once guard) and returns the same error on each call.
+// and returns the same error on each call.
 func TestClose_idempotent(t *testing.T) {
 	// Do not add t.Parallel(): see file comment.
 	tr := newLeakCheckTransmitter(t)
