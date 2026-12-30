@@ -9,6 +9,7 @@ import (
 	"github.com/gagliardetto/solana-go"
 	computebudget "github.com/gagliardetto/solana-go/programs/compute-budget"
 	"github.com/gagliardetto/solana-go/rpc"
+	"github.com/smartcontractkit/chainlink-common/pkg/types/chains/solana"
 
 	"github.com/smartcontractkit/chainlink-ccv/build/devenv/cciptestinterfaces"
 	devenvcommon "github.com/smartcontractkit/chainlink-ccv/build/devenv/common"
@@ -149,7 +150,7 @@ func (c *Chain) ConfirmExecOnDest(ctx context.Context, from uint64, key cciptest
 	if err != nil {
 		return cciptestinterfaces.ExecEnvelope{}, fmt.Errorf("get current slot: %w", err)
 	}
-	fromSlot := currentSlot - min(currentSlot, 100)
+	fromSlot := currentSlot - min(currentSlot, 500)
 
 	// CCV load verification passes timeout=0 and relies on ctx; EVM ignores the param the same way.
 	// A zero-duration timer fires immediately and may falsely fail before Solana exec is observed.
