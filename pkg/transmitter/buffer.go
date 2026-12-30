@@ -44,7 +44,7 @@ const (
 // executor/coordinator shutdown cancels in-flight RPCs and waitForFinalized loops.
 func (t *SolanaContractTransmitter) submitBuffered(ctx context.Context, execInputs ccip_offramp.ExecutionInputsV2, report protocol.AbstractAggregatedReport) error {
 	// Flow steps (writes, resolve, exec) run under BufferedFlowTimeout
-	flowCtx, cancel := context.WithTimeout(ctx, t.cfg.BufferedFlowTimeout.Duration())
+	flowCtx, cancel := context.WithTimeout(ctx, t.tx.BufferedConfig().BufferedFlowTimeout.Duration())
 	defer cancel()
 
 	b, rawInputs, err := t.newBufferedExecution(execInputs, report)
@@ -142,7 +142,7 @@ func (t *SolanaContractTransmitter) newBufferedExecution(
 
 	// bufferID == messageID: the buffer PDA is deterministic from (messageID, transmitter).
 	bufferID := messageID
-	authority := t.feePayerPubKey
+	authority := t.FeePayer()
 	bufferPDA, _, err := state.FindExecutionInputsBufferPDA(bufferID, authority, t.offrampProgramID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("derive buffer PDA: %w", err)
@@ -200,12 +200,9 @@ func (b *bufferedExecution) fail(ctx context.Context, reason string, err error) 
 	b.cleanup(ctx, reason)
 }
 
-// enqueue sends tx through the txm and records it for cleanup. Fee bumping is off: each bump
-// adds a signature, and the txm marks the logical tx finalized when one signature lands while
-// the other signatures can still land.
+// enqueue records each transaction for buffer cleanup.
 func (b *bufferedExecution) enqueue(ctx context.Context, tx *solana.Transaction, txID string, opts ...txmutils.SetTxConfig) error {
-	opts = append(opts, txmutils.SetFeeBumpPeriod(0))
-	if err := b.t.txm.Enqueue(ctx, b.authority.String(), tx, &txID, b.lastValid, opts...); err != nil {
+	if err := b.t.tx.Enqueue(ctx, tx, &txID, b.lastValid, opts...); err != nil {
 		return err
 	}
 	b.inFlightTxs = append(b.inFlightTxs, inFlightTx{id: txID, lastValid: b.lastValid})
@@ -217,9 +214,9 @@ func (b *bufferedExecution) enqueue(ctx context.Context, tx *solana.Transaction,
 func (b *bufferedExecution) cleanup(ctx context.Context, reason string) {
 	var cancel context.CancelFunc
 	if ctx.Err() != nil {
-		ctx, cancel = context.WithTimeout(context.Background(), b.t.cfg.BufferCleanupTimeout.Duration())
+		ctx, cancel = context.WithTimeout(context.Background(), b.t.tx.BufferedConfig().BufferCleanupTimeout.Duration())
 	} else {
-		ctx, cancel = context.WithTimeout(ctx, b.t.cfg.BufferedFlowTimeout.Duration())
+		ctx, cancel = context.WithTimeout(ctx, b.t.tx.BufferedConfig().BufferedFlowTimeout.Duration())
 	}
 	defer cancel()
 	b.waitUntilNoTxCanLand(ctx, reason)
@@ -230,7 +227,7 @@ func (b *bufferedExecution) cleanup(ctx context.Context, reason string) {
 // waitUntilNoTxCanLand keeps in b.inFlight the txs that ctx ended before. It polls all txs together,
 // so the landing windows of dropped txs overlap.
 func (b *bufferedExecution) waitUntilNoTxCanLand(ctx context.Context, reason string) {
-	ticker := time.NewTicker(b.t.cfg.TxStatusPollInterval.Duration())
+	ticker := time.NewTicker(b.t.tx.BufferedConfig().TxStatusPollInterval.Duration())
 	defer ticker.Stop()
 	for len(b.inFlightTxs) > 0 {
 		select {
@@ -375,7 +372,7 @@ func (b *bufferedExecution) resolveAndFetchLUTs(ctx context.Context) (
 	map[solana.PublicKey]solana.PublicKeySlice,
 	error,
 ) {
-	resolved, err := ccip.ResolveExecAccountsWithBuffer(ctx, b.t.rpcClient, b.t.offrampProgramID, b.t.feePayerPubKey, b.bufferPDA, b.t.ccipLog)
+	resolved, err := ccip.ResolveExecAccountsWithBuffer(ctx, b.t.rpcClient, b.t.offrampProgramID, b.t.FeePayer(), b.bufferPDA, b.t.ccipLog)
 	if err != nil {
 		return ccip.ResolveAccountsResult{}, nil, fmt.Errorf("resolve exec accounts: %w", err)
 	}
@@ -562,7 +559,7 @@ func getBaseBufferTxSize(
 // We wait for Finalized rather than Unconfirmed to match the 1.6 flow. The trade-off is higher latency, but
 // it guarantees the buffer is observable from the resolver simulation.
 func (t *SolanaContractTransmitter) waitForFinalized(ctx context.Context, txID string) error {
-	ticker := time.NewTicker(t.cfg.TxStatusPollInterval.Duration())
+	ticker := time.NewTicker(t.tx.BufferedConfig().TxStatusPollInterval.Duration())
 	defer ticker.Stop()
 
 	for {
@@ -570,7 +567,7 @@ func (t *SolanaContractTransmitter) waitForFinalized(ctx context.Context, txID s
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			status, err := t.txm.GetTransactionStatus(ctx, txID)
+			status, err := t.tx.GetTransactionStatus(ctx, txID)
 			if err != nil {
 				return fmt.Errorf("get transaction status for %s: %w", txID, err)
 			}
@@ -601,7 +598,7 @@ func (t *SolanaContractTransmitter) stillInFlight(ctx context.Context, txs []inF
 		height = 0 // only finalized txs leave inFlight on this poll
 	}
 	return slices.DeleteFunc(txs, func(tx inFlightTx) bool {
-		status, err := t.txm.GetTransactionStatus(ctx, tx.id)
+		status, err := t.tx.GetTransactionStatus(ctx, tx.id)
 		if err == nil {
 			switch status {
 			case commontypes.Finalized:

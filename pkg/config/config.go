@@ -12,8 +12,9 @@ import (
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/sourcereader"
-	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 const (
@@ -22,9 +23,7 @@ const (
 	DefaultRPCRequestTimeout = 30 * time.Second
 )
 
-// Config holds NOP-owned Solana chain config (Canton pattern). Everything for one
-// chain lives under a single [chains.<selector>] table. Connection topology and
-// contract addresses come from the JD job spec, not this file.
+// Config contains the local Solana settings for each chain. The caller supplies the contract addresses.
 type Config struct {
 	// Chains is keyed by chain selector (decimal string). One entry per Solana chain.
 	Chains map[string]ChainConfig `toml:"chains"`
@@ -49,8 +48,9 @@ type ChainConfig struct {
 	Reader sourcereader.ReaderConfig `toml:"reader,omitempty"`
 	// DestinationReader tunes the execution attempt poller used by destination readers.
 	DestinationReader destinationreader.Config `toml:"destination_reader,omitempty"`
+	FeeEstimator      feeestimator.Config      `toml:"fee_estimator,omitempty"`
 	// Transmitter tunes the executor's contract transmitter (destination chains only).
-	Transmitter transmitter.Config `toml:"transmitter,omitempty"`
+	Transmitter txservices.Config `toml:"transmitter,omitempty"`
 }
 
 // ResolveConfigPath returns the Solana NOP config path and whether it came from

@@ -10,9 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
-	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
 	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 )
+
+type simulationPrice uint64
+
+func (p simulationPrice) BaseComputeUnitPrice() uint64 { return uint64(p) }
 
 type orderCaptureClient struct {
 	RPCClient
@@ -31,6 +34,7 @@ func TestSimulationMatchesTxmInstructionOrder(t *testing.T) {
 	reader := newReaderWithRPC(t, client, true)
 	capture := &orderCaptureClient{RPCClient: reader.rpc}
 	reader.rpc = capture
+	reader.feeEstimator = simulationPrice(50_000)
 	err := reader.simulateExecutionAttempt(context.Background(), fx.msg, []protocol.VerifierResult{fx.vResultA}, protocol.CCVAddressInfo{RequiredCCVs: []protocol.UnknownAddress{fx.ccvA}})
 	require.NoError(t, err)
 	ix := solana.NewInstruction(testOfframpProgramID, solana.AccountMetaSlice{solana.Meta(reader.simFeePayer).SIGNER().WRITE()}, []byte{1})
@@ -38,18 +42,7 @@ func TestSimulationMatchesTxmInstructionOrder(t *testing.T) {
 	require.NoError(t, err)
 	//nolint:gosec // G115: honestComputeUnitLimit caps the value at MaxComputeUnitLimit.
 	require.NoError(t, fees.SetComputeUnitLimit(actual, fees.ComputeUnitLimit(honestComputeUnitLimit(fx.msg))))
-	// The expected price is TXM's initial broadcast price, not a hardcoded
-	// value: the default estimator mode is fixed, so the base is
-	// ComputeUnitPriceDefault, and the initial broadcast has no bumps.
-	var txmCfg solconfig.TOMLConfig
-	txmCfg.SetDefaults()
-	txmPrice := fees.ComputeUnitPrice(fees.CalculateFee(
-		txmCfg.ComputeUnitPriceDefault(),
-		txmCfg.ComputeUnitPriceMax(),
-		txmCfg.ComputeUnitPriceMin(),
-		0,
-	))
-	require.NoError(t, fees.SetComputeUnitPrice(actual, txmPrice))
+	require.NoError(t, fees.SetComputeUnitPrice(actual, 50_000))
 	label := func(tx *solana.Transaction, index int) string {
 		instruction := tx.Message.Instructions[index]
 		program := tx.Message.AccountKeys[instruction.ProgramIDIndex]

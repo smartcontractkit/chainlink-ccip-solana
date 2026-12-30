@@ -17,10 +17,10 @@ The buffer holds up to 64 chunks.
 
 | File | Description |
 | --- | --- |
-| `transmitter.go` | `SolanaContractTransmitter`: input checks, execution inputs, inline or buffered routing |
+| `transmitter.go` | Checks the inputs and selects inline or buffered execution. |
+| `pkg/txservices/txservice.go` | Loads the signing key and starts the TXM and balance monitor. Sets the compute unit price for each transaction. |
 | `buffer.go` | The synchronous buffered flow: chunk writes, account resolution, execution, error classification, and cleanup |
-| `config.go` | Transmitter configuration and defaults |
-| `keystore.go` | Loads the Solana transmitter key from the bootstrap keystore and adapts it to the signer and `core.Keystore` interfaces |
+| `pkg/txservices/config.go` | Transmitter configuration and defaults |
 
 ## Input checks
 
@@ -38,6 +38,39 @@ The buffer holds up to 64 chunks.
 
 A rejected message is never executed, and it leaves no on-chain trail. A manual execution fails with the same program error. To monitor these rejections, alert on the transmitter `Errorw` log "rejecting message that execute_v2 rejects on every attempt". The log has the fields `messageID`, `sourceChainSelector`, `sender` and `reason`. The executor also counts the rejection as an unrecoverable failure with the class `TransmitterRejected`, but without the reason.
 
+## Compute unit price and retries
+
+The accessor starts one shared estimator if the chain has a destination configuration or a fee quoter address.
+The transaction service and the destination reader use this estimator.
+An accessor for a source chain alone does not start an estimator.
+
+| Component | Mode | Function |
+| --- | --- | --- |
+| Shared estimator | `blockhistory` by default, or `fixed` | Supplies the compute unit price within the configured limits. |
+| Internal estimator of the transaction manager (TXM) | Always `fixed` | Supplies a default price without a second block polling loop. |
+
+The `chainlink-solana` TXM creates its own estimator at startup. Its constructor cannot accept the shared estimator.
+Keep the internal estimator in `fixed` mode. Setting it to `blockhistory` would duplicate the RPC requests for block history.
+
+Use [`TxServices.Enqueue`](../../pkg/txservices/txservice.go) for every submission. Only the `txservices` package can access the underlying TXM.
+The transmitter uses `GetTransactionStatus` to check each transaction.
+Use `txservices.New` to start the services. Use `FeePayer()` to get a copy of the public key.
+The TXM loads its defaults first. It then applies the transaction options from `TxServices.Enqueue`.
+These options set the base price and both price limits to the current shared estimate.
+This applies to inline execution, buffer writes, buffered execution and cleanup.
+For example, if the estimate is 50,000 micro-lamports per compute unit, the TXM uses 50,000 for that transaction.
+The estimate can change between simulation and submission.
+
+The transaction service disables fee bumps and rebroadcast after blockhash expiration (`TxExpirationRebroadcast`).
+For normal retries, the TXM sends the same signed transaction at the original price.
+A chain reorganization can cause the TXM to sign the transaction again with a new blockhash.
+The new blockhash can extend the validity period. Buffer cleanup continues to track pending and unconfirmed transactions after the original expiration height.
+If the executor retries the message, the transaction service reads the current estimate for each new transaction.
+
+A fee bump changes the transaction and requires a new signature. Solana can process both versions and charge fees for both.
+The TXM can report finality for one version while the other version can still write to the buffer.
+This can cause a conflict with buffer cleanup.
+
 ## Inline path
 
 The transmitter uses the inline path when the resolved tx is 1232 bytes or less.
@@ -52,7 +85,7 @@ ConvertAndWriteMessageToChain(report)
   └─ txm.Enqueue(execute_v2) → return nil
 ```
 
-The inline path returns `nil` when `txm` accepts the tx. `txm` rebroadcasts the same signed tx for a bounded time (`TxRetryTimeout`, `TxConfirmTimeout`) and does not sign it again with a new blockhash. This executor does not see an inline failure, so it does not retry the message. Other executors retry it on their own turn.
+The inline path returns `nil` when `txm` accepts the tx. The TXM limits the retry and confirmation periods with `TxRetryTimeout` and `TxConfirmTimeout`. This executor does not see an inline failure, so it does not retry the message. Other executors retry it on their own turn.
 
 ## Buffered path
 
@@ -142,7 +175,7 @@ A failure before the first verify CPI leaves no CCV data in the tx, so the reade
 
 The sender controls up to 64 messaging accounts through the dest blob, so a sender can cause `TooManyAccountLocks` or `MaxLoadedAccountsDataSizeExceeded`.
 The executor limits the rate: it retries a message at a fixed interval (pool size × `execution_interval`) until the message expires (`max_retry_duration`).
-Each failed retry pays the chunk writes and the close, and the exec tx when it lands (about 5,000 lamports per tx with the default `txm` fees).
+The fee payer pays the base fee and the priority fee for each transaction that Solana processes, including failed transactions.
 Its cleanup also waits until the blockhash of the failed exec tx expires (about 60 to 90 seconds), because `txm` reports a landed failure as `Fatal`.
 
 ### Cleanup after a failure
@@ -172,20 +205,47 @@ In both cases, cleanup closes the buffer, and the executor retries the message. 
 
 `txm` handles broadcast, rebroadcast, and commitment tracking for each enqueued tx. The buffered path blocks the caller for the duration of the flow, and the caller's context controls cancellation.
 
-`NewSolanaContractTransmitter` starts `txm` and the balance monitor. `Close()` is idempotent and does these steps:
+The accessor starts one TXM and balance monitor when it receives the keystore for a signing key.
+The Solana pricer supplies a Fee Quoter address and an explicit signing key name for each chain.
+The Fee Quoter reader needs a funded payer for simulations. The writer uses the same key to sign transactions.
+Only an executor without a Fee Quoter configuration can use the default executor key.
+The accessor checks the RMN address only when it configures an OffRamp.
+A source-only accessor starts no signing services.
 
-1. Marks the transmitter closed, so that later `ConvertAndWriteMessageToChain` calls return `ErrTransmitterClosed`.
-2. Closes the balance monitor and `txm`.
-
-`Close()` does not track in-flight buffered submissions. The caller's context (the executor shutdown) cancels them. The Solana accessor's `Close()` calls `Close()`.
+The executor cancels in-flight submissions through the caller context.
+The accessor closes the transmitter before it closes the balance monitor and TXM.
+It then closes the estimator and the RPC client. Repeated calls to `Close` are safe.
+After the transmitter closes, new submissions return `ErrTransmitterClosed`.
 
 ## Balance monitoring
 
-The transmitter runs the `chainlink-solana` balance monitor for the transmitter key. Each minute, the monitor reads the key balance and records it in SOL as the beholder gauge `node_balance`, with the labels `account`, `chainID`, and `chainFamily="solana"`. Use this metric to alert before the fee payer runs out of SOL.
+The transaction service runs the `chainlink-solana` balance monitor for the signing key.
+Each minute, the monitor records the balance in SOL in the Beholder gauge `node_balance`.
+The labels are `account`, `chainID`, and `chainFamily="solana"`. Use this metric to alert before the fee payer runs out of SOL.
 
 ## Configuration
 
-Set these keys in the transmitter section of the local Solana configuration:
+The `fee_estimator` section configures the [shared estimator](#compute-unit-price-and-retries) in the accessor.
+The internal TXM estimator stays in `fixed` mode for both settings of `mode`.
+The following example shows the defaults.
+
+```toml
+[chains."16423721717087811551".fee_estimator]
+mode = "blockhistory"
+compute_unit_price_min = 1
+compute_unit_price_max = 500000
+compute_unit_price_default = 0
+block_history_size = 150
+block_history_poll_period = "5s"
+block_history_batch_load_size = 20
+```
+
+Prices use micro-lamports per compute unit.
+In `blockhistory` mode, the estimator uses `compute_unit_price_default` until the first estimate.
+With these defaults, the minimum increases the initial price from 0 to 1.
+For a fixed price, set `mode` to `"fixed"`. Set `compute_unit_price_default` to a positive value within the price limits.
+
+The `transmitter` section controls transaction timing.
 
 ```toml
 [chains."16423721717087811551".transmitter]
@@ -203,15 +263,30 @@ An omitted or zero value uses the default. A negative value fails validation.
 
 ## Usage
 
+The accessor owns the shared estimator and the concrete `*txservices.TxServices` instance.
+Direct callers own these dependencies when they create them outside the accessor.
+Set the timeouts in `txservices.Params.Config`. The transaction service validates the TXM retention period against the buffer timeout.
+Close the transmitter before you close its dependencies.
+
 ```go
-ct, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
-    Lggr:          lggr,
-    ChainSelector: protocol.ChainSelector(sel),
-    ChainID:       "1337",
-    RPC:           rpcClient,
-    Keystore:      ks,
-    KeyName:       transmitter.DefaultKeyName,
+tx, err := txservices.New(ctx, txservices.Params{
+    Lggr: lggr, ChainID: chainID, RPC: rpcClient,
+    Keystore: ks, KeyName: transmitter.DefaultKeyName, FeeEstimator: estimator,
 })
+if err != nil {
+    return err
+}
+defer tx.Close()
+
+ct, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
+    Lggr: lggr, ChainSelector: sel,
+    OfframpProgramID: offramp, RPC: rpcClient,
+    TxServices: tx,
+})
+if err != nil {
+    return err
+}
+defer ct.Close()
 ```
 
 The transmitter key must have funds on the target chain. The key is the fee payer, the `execute_v2` signer, and the authority of the buffer PDAs. In the executor, the accessor gets the bootstrap keystore through the CCV `KeystoreRegistry`. `KeyName` is `transmitter.DefaultKeyName` unless `transmitter_key_name` is set for the destination chain.
@@ -220,15 +295,15 @@ The transmitter key must have funds on the target chain. The key is the fee paye
 
 | File | Coverage |
 | --- | --- |
-| `keystore_test.go` | Key loading, signing, and the `core.Keystore` adapter |
+| `pkg/txservices/txservice_test.go` | Key loading, signing, fee payer access, price overrides, fee bumps, and blockhash expiration |
 | `buffer_test.go` | Chunking, the chunk limit, PDA derivation, tx size, a new blockhash per chunk, a failed exec tx that stays retryable, the wait for in-flight txs, and the cleanup order |
-| `transmitter_test.go` | Canceled startup, encoding errors, the input checks, oversized tx detection, and the compute unit limit |
-| `config_test.go` | Defaults, validation, and TOML decoding |
+| `transmitter_test.go` | Canceled startup, input checks, transaction size, inline pricing, fee bumps and the compute unit limit |
+| `pkg/txservices/config_test.go` | Defaults, validation, and TOML decoding |
 | `leak_test.go` | Goroutine leaks, `Close` idempotency, and rejection after `Close` |
 | `integration-tests/transmitter` | The buffered flow against a local validator: a valid message, terminal dest blobs rejected before any write, failed exec txs that close the buffer, and a receiver revert that the destination reader caches but does not treat as honest |
 
-Run the unit tests:
+Run the unit tests.
 
 ```sh
-go test ./pkg/transmitter/...
+go test ./pkg/txservices ./pkg/transmitter
 ```

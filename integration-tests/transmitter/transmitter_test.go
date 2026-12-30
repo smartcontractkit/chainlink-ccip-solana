@@ -31,9 +31,14 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 const committeeThreshold = 3
+
+type testPrice uint64
+
+func (p testPrice) BaseComputeUnitPrice() uint64 { return uint64(p) }
 
 // TestBufferedFlow runs the real transmitter against a local validator with payloads that are
 // too big to execute inline, so every message takes the buffered flow.
@@ -302,20 +307,38 @@ func newTransmitter(ctx context.Context, t *testing.T, env *testutils.TestEnv) (
 	_, err = ks.CreateKeys(ctx, keystore.CreateKeysRequest{Keys: []keystore.CreateKeyRequest{{KeyName: transmitter.DefaultKeyName, KeyType: keystore.Ed25519}}})
 	require.NoError(t, err)
 
+	tx, err := txservices.New(ctx, txservices.Params{
+		FeeEstimator: testPrice(50_000),
+		Lggr:         logger.Test(t),
+		ChainID:      chainID,
+		RPC:          rpcClient,
+		Keystore:     ks,
+		KeyName:      transmitter.DefaultKeyName,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tx.Close()) })
+
 	tr, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
 		Lggr:             logger.Test(t),
 		ChainSelector:    protocol.ChainSelector(config.SvmChainSelector),
-		ChainID:          chainID,
 		OfframpProgramID: config.CcipOfframpProgram,
 		RPC:              rpcClient,
-		Keystore:         ks,
-		KeyName:          transmitter.DefaultKeyName,
+		TxServices:       tx,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, tr.Close()) })
 
 	fund := system.NewTransferInstruction(100*solana.LAMPORTS_PER_SOL, testutils.User.PublicKey(), tr.FeePayer()).Build()
-	testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{fund}, testutils.User, config.DefaultCommitment)
+	funded := testutils.SendAndConfirm(ctx, t, env.Client, []solana.Instruction{fund}, testutils.User, rpc.CommitmentFinalized)
+	// The transmitter reads a finalized blockhash. The TXM simulates at confirmed commitment.
+	require.Eventually(t, func() bool {
+		recent, err := rpcClient.GetLatestBlockhash(ctx)
+		if err != nil || recent.Context.Slot < funded.Slot {
+			return false
+		}
+		valid, err := env.Client.IsBlockhashValid(ctx, recent.Value.Blockhash, rpc.CommitmentConfirmed)
+		return err == nil && valid.Value
+	}, 30*time.Second, 200*time.Millisecond, "wait for a finalized blockhash that the TXM can use after funding")
 	return tr, ks, rpcClient
 }
 

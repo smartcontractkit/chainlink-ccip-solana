@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
-	"time"
+	"sync/atomic"
 
 	"github.com/gagliardetto/solana-go"
 	"github.com/gagliardetto/solana-go/rpc"
@@ -16,21 +15,26 @@ import (
 	"github.com/smartcontractkit/chainlink-ccv/executor"
 	"github.com/smartcontractkit/chainlink-ccv/pkg/chainaccess"
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
-	"github.com/smartcontractkit/chainlink-common/keystore"
-	commonconfig "github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
-	"github.com/smartcontractkit/chainlink-common/pkg/services"
-	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
-	"github.com/smartcontractkit/chainlink-solana/pkg/solana/monitor"
 	soltxm "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm"
 	txmutils "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm/utils"
-	"github.com/smartcontractkit/chainlink-solana/pkg/solana/utils"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_offramp"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	solcommon "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
+
+// DefaultKeyName is the full keystore path of the Ed25519 key the executor uses to
+// sign and submit OffRamp transactions on Solana chains. The solana/tx/ prefix follows
+// the solkeys convention so that TxKey can use it directly with WithNoPrefix(). The
+// bootstrap framework creates or loads it on startup, devenv uses it to look up the
+// funded on-chain address after the container is running.
+//
+// Accessors default to this key name unless a per-chain transmitter_key_name override
+// is configured.
+const DefaultKeyName = "solana/tx/executor_solana_transmitter_key"
 
 var _ chainaccess.ContractTransmitter = (*SolanaContractTransmitter)(nil)
 
@@ -55,140 +59,75 @@ func computeUnitLimit(msg protocol.Message) uint32 {
 
 // SolanaContractTransmitter submits CCIP execute_v2 transactions via chainlink-solana txm.
 //
-// The inline path returns nil as soon as txm accepts the transaction. txm rebroadcasts the same
-// signed transaction for a bounded time and does not rebuild it with a new blockhash. A terminal
-// inline failure is not reported to the executor, so this executor does not retry the message;
-// other executors retry it on their own turn.
+// The inline path returns nil when the TXM accepts the transaction.
+// Normal retries use the same signature. A chain reorganization can cause the TXM to sign again.
+// The executor does not receive later inline errors. Other executors can retry the message.
 //
 // The buffered path runs synchronously on the caller's goroutine (the CCV executor worker) under
 // the caller's context. On failure it returns an error, and the executor retries the message via
 // its heap-based retry loop.
 //
-// Lifecycle:
-//   - NewSolanaContractTransmitter starts the underlying txm, which spawns its own background
-//     goroutines for broadcast/retry/confirmation, and the fee payer balance monitor.
-//   - Close closes the balance monitor and the txm and is idempotent (guarded by closeOnce).
-//     After Close returns, ConvertAndWriteMessageToChain returns ErrTransmitterClosed.
+// The accessor owns the transaction manager and balance monitor.
 type SolanaContractTransmitter struct {
 	lggr             logger.SugaredLogger
-	chainSelector    protocol.ChainSelector
-	chainID          string
 	offrampProgramID solana.PublicKey
 	rpcClient        RPCClient
-	feePayerPubKey   solana.PublicKey
-	txm              soltxm.TxManager
-	balanceMonitor   services.Service
+	tx               *txservices.TxServices
 	ccipLog          logger.Logger
-	cfg              Config
 
-	closeOnce sync.Once
-	closeErr  error
-	// closed is closed by Close so ConvertAndWriteMessageToChain can fast-fail new work.
-	closed chan struct{}
+	closed atomic.Bool
 }
 
 // FeePayer returns the funded transmitter public key used to pay for transactions.
 // It doubles as a funded fee payer for read-only instruction simulations.
 func (t *SolanaContractTransmitter) FeePayer() solana.PublicKey {
-	return t.feePayerPubKey
+	return t.tx.FeePayer()
 }
 
 type Params struct {
 	Lggr             logger.Logger
 	ChainSelector    protocol.ChainSelector
-	ChainID          string
 	OfframpProgramID solana.PublicKey
 	RPC              *solanarpc.Client
-	Keystore         keystore.Keystore
-	KeyName          string
-	Config           Config
+	TxServices       *txservices.TxServices
 }
 
 func NewSolanaContractTransmitter(ctx context.Context, p Params) (*SolanaContractTransmitter, error) {
-	cfg := p.Config.WithDefaults()
-	if err := cfg.Validate(); err != nil {
-		return nil, fmt.Errorf("invalid transmitter config: %w", err)
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if p.Keystore == nil {
-		return nil, errors.New("keystore is required")
+	if p.TxServices == nil {
+		return nil, errors.New("transaction manager is required")
 	}
-
+	if err := p.TxServices.Ready(); err != nil {
+		return nil, fmt.Errorf("transaction manager is not ready: %w", err)
+	}
 	if p.RPC == nil {
 		return nil, errors.New("rpc is required")
 	}
 
-	if strings.TrimSpace(p.KeyName) == "" {
-		return nil, errors.New("transmitter key name is required")
-	}
-
-	feePayerPubKey, ks, err := loadTransmitterKey(ctx, p.Keystore, p.KeyName)
-	if err != nil {
-		return nil, err
-	}
-
 	l := logger.Sugared(p.Lggr).Named("Transmitter")
-	l.Infow("solana executor fee payer ready", "pubkey", feePayerPubKey.String(), "chainSelector", p.ChainSelector)
-
-	tomlCfg := solconfig.Defaults()
-	tomlCfg.SetDefaults()
-
-	// Keep terminal status records available for finality polling.
-	tomlCfg.Chain.TxRetentionTimeout = &cfg.TxRetentionTimeout
-	tomlCfg.Chain.BalancePollPeriod = commonconfig.MustNewDuration(time.Minute)
-	txmInst, err := soltxm.NewTxm(p.ChainID, utils.NewOnceLoader(p.RPC.Select), p.RPC.Send, &tomlCfg, ks, p.Lggr)
-	if err != nil {
-		return nil, fmt.Errorf("new txm: %w", err)
-	}
-	balanceMonitor, err := monitor.NewBalanceMonitor(p.ChainID, &tomlCfg, p.Lggr, ks,
-		utils.NewOnceLoader(func(ctx context.Context) (monitor.BalanceClient, error) { return p.RPC.Select(ctx) }))
-	if err != nil {
-		return nil, fmt.Errorf("new balance monitor: %w", err)
-	}
-	if err = errors.Join(txmInst.Start(ctx), balanceMonitor.Start(ctx), ctx.Err()); err != nil {
-		// Close to release resources from Start before returning.
-		if cerr := errors.Join(balanceMonitor.Close(), txmInst.Close()); cerr != nil {
-			p.Lggr.Warnw("failed to close txm and balance monitor after startup failed", "error", cerr)
-		}
-		return nil, fmt.Errorf("start txm and balance monitor: %w", err)
-	}
-
+	l.Infow("solana executor fee payer ready", "pubkey", p.TxServices.FeePayer().String(), "chainSelector", p.ChainSelector)
 	t := &SolanaContractTransmitter{
 		lggr:             l,
-		chainSelector:    p.ChainSelector,
-		chainID:          p.ChainID,
 		offrampProgramID: p.OfframpProgramID,
 		rpcClient:        p.RPC,
-		feePayerPubKey:   feePayerPubKey,
-		txm:              txmInst,
-		balanceMonitor:   balanceMonitor,
+		tx:               p.TxServices,
 		ccipLog:          logger.Named(p.Lggr, "ccip.ResolveExecAccounts"),
-		cfg:              cfg,
-		closed:           make(chan struct{}),
 	}
 
 	return t, nil
 }
 
-// Close shuts down the balance monitor and the underlying txm and marks the transmitter closed
-// so subsequent calls to ConvertAndWriteMessageToChain return ErrTransmitterClosed. Idempotent
-// and safe to call from any goroutine.
-//
-// In-flight submissions run on the caller's goroutine and are scoped to the caller's context,
-// so they are cancelled by the executor's own shutdown rather than here.
+// Close stops new submissions. The caller cancels requests already in progress.
 func (t *SolanaContractTransmitter) Close() error {
-	t.closeOnce.Do(func() {
-		close(t.closed)
-		t.closeErr = errors.Join(t.balanceMonitor.Close(), t.txm.Close())
-	})
-	return t.closeErr
+	t.closed.Store(true)
+	return nil
 }
 
 func (t *SolanaContractTransmitter) ConvertAndWriteMessageToChain(ctx context.Context, report protocol.AbstractAggregatedReport) error {
-	// Fast-fail if the transmitter has been closed
-	select {
-	case <-t.closed:
+	if t.closed.Load() {
 		return ErrTransmitterClosed
-	default:
 	}
 
 	// Terminally reject messages with a zero ExecutionGasLimit. At a zero CU
@@ -290,7 +229,7 @@ func (t *SolanaContractTransmitter) buildExecutionInputs(report protocol.Abstrac
 }
 
 func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execInputs ccip_offramp.ExecutionInputsV2) (*solana.Transaction, map[solana.PublicKey]solana.PublicKeySlice, *rpc.GetLatestBlockhashResult, error) {
-	resolved, err := ccip.ResolveExecAccounts(ctx, t.rpcClient, t.offrampProgramID, execInputs, t.feePayerPubKey, t.ccipLog)
+	resolved, err := ccip.ResolveExecAccounts(ctx, t.rpcClient, t.offrampProgramID, execInputs, t.FeePayer(), t.ccipLog)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("resolve execute accounts: %w", err)
 	}
@@ -308,7 +247,7 @@ func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execI
 	tx, err := solana.NewTransaction(
 		[]solana.Instruction{resolved.Ix},
 		recent.Value.Blockhash,
-		solana.TransactionPayer(t.feePayerPubKey),
+		solana.TransactionPayer(t.FeePayer()),
 		solana.TransactionAddressTables(lutMap),
 	)
 	if err != nil {
@@ -322,7 +261,7 @@ func (t *SolanaContractTransmitter) enqueueInline(ctx context.Context, tx *solan
 	txID := uuid.NewString()
 	lastValid := recent.Value.LastValidBlockHeight
 	cuLimit := computeUnitLimit(report.Message)
-	if err := t.txm.Enqueue(ctx, t.feePayerPubKey.String(), tx, &txID, lastValid,
+	if err := t.tx.Enqueue(ctx, tx, &txID, lastValid,
 		txmutils.SetComputeUnitLimit(cuLimit),
 	); err != nil {
 		return fmt.Errorf("txm enqueue: %w", err)

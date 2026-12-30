@@ -14,11 +14,13 @@ import (
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
 	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
+	"github.com/smartcontractkit/chainlink-solana/pkg/solana/fees"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 var (
@@ -32,16 +34,17 @@ type accessor struct {
 	destinationReader   chainaccess.DestinationReader
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
+	feeEstimator        fees.Estimator
+	txServices          *txservices.TxServices
 
-	// stored for lazy keystore transmitter construction via SetKeystore
+	// SetKeystore starts signing services after the factory creates the accessor.
 	lggr             logger.Logger
 	chainSelector    protocol.ChainSelector
 	chainID          string
 	offrampProgramID solana.PublicKey
 	rpc              *solanarpc.Client
 	keyName          string
-	txConfig         transmitter.Config
-	destConfigured   bool
+	txConfig         txservices.Config
 	setupErr         error
 	mu               sync.Mutex
 	closed           bool
@@ -56,44 +59,52 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 	if a.closed {
 		return errors.New("accessor is closed")
 	}
-	if a.contractTransmitter != nil {
-		return errors.New("contract transmitter already set")
+	if a.txServices != nil {
+		return errors.New("transaction services already set")
 	}
-	if !a.destConfigured {
-		a.lggr.Debugw("skipping keystore contract transmitter setup for source-only chain",
-			"chainSelector", a.chainSelector)
+	if a.keyName == "" {
 		return nil
 	}
-	if ks == nil || a.keyName == "" || a.rpc == nil || a.chainID == "" {
-		a.lggr.Warnw("skipping keystore contract transmitter setup due to missing parameter",
-			"chainSelector", a.chainSelector,
-			"keyNameSet", a.keyName != "",
-			"rpcSet", a.rpc != nil,
-			"chainIDSet", a.chainID != "")
+	if ks == nil || a.rpc == nil || a.chainID == "" {
+		return errors.New("missing signing configuration")
+	}
+	tx, err := txservices.New(ctx, txservices.Params{
+		FeeEstimator: a.feeEstimator,
+		Lggr:         a.lggr,
+		ChainID:      a.chainID,
+		RPC:          a.rpc,
+		Keystore:     ks,
+		KeyName:      a.keyName,
+		Config:       a.txConfig,
+	})
+	if err != nil {
+		a.setupErr = fmt.Errorf("start transaction services for chain %d: %w", a.chainSelector, err)
+		return a.setupErr
+	}
+	a.setupErr = nil
+	if a.destinationReader == nil {
+		a.txServices = tx
 		return nil
 	}
 
 	ct, err := transmitter.NewSolanaContractTransmitter(ctx, transmitter.Params{
 		Lggr:             a.lggr,
 		ChainSelector:    a.chainSelector,
-		ChainID:          a.chainID,
 		OfframpProgramID: a.offrampProgramID,
 		RPC:              a.rpc,
-		Keystore:         ks,
-		KeyName:          a.keyName,
-		Config:           a.txConfig,
+		TxServices:       tx,
 	})
 	if err != nil {
-		a.setupErr = err
-		a.lggr.Errorw("Failed to create keystore contract transmitter", "chainSelector", a.chainSelector, "error", err)
-		return fmt.Errorf("failed to create keystore contract transmitter for chain %d: %w", a.chainSelector, err)
+		a.setupErr = errors.Join(err, tx.Close())
+		return fmt.Errorf("create contract transmitter for chain %d: %w", a.chainSelector, a.setupErr)
 	}
+	a.txServices = tx
 	a.contractTransmitter = ct
 
 	// The destination reader simulates the offramp get_ccvs_for_msg instruction, which Solana
 	// rejects with an unfunded fee payer. Reuse the funded transmitter key as that fee payer.
 	if dr, ok := a.destinationReader.(*destinationreader.DestinationReader); ok {
-		dr.SetSimulationFeePayer(ct.FeePayer())
+		dr.SetSimulationFeePayer(tx.FeePayer())
 	}
 	return nil
 }
@@ -142,6 +153,7 @@ func (a *accessor) Close() error {
 		a.mu.Lock()
 		a.closed = true
 		ct := a.contractTransmitter
+		tx := a.txServices
 		a.mu.Unlock()
 
 		var errs []error
@@ -150,16 +162,22 @@ func (a *accessor) Close() error {
 				errs = append(errs, fmt.Errorf("close source logpoller: %w", err))
 			}
 		}
-		// The Solana contract transmitter owns a chainlink-solana txm with background
-		// goroutines that must be shut down. chainaccess.ContractTransmitter has no Close,
-		// so close it best-effort via io.Closer.
-		// TODO: speak to platform team about adding Close() to ContractTransmitter interface
 		if closer, ok := ct.(io.Closer); ok {
 			if err := closer.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close contract transmitter: %w", err))
 			}
 		}
 
+		if tx != nil {
+			if err := tx.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close transaction services: %w", err))
+			}
+		}
+		if a.feeEstimator != nil {
+			if err := a.feeEstimator.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close fee estimator: %w", err))
+			}
+		}
 		if a.rpc != nil {
 			if err := a.rpc.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("close solana rpc client: %w", err))

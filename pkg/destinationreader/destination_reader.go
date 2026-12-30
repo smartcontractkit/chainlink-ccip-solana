@@ -24,6 +24,7 @@ import (
 	solcommon "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/commonreader"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 )
@@ -62,7 +63,8 @@ type Params struct {
 	RMNRemoteAddress solana.PublicKey
 	// LogPoller provides ExecutionStateChangedV2 events to the internal ExecutionAttemptPoller.
 	// DR owns its Start/Close lifecycle (see DestinationReader.Start/Close).
-	LogPoller logpoller.Service
+	LogPoller    logpoller.Service
+	FeeEstimator feeestimator.PriceReader
 	// Config tunes the internal execution attempt poller. Zero values use defaults.
 	Config Config
 }
@@ -80,8 +82,7 @@ type DestinationReader struct {
 	executionAttemptPoller *ExecutionAttemptPoller
 	monitoring             monitoring.Monitoring
 
-	// simFeePayerMu guards simFeePayer, which is set after construction once the
-	// executor keystore is wired (see SetSimulationFeePayer).
+	feeEstimator  feeestimator.PriceReader
 	simFeePayerMu sync.RWMutex
 	simFeePayer   solana.PublicKey
 }
@@ -127,6 +128,7 @@ func NewDestinationReader(params Params) (*DestinationReader, error) {
 	}
 
 	return &DestinationReader{
+		feeEstimator:           params.FeeEstimator,
 		lggr:                   lggr,
 		chainSelector:          params.ChainSelector,
 		offrampProgramID:       params.OfframpProgramID,

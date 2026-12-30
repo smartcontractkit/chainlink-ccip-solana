@@ -13,7 +13,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/chainselector"
 	ccip "github.com/smartcontractkit/chainlink-ccip-solana/pkg/config"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
-	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 func TestLoadConfigFile_Chains(t *testing.T) {
@@ -70,7 +70,7 @@ tx_retention_timeout = "30m"
 
 	missing := ccip.ChainConfig{}
 	require.Equal(t, int64(1000), missing.Reader.WithDefaults().SlotsBatchSize)
-	require.Equal(t, transmitter.DefaultConfig(), missing.Transmitter.WithDefaults())
+	require.Equal(t, txservices.DefaultConfig(), missing.Transmitter.WithDefaults())
 }
 
 func TestLoadConfigFile_DestinationReader(t *testing.T) {
