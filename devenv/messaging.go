@@ -149,7 +149,7 @@ func (c *Chain) ConfirmExecOnDest(ctx context.Context, from uint64, key cciptest
 	if err != nil {
 		return cciptestinterfaces.ExecEnvelope{}, fmt.Errorf("get current slot: %w", err)
 	}
-	fromSlot := currentSlot - min(currentSlot, 100)
+	fromSlot := currentSlot - min(currentSlot, 500)
 
 	// CCV load verification passes timeout=0 and relies on ctx; EVM ignores the param the same way.
 	// A zero-duration timer fires immediately and may falsely fail before Solana exec is observed.
