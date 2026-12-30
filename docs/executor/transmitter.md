@@ -18,10 +18,9 @@ The buffer holds up to 64 chunks.
 | File | Description |
 | --- | --- |
 | `transmitter.go` | Checks the inputs and selects inline or buffered execution. |
-| `tx_services.go` | Starts the TXM and balance monitor. Sets the compute unit price for each transaction. |
+| `pkg/txservices/txservice.go` | Loads the signing key and starts the TXM and balance monitor. Sets the compute unit price for each transaction. |
 | `buffer.go` | The synchronous buffered flow: chunk writes, account resolution, execution, error classification, and cleanup |
-| `config.go` | Transmitter configuration and defaults |
-| `keystore.go` | Loads the Solana transmitter key from the bootstrap keystore and adapts it to the signer and `core.Keystore` interfaces |
+| `pkg/txservices/config.go` | Transmitter configuration and defaults |
 
 ## Input checks
 
@@ -53,7 +52,9 @@ An accessor for a source chain alone does not start an estimator.
 The `chainlink-solana` TXM creates its own estimator at startup. Its constructor cannot accept the shared estimator.
 Keep the internal estimator in `fixed` mode. Setting it to `blockhistory` would duplicate the RPC requests for block history.
 
-Use [`TxServices.Enqueue`](../../pkg/transmitter/tx_services.go) for every submission. Calling `Manager.Enqueue` directly bypasses the shared price override.
+Use [`TxServices.Enqueue`](../../pkg/txservices/txservice.go) for every submission. Only the `txservices` package can access the underlying TXM.
+The transmitter uses `GetTransactionStatus` to check each transaction.
+Use `txservices.New` to start the services. Use `FeePayer()` to get a copy of the public key.
 The TXM loads its defaults first. It then applies the transaction options from `TxServices.Enqueue`.
 These options set the base price and both price limits to the current shared estimate.
 This applies to inline execution, buffer writes, buffered execution and cleanup.
@@ -61,8 +62,9 @@ For example, if the estimate is 50,000 micro-lamports per compute unit, the TXM 
 The estimate can change between simulation and submission.
 
 The transaction service disables fee bumps and rebroadcast after blockhash expiration (`TxExpirationRebroadcast`).
-A replacement blockhash would cause the TXM to read its internal price again.
-The TXM rebroadcasts the same signed transaction at the original price.
+For normal retries, the TXM sends the same signed transaction at the original price.
+A chain reorganization can cause the TXM to sign the transaction again with a new blockhash.
+The new blockhash can extend the validity period. Buffer cleanup continues to track pending and unconfirmed transactions after the original expiration height.
 If the executor retries the message, the transaction service reads the current estimate for each new transaction.
 
 A fee bump changes the transaction and requires a new signature. Solana can process both versions and charge fees for both.
@@ -83,7 +85,7 @@ ConvertAndWriteMessageToChain(report)
   └─ txm.Enqueue(execute_v2) → return nil
 ```
 
-The inline path returns `nil` when `txm` accepts the tx. `txm` rebroadcasts the same signed tx for a bounded time (`TxRetryTimeout`, `TxConfirmTimeout`) and does not sign it again with a new blockhash. This executor does not see an inline failure, so it does not retry the message. Other executors retry it on their own turn.
+The inline path returns `nil` when `txm` accepts the tx. The TXM limits the retry and confirmation periods with `TxRetryTimeout` and `TxConfirmTimeout`. This executor does not see an inline failure, so it does not retry the message. Other executors retry it on their own turn.
 
 ## Buffered path
 
@@ -261,12 +263,13 @@ An omitted or zero value uses the default. A negative value fails validation.
 
 ## Usage
 
-Direct callers own the estimator and the transaction services.
-Set the timeouts in `TxServicesParams.Config`. The transaction service validates the TXM retention period against the buffer timeout.
+The accessor owns the shared estimator and the concrete `*txservices.TxServices` instance.
+Direct callers own these dependencies when they create them outside the accessor.
+Set the timeouts in `txservices.Params.Config`. The transaction service validates the TXM retention period against the buffer timeout.
 Close the transmitter before you close its dependencies.
 
 ```go
-tx, err := transmitter.NewTxServices(ctx, transmitter.TxServicesParams{
+tx, err := txservices.New(ctx, txservices.Params{
     Lggr: lggr, ChainID: chainID, RPC: rpcClient,
     Keystore: ks, KeyName: transmitter.DefaultKeyName, FeeEstimator: estimator,
 })
@@ -292,15 +295,15 @@ The transmitter key must have funds on the target chain. The key is the fee paye
 
 | File | Coverage |
 | --- | --- |
-| `keystore_test.go` | Key loading, signing, and the `core.Keystore` adapter |
+| `pkg/txservices/txservice_test.go` | Key loading, signing, fee payer access, price overrides, fee bumps, and blockhash expiration |
 | `buffer_test.go` | Chunking, the chunk limit, PDA derivation, tx size, a new blockhash per chunk, a failed exec tx that stays retryable, the wait for in-flight txs, and the cleanup order |
 | `transmitter_test.go` | Canceled startup, input checks, transaction size, inline pricing, fee bumps and the compute unit limit |
-| `config_test.go` | Defaults, validation, and TOML decoding |
+| `pkg/txservices/config_test.go` | Defaults, validation, and TOML decoding |
 | `leak_test.go` | Goroutine leaks, `Close` idempotency, and rejection after `Close` |
 | `integration-tests/transmitter` | The buffered flow against a local validator: a valid message, terminal dest blobs rejected before any write, failed exec txs that close the buffer, and a receiver revert that the destination reader caches but does not treat as honest |
 
-Run the unit tests:
+Run the unit tests.
 
 ```sh
-go test ./pkg/transmitter/...
+go test ./pkg/txservices ./pkg/transmitter
 ```

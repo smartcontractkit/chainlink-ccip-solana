@@ -13,13 +13,30 @@ import (
 	"go.uber.org/goleak"
 
 	"github.com/smartcontractkit/chainlink-ccv/protocol"
+	"github.com/smartcontractkit/chainlink-common/keystore"
 	"github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	commontests "github.com/smartcontractkit/chainlink-common/pkg/utils/tests"
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
+
+func newTestTransmitterKeystore(t *testing.T) keystore.Keystore {
+	t.Helper()
+	ctx := t.Context()
+	ks, err := keystore.LoadKeystore(ctx, keystore.NewMemoryStorage(), "test-password", keystore.WithScryptParams(keystore.FastScryptParams))
+	require.NoError(t, err)
+	_, err = ks.CreateKeys(ctx, keystore.CreateKeysRequest{
+		Keys: []keystore.CreateKeyRequest{{
+			KeyName: DefaultKeyName,
+			KeyType: keystore.Ed25519,
+		}},
+	})
+	require.NoError(t, err)
+	return ks
+}
 
 // newLeakCheckTransmitter constructs an RPC client and transmitter against an
 // unreachable RPC URL. Both start background goroutines that the test must close.
@@ -38,7 +55,7 @@ func newLeakCheckTransmitter(t *testing.T) *SolanaContractTransmitter {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, rpcClient.Close()) })
 
-	tx, err := NewTxServices(t.Context(), TxServicesParams{
+	tx, err := txservices.New(t.Context(), txservices.Params{
 		FeeEstimator: testPrice(50_000),
 		Lggr:         logger.Nop(),
 		ChainID:      "localnet",

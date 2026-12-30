@@ -23,7 +23,18 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	solcommon "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
+
+// DefaultKeyName is the full keystore path of the Ed25519 key the executor uses to
+// sign and submit OffRamp transactions on Solana chains. The solana/tx/ prefix follows
+// the solkeys convention so that TxKey can use it directly with WithNoPrefix(). The
+// bootstrap framework creates or loads it on startup, devenv uses it to look up the
+// funded on-chain address after the container is running.
+//
+// Accessors default to this key name unless a per-chain transmitter_key_name override
+// is configured.
+const DefaultKeyName = "solana/tx/executor_solana_transmitter_key"
 
 var _ chainaccess.ContractTransmitter = (*SolanaContractTransmitter)(nil)
 
@@ -48,10 +59,9 @@ func computeUnitLimit(msg protocol.Message) uint32 {
 
 // SolanaContractTransmitter submits CCIP execute_v2 transactions via chainlink-solana txm.
 //
-// The inline path returns nil as soon as txm accepts the transaction. txm rebroadcasts the same
-// signed transaction for a bounded time and does not rebuild it with a new blockhash. A terminal
-// inline failure is not reported to the executor, so this executor does not retry the message;
-// other executors retry it on their own turn.
+// The inline path returns nil when the TXM accepts the transaction.
+// Normal retries use the same signature. A chain reorganization can cause the TXM to sign again.
+// The executor does not receive later inline errors. Other executors can retry the message.
 //
 // The buffered path runs synchronously on the caller's goroutine (the CCV executor worker) under
 // the caller's context. On failure it returns an error, and the executor retries the message via
@@ -62,7 +72,7 @@ type SolanaContractTransmitter struct {
 	lggr             logger.SugaredLogger
 	offrampProgramID solana.PublicKey
 	rpcClient        RPCClient
-	tx               *TxServices
+	tx               *txservices.TxServices
 	ccipLog          logger.Logger
 
 	closed atomic.Bool
@@ -71,7 +81,7 @@ type SolanaContractTransmitter struct {
 // FeePayer returns the funded transmitter public key used to pay for transactions.
 // It doubles as a funded fee payer for read-only instruction simulations.
 func (t *SolanaContractTransmitter) FeePayer() solana.PublicKey {
-	return t.tx.FeePayer
+	return t.tx.FeePayer()
 }
 
 type Params struct {
@@ -79,22 +89,25 @@ type Params struct {
 	ChainSelector    protocol.ChainSelector
 	OfframpProgramID solana.PublicKey
 	RPC              *solanarpc.Client
-	TxServices       *TxServices
+	TxServices       *txservices.TxServices
 }
 
 func NewSolanaContractTransmitter(ctx context.Context, p Params) (*SolanaContractTransmitter, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if p.TxServices == nil || p.TxServices.Manager == nil {
+	if p.TxServices == nil {
 		return nil, errors.New("transaction manager is required")
+	}
+	if err := p.TxServices.Ready(); err != nil {
+		return nil, fmt.Errorf("transaction manager is not ready: %w", err)
 	}
 	if p.RPC == nil {
 		return nil, errors.New("rpc is required")
 	}
 
 	l := logger.Sugared(p.Lggr).Named("Transmitter")
-	l.Infow("solana executor fee payer ready", "pubkey", p.TxServices.FeePayer.String(), "chainSelector", p.ChainSelector)
+	l.Infow("solana executor fee payer ready", "pubkey", p.TxServices.FeePayer().String(), "chainSelector", p.ChainSelector)
 	t := &SolanaContractTransmitter{
 		lggr:             l,
 		offrampProgramID: p.OfframpProgramID,
@@ -216,7 +229,7 @@ func (t *SolanaContractTransmitter) buildExecutionInputs(report protocol.Abstrac
 }
 
 func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execInputs ccip_offramp.ExecutionInputsV2) (*solana.Transaction, map[solana.PublicKey]solana.PublicKeySlice, *rpc.GetLatestBlockhashResult, error) {
-	resolved, err := ccip.ResolveExecAccounts(ctx, t.rpcClient, t.offrampProgramID, execInputs, t.tx.FeePayer, t.ccipLog)
+	resolved, err := ccip.ResolveExecAccounts(ctx, t.rpcClient, t.offrampProgramID, execInputs, t.FeePayer(), t.ccipLog)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("resolve execute accounts: %w", err)
 	}
@@ -234,7 +247,7 @@ func (t *SolanaContractTransmitter) buildInlineExecTx(ctx context.Context, execI
 	tx, err := solana.NewTransaction(
 		[]solana.Instruction{resolved.Ix},
 		recent.Value.Blockhash,
-		solana.TransactionPayer(t.tx.FeePayer),
+		solana.TransactionPayer(t.FeePayer()),
 		solana.TransactionAddressTables(lutMap),
 	)
 	if err != nil {

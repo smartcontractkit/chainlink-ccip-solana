@@ -23,6 +23,8 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
 	solcommon "github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/state"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 func TestExtractChunks(t *testing.T) {
@@ -166,8 +168,7 @@ func TestWriteChunks_NewBlockhashPerChunk(t *testing.T) {
 			})
 		txm.EXPECT().GetTransactionStatus(mock.Anything, mock.Anything).Return(commontypes.Finalized, nil).Maybe()
 
-		tr := newChainTransmitter(fakeRPC, txm)
-		tr.tx.feeEstimator = new(changingPrice)
+		tr := newChainTransmitterWithPrice(fakeRPC, txm, new(changingPrice))
 		b := &bufferedExecution{t: tr}
 		return got, b.writeChunks(t.Context(), []byte{1, 2, 3}, chunks)
 	}
@@ -261,17 +262,16 @@ func (f *chainRPC) GetLatestBlockhash(context.Context) (*rpc.GetLatestBlockhashR
 }
 
 func newChainTransmitter(fake RPCClient, txm *txmmocks.TxManager) *SolanaContractTransmitter {
+	return newChainTransmitterWithPrice(fake, txm, testPrice(50_000))
+}
+
+func newChainTransmitterWithPrice(fake RPCClient, txm *txmmocks.TxManager, price feeestimator.PriceReader) *SolanaContractTransmitter {
 	return &SolanaContractTransmitter{
-		lggr:      logger.Sugared(logger.Nop()),
-		rpcClient: fake,
-		tx: &TxServices{
-			Manager:      txm,
-			feeEstimator: testPrice(50_000),
-			cfg: Config{BufferedConfig: BufferedConfig{
-				TxStatusPollInterval: *config.MustNewDuration(time.Millisecond),
-				BufferedFlowTimeout:  *config.MustNewDuration(time.Minute),
-			}},
-		},
+		lggr: logger.Sugared(logger.Nop()), rpcClient: fake,
+		tx: txservices.NewForTest(txm, price, txservices.BufferedConfig{
+			TxStatusPollInterval: *config.MustNewDuration(time.Millisecond),
+			BufferedFlowTimeout:  *config.MustNewDuration(time.Minute),
+		}),
 	}
 }
 

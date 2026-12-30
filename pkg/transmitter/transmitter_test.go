@@ -21,7 +21,7 @@ import (
 
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/gobindings/v2/latest/ccip_common"
 	"github.com/smartcontractkit/chainlink-ccip-solana/contracts/utils/ccip"
-	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 func TestCanceledContextPreventsStartup(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCanceledContextPreventsStartup(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	tx, err := NewTxServices(ctx, TxServicesParams{})
+	tx, err := txservices.New(ctx, txservices.Params{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.Nil(t, tx)
 
@@ -241,20 +241,15 @@ type testPrice uint64
 
 func (p testPrice) BaseComputeUnitPrice() uint64 { return uint64(p) }
 
-func TestTXMFeeConfig(t *testing.T) {
-	cfg := newTXMConfig(DefaultConfig())
-	require.Equal(t, feeestimator.Fixed, cfg.FeeEstimatorMode())
-	require.Zero(t, cfg.FeeBumpPeriod())
-	require.False(t, cfg.TxExpirationRebroadcast())
-	_, err := NewTxServices(t.Context(), TxServicesParams{})
-	require.ErrorContains(t, err, "fee estimator is required")
-	_, err = NewSolanaContractTransmitter(t.Context(), Params{})
+func TestTransmitterRequiresTXM(t *testing.T) {
+	_, err := NewSolanaContractTransmitter(t.Context(), Params{})
+	require.ErrorContains(t, err, "transaction manager is required")
+	_, err = NewSolanaContractTransmitter(t.Context(), Params{TxServices: &txservices.TxServices{}})
 	require.ErrorContains(t, err, "transaction manager is required")
 }
 
 func TestInlinePreservesEstimatedPriceWithoutFeeBumps(t *testing.T) {
-	cfg := newTXMConfig(DefaultConfig())
-	got := txmutils.TxConfig{FeeBumpPeriod: time.Second, ComputeUnitPriceMax: cfg.ComputeUnitPriceMax()}
+	got := txmutils.TxConfig{FeeBumpPeriod: time.Second, ComputeUnitPriceMax: 1000}
 	txm := txmmocks.NewTxManager(t)
 	txm.EXPECT().Enqueue(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, _ string, _ *solana.Transaction, _ *string, _ uint64, opts ...txmutils.SetTxConfig) error {

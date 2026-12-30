@@ -31,6 +31,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 const committeeThreshold = 3
@@ -306,7 +307,7 @@ func newTransmitter(ctx context.Context, t *testing.T, env *testutils.TestEnv) (
 	_, err = ks.CreateKeys(ctx, keystore.CreateKeysRequest{Keys: []keystore.CreateKeyRequest{{KeyName: transmitter.DefaultKeyName, KeyType: keystore.Ed25519}}})
 	require.NoError(t, err)
 
-	tx, err := transmitter.NewTxServices(ctx, transmitter.TxServicesParams{
+	tx, err := txservices.New(ctx, txservices.Params{
 		FeeEstimator: testPrice(50_000),
 		Lggr:         logger.Test(t),
 		ChainID:      chainID,

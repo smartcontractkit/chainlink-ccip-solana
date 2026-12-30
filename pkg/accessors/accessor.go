@@ -20,6 +20,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 var (
@@ -34,7 +35,7 @@ type accessor struct {
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
 	feeEstimator        fees.Estimator
-	txServices          *transmitter.TxServices
+	txServices          *txservices.TxServices
 
 	// SetKeystore starts signing services after the factory creates the accessor.
 	lggr             logger.Logger
@@ -43,7 +44,7 @@ type accessor struct {
 	offrampProgramID solana.PublicKey
 	rpc              *solanarpc.Client
 	keyName          string
-	txConfig         transmitter.Config
+	txConfig         txservices.Config
 	setupErr         error
 	mu               sync.Mutex
 	closed           bool
@@ -67,7 +68,7 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 	if ks == nil || a.rpc == nil || a.chainID == "" {
 		return errors.New("missing signing configuration")
 	}
-	tx, err := transmitter.NewTxServices(ctx, transmitter.TxServicesParams{
+	tx, err := txservices.New(ctx, txservices.Params{
 		FeeEstimator: a.feeEstimator,
 		Lggr:         a.lggr,
 		ChainID:      a.chainID,
@@ -103,7 +104,7 @@ func (a *accessor) SetKeystore(ctx context.Context, ks keystore.Keystore) error 
 	// The destination reader simulates the offramp get_ccvs_for_msg instruction, which Solana
 	// rejects with an unfunded fee payer. Reuse the funded transmitter key as that fee payer.
 	if dr, ok := a.destinationReader.(*destinationreader.DestinationReader); ok {
-		dr.SetSimulationFeePayer(tx.FeePayer)
+		dr.SetSimulationFeePayer(tx.FeePayer())
 	}
 	return nil
 }

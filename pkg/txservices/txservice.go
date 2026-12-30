@@ -1,4 +1,4 @@
-package transmitter
+package txservices
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/gagliardetto/solana-go"
@@ -14,7 +15,10 @@ import (
 	commonconfig "github.com/smartcontractkit/chainlink-common/pkg/config"
 	"github.com/smartcontractkit/chainlink-common/pkg/logger"
 	"github.com/smartcontractkit/chainlink-common/pkg/services"
+	commontypes "github.com/smartcontractkit/chainlink-common/pkg/types"
+	"github.com/smartcontractkit/chainlink-common/pkg/types/core"
 	solconfig "github.com/smartcontractkit/chainlink-solana/pkg/solana/config"
+	solkeys "github.com/smartcontractkit/chainlink-solana/pkg/solana/keys"
 	"github.com/smartcontractkit/chainlink-solana/pkg/solana/monitor"
 	soltxm "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm"
 	txmutils "github.com/smartcontractkit/chainlink-solana/pkg/solana/txm/utils"
@@ -26,16 +30,16 @@ import (
 
 // TxServices holds the transaction manager and balance monitor for one signing key.
 type TxServices struct {
-	cfg            Config
-	Manager        soltxm.TxManager
-	FeePayer       solana.PublicKey
+	cfg            BufferedConfig
+	manager        soltxm.TxManager
+	feePayer       solana.PublicKey
 	feeEstimator   feeestimator.PriceReader
 	balanceMonitor services.Service
 	closeOnce      sync.Once
 	closeErr       error
 }
 
-type TxServicesParams struct {
+type Params struct {
 	Lggr         logger.Logger
 	ChainID      string
 	RPC          *solanarpc.Client
@@ -50,7 +54,7 @@ func newTXMConfig(cfg Config) *solconfig.TOMLConfig {
 	// The chainlink-solana TXM creates its own estimator. Keep it fixed to avoid a second block history poller.
 	// TxServices.Enqueue overrides the TXM default with the shared estimate for each transaction.
 	tomlCfg.Chain.FeeEstimatorMode = new(feeestimator.Fixed)
-	// A new blockhash would reset the price to the internal TXM estimate.
+	// Disable replacement on expiration. The TXM handles chain reorganizations separately.
 	tomlCfg.Chain.TxExpirationRebroadcast = new(false)
 	// A fee bump creates a new signature. Both versions can land and incur fees.
 	// Buffer cleanup also requires that no other version can still write to the buffer.
@@ -60,7 +64,7 @@ func newTXMConfig(cfg Config) *solconfig.TOMLConfig {
 	return &tomlCfg
 }
 
-func NewTxServices(ctx context.Context, p TxServicesParams) (*TxServices, error) {
+func New(ctx context.Context, p Params) (*TxServices, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -107,13 +111,27 @@ func NewTxServices(ctx context.Context, p TxServicesParams) (*TxServices, error)
 	}
 
 	return &TxServices{
-		cfg:            cfg,
-		Manager:        txmInst,
-		FeePayer:       feePayerPubKey,
-		feeEstimator:   p.FeeEstimator,
+		manager:        txmInst,
 		balanceMonitor: balanceMonitor,
+		feePayer:       feePayerPubKey,
+		feeEstimator:   p.FeeEstimator,
+		cfg:            cfg.BufferedConfig,
 	}, nil
 }
+
+// NewForTest lets transmitter tests supply a mock TXM without starting any services.
+func NewForTest(manager soltxm.TxManager, estimator feeestimator.PriceReader, cfg BufferedConfig) *TxServices {
+	if !testing.Testing() {
+		panic("txservices.NewForTest requires a test binary")
+	}
+	return &TxServices{manager: manager, feeEstimator: estimator, cfg: cfg}
+}
+
+// FeePayer returns a copy of the signing key's public address.
+func (s *TxServices) FeePayer() solana.PublicKey { return s.feePayer }
+
+// BufferedConfig returns the timeouts for buffered execution.
+func (s *TxServices) BufferedConfig() BufferedConfig { return s.cfg }
 
 // Enqueue sets the compute unit price once for each transaction.
 func (s *TxServices) Enqueue(ctx context.Context, tx *solana.Transaction, txID *string, lastValid uint64, opts ...txmutils.SetTxConfig) error {
@@ -125,12 +143,46 @@ func (s *TxServices) Enqueue(ctx context.Context, tx *solana.Transaction, txID *
 		cfg.ComputeUnitPriceMax = price
 		cfg.FeeBumpPeriod = 0
 	})
-	return s.Manager.Enqueue(ctx, s.FeePayer.String(), tx, txID, lastValid, opts...)
+	return s.manager.Enqueue(ctx, s.feePayer.String(), tx, txID, lastValid, opts...)
+}
+
+// GetTransactionStatus returns the status of a transaction by its TXM ID.
+func (s *TxServices) GetTransactionStatus(ctx context.Context, txID string) (commontypes.TransactionStatus, error) {
+	return s.manager.GetTransactionStatus(ctx, txID)
+}
+
+// Ready reports whether the transaction manager is ready.
+func (s *TxServices) Ready() error {
+	if s.manager == nil {
+		return errors.New("transaction manager is required")
+	}
+	return s.manager.Ready()
 }
 
 func (s *TxServices) Close() error {
 	s.closeOnce.Do(func() {
-		s.closeErr = errors.Join(s.balanceMonitor.Close(), s.Manager.Close())
+		if s.balanceMonitor != nil {
+			s.closeErr = s.balanceMonitor.Close()
+		}
+		s.closeErr = errors.Join(s.closeErr, s.manager.Close())
 	})
 	return s.closeErr
+}
+
+// loadTransmitterKey resolves the signing key from the bootstrap keystore and
+// returns the fee-payer public key and txm core.Keystore adapter.
+func loadTransmitterKey(ctx context.Context, ks keystore.Keystore, keyName string) (solana.PublicKey, core.Keystore, error) {
+	txKeys, err := solkeys.GetTxKeys(ctx, ks, []string{keyName}, solkeys.WithNoPrefix())
+	if err != nil {
+		return solana.PublicKey{}, nil, fmt.Errorf("get transmitter tx keys: %w", err)
+	}
+	if len(txKeys) != 1 {
+		return solana.PublicKey{}, nil, fmt.Errorf("expected 1 transmitter key, got %d", len(txKeys))
+	}
+
+	txKey := txKeys[0]
+	keyPath := txKey.KeyPath().String()
+	pubkey := txKey.Address()
+	coreKs := solkeys.NewTxKeyCoreKeystore(ks, solkeys.WithAllowedKeyNames([]string{keyPath}))
+	return pubkey, coreKs, nil
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solutil"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/sourcereader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 func init() {
@@ -60,7 +61,7 @@ type localConfig struct {
 	logPoller            logpoller.Config
 	destinationReader    destinationreader.Config
 	feeEstimator         feeestimator.Config
-	transmitter          transmitter.Config
+	transmitter          txservices.Config
 }
 
 // factory implements chainaccess.AccessorFactory for Solana.

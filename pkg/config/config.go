@@ -14,7 +14,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/sourcereader"
-	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/transmitter"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/txservices"
 )
 
 const (
@@ -50,7 +50,7 @@ type ChainConfig struct {
 	DestinationReader destinationreader.Config `toml:"destination_reader,omitempty"`
 	FeeEstimator      feeestimator.Config      `toml:"fee_estimator,omitempty"`
 	// Transmitter tunes the executor's contract transmitter (destination chains only).
-	Transmitter transmitter.Config `toml:"transmitter,omitempty"`
+	Transmitter txservices.Config `toml:"transmitter,omitempty"`
 }
 
 // ResolveConfigPath returns the Solana NOP config path and whether it came from
