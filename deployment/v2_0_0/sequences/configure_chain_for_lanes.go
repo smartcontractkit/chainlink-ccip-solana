@@ -9,6 +9,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/gagliardetto/solana-go"
+	chainsel "github.com/smartcontractkit/chain-selectors"
 
 	seq_core "github.com/smartcontractkit/chainlink-ccip/deployment/utils/sequences"
 	ccvadapters "github.com/smartcontractkit/chainlink-ccip/deployment/v2_0_0/adapters"
@@ -126,6 +127,10 @@ func configureChainForLanes(
 	// Sorted so the batch order is deterministic.
 	for _, remoteSelector := range slices.Sorted(maps.Keys(input.RemoteChains)) {
 		remoteConfig := input.RemoteChains[remoteSelector]
+		legacyAddressLength, err := sourcePoolAddressLength(remoteSelector, remoteConfig.AddressBytesLength)
+		if err != nil {
+			return seq_core.OnChainOutput{}, err
+		}
 		b.Logger.Infof("SVM ConfigureChainForLanes: configuring chain %d for remote %d", input.ChainSelector, remoteSelector)
 
 		// Source-side: configure FeeQuoter with dest chain config for the remote
@@ -323,11 +328,11 @@ func configureChainForLanes(
 		}
 		sourceOnRamps := make([][]byte, 0, len(remoteConfig.OnRamps))
 		for _, onRamp := range remoteConfig.OnRamps {
-			paddedOnRamp, padErr := solcommon.LeftPadTo32Bytes(onRamp)
-			if padErr != nil {
-				return seq_core.OnChainOutput{}, fmt.Errorf("pad source onramp for remote %d: %w", remoteSelector, padErr)
+			normalizedOnRamp, normalizeErr := normalizeSourceOnRamp(onRamp)
+			if normalizeErr != nil {
+				return seq_core.OnChainOutput{}, fmt.Errorf("normalize source onramp for remote %d: %w", remoteSelector, normalizeErr)
 			}
-			sourceOnRamps = append(sourceOnRamps, paddedOnRamp)
+			sourceOnRamps = append(sourceOnRamps, normalizedOnRamp)
 		}
 		isEnabled := true
 		if remoteConfig.AllowTrafficFrom != nil {
@@ -358,7 +363,7 @@ func configureChainForLanes(
 			IsRMNVerificationDisabled: true,
 			DefaultCCVs:               defaultCCVs,
 			LaneMandatedCCVs:          laneMandatedCCVs,
-			LegacyAddressLength:       remoteConfig.AddressBytesLength,
+			LegacyAddressLength:       legacyAddressLength,
 		})
 		if err != nil {
 			return seq_core.OnChainOutput{}, fmt.Errorf("failed to configure OffRamp for remote %d: %w", remoteSelector, err)
@@ -368,6 +373,28 @@ func configureChainForLanes(
 	}
 
 	return result, nil
+}
+
+// normalizeSourceOnRamp preserves legacy padding for short addresses while
+// allowing longer source-family wire encodings accepted by the OffRamp.
+func normalizeSourceOnRamp(onRamp []byte) ([]byte, error) {
+	if len(onRamp) > 32 {
+		return onRamp, nil
+	}
+	return solcommon.LeftPadTo32Bytes(onRamp)
+}
+
+// sourcePoolAddressLength returns the raw source-pool width expected by Solana pools.
+// Stellar destinations use 56-byte strkeys, but its V2 source pools are raw 32-byte IDs.
+func sourcePoolAddressLength(remoteSelector uint64, addressBytesLength uint8) (uint8, error) {
+	family, err := chainsel.GetSelectorFamily(remoteSelector)
+	if err != nil {
+		return 0, fmt.Errorf("get chain family for selector %d: %w", remoteSelector, err)
+	}
+	if family == chainsel.FamilyStellar {
+		return 32, nil
+	}
+	return addressBytesLength, nil
 }
 
 // laneTestSendersAllowlist returns the allowlist changes to write for a lane.
