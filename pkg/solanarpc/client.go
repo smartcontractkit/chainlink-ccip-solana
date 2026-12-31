@@ -215,6 +215,22 @@ func (c *Client) GetAccountInfoWithOpts(ctx context.Context, addr solana.PublicK
 	return r.GetAccountInfoWithOpts(ctx, addr, opts)
 }
 
+func (c *Client) GetProgramAccountsWithOpts(ctx context.Context, program solana.PublicKey, opts *rpc.GetProgramAccountsOpts) (rpc.GetProgramAccountsResult, error) {
+	r, err := c.Select(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.GetProgramAccountsWithOpts(ctx, program, opts)
+}
+
+func (c *Client) GetMultipleAccountsWithOpts(ctx context.Context, accounts []solana.PublicKey, opts *rpc.GetMultipleAccountsOpts) (*rpc.GetMultipleAccountsResult, error) {
+	r, err := c.Select(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.GetMultipleAccountsWithOpts(ctx, accounts, opts)
+}
+
 func (c *Client) GetLatestBlockHeight(ctx context.Context) (uint64, error) {
 	r, err := c.Select(ctx)
 	if err != nil {
