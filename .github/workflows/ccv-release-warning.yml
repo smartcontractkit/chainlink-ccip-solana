@@ -1,0 +1,35 @@
+name: CCV Release Warning
+
+# Informational only: warn on release PRs when a released go.mod (root or deployment) uses an unreleased chainlink-ccv module.
+# Never add this workflow to CI Required Gate.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  check-ccv-versions:
+    name: Check chainlink-ccv releases
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.head_ref, 'release-please--') &&
+      !endsWith(github.head_ref, 'contracts'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup go
+        uses: smartcontractkit/.github/actions/setup-golang@setup-golang/v1
+        with:
+          go-version-file: "./go.mod"
+          go-cache-dep-path: "./go.sum"
+          skip-cache-save: ${{ github.event_name != 'push' }}
+
+      - name: Check chainlink-ccv versions
+        run: make check-ccv-versions

@@ -74,12 +74,34 @@ session in this repo. Re-run the loop after cloning or when new skills are added
 
 ## CI
 
-Two workflows live under `.github/workflows/`:
+The main workflows live under `.github/workflows/`:
 
 - `solana-ci.yml` — runs on every PR and push to main. `contracts-build` produces the `.so` cache, then five siblings fan out in parallel: `contracts-rust-tests`, `contracts-go-tests`, `verify-gobindings`, `integration-tests` (matrix), `devenv-pinned`. Per-job paths-filter gating skips work that doesn't apply to the change. The `ci-result` job aggregates all six and is the single required status check.
 - `solana-ci-nightly.yml` — moves root and devenv to one chainlink-ccv `main` commit on a cron. Informational only; never required for branch protection. A failure posts a Slack notification.
+- `ccv-release-warning.yml`: runs on the root and `deployment` release PRs. Informational only; see [Release check for chainlink-ccv](#release-check-for-chainlink-ccv).
 
-The `devenv-test` composite action (`.github/actions/devenv-test/`) is shared by both: it gets the ccv images, spins up devenv, and runs the e2e test.
+The `devenv-test` composite action (`.github/actions/devenv-test/`) is shared by the two `solana-ci` workflows: it gets the ccv images, spins up devenv, and runs the e2e test.
+
+### Release check for chainlink-ccv
+
+Release the root module and `deployment` with released chainlink-ccv versions.
+The check reads `go.mod` and `deployment/go.mod`, and adds a warning to the release PR for each unreleased version.
+It does not check `devenv` or `integration-tests`, because they are not released.
+
+| chainlink-ccv version | Result |
+| --- | --- |
+| Release tag, such as `v0.24.0` | Pass |
+| Pseudo-version of a nested module, at the commit of the root release tag | Pass |
+| Any other pseudo-version or prerelease | Warning |
+
+To run the check locally:
+
+```bash
+make check-ccv-versions
+```
+
+To remove a warning, move chainlink-ccv to a release on `main`. See "Bumping" in [`devenv/README.md`](devenv/README.md).
+The release PR then updates, and the check runs again.
 
 ## Devenv
 

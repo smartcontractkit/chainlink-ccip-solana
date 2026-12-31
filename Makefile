@@ -220,6 +220,11 @@ ensure-contract-deploy-dir:
 build-ccv-images:
 	./scripts/ci/build-ccv-images.sh
 
+# Warn when any go.mod selects an unreleased chainlink-ccv module.
+.PHONY: check-ccv-versions
+check-ccv-versions:
+	./scripts/ci/check-ccv-versions.sh
+
 # Build the job-distributor:local image once. The source repo is internal, so this needs GitHub SSH access.
 .PHONY: build-jd-image
 build-jd-image:
