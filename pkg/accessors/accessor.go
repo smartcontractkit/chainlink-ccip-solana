@@ -34,6 +34,7 @@ type accessor struct {
 	destinationReader   chainaccess.DestinationReader
 	contractTransmitter chainaccess.ContractTransmitter
 	sourceLogPoller     logpoller.Service
+	gasPriceReader      chainaccess.GasPriceReader
 	feeEstimator        fees.Estimator
 	txServices          *txservices.TxServices
 
@@ -145,7 +146,10 @@ func (a *accessor) FeeQuoterWriter() (chainaccess.FeeQuoterWriter, error) {
 }
 
 func (a *accessor) GasPriceReader() (chainaccess.GasPriceReader, error) {
-	return nil, errors.New("solana gas price reader is not configured")
+	if a.gasPriceReader == nil {
+		return nil, errors.New("solana gas price reader is not configured")
+	}
+	return a.gasPriceReader, nil
 }
 
 func (a *accessor) Close() error {

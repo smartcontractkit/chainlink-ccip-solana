@@ -27,6 +27,7 @@ import (
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/destinationreader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/feeestimator"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/logpoller"
+	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/pricereader"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solanarpc"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/solutil"
 	"github.com/smartcontractkit/chainlink-ccip-solana/pkg/sourcereader"
@@ -320,6 +321,9 @@ func (f *factory) GetAccessor(ctx context.Context, chainSelector protocol.ChainS
 		}
 	}
 
+	if f.remoteConfig.FeeQuoterAddresses[strSelector] != "" {
+		a.gasPriceReader = pricereader.NewGasPriceReader(a.feeEstimator)
+	}
 	if destCfg.OffRampAddress != "" {
 		destReader, err := f.newDestinationComponents(lggr, chainSelector, settings, client, destCfg, a)
 		if err != nil {
