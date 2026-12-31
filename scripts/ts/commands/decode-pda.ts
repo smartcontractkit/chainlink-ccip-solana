@@ -14,6 +14,7 @@ import {
 import setup, { type SetupResult } from '../config/index.ts'
 import { capitalize } from '../utils/strings.ts'
 import { parseSeed } from '../utils/seeds.ts'
+import { decodeTokenAdminRegistry } from '../utils/token-admin-registry.ts'
 
 // ---------------------------------------------------------------------------
 // PDA seed constants
@@ -99,9 +100,17 @@ export async function findAllAccounts1_6<T = any>(
 }
 
 /**
+ * Decode raw account data with the program's coder. The TokenAdminRegistry is the
+ * exception: its layout on-chain does not depend on the active CCIP version.
+ */
+function decodeData<T>(program: any, accountName: string, data: Buffer): T {
+  if (accountName === 'tokenAdminRegistry') return decodeTokenAdminRegistry(data) as T
+  return program.coder.accounts.decode(accountName, data) as T
+}
+
+/**
  * Lenient `getProgramAccounts` + per-account Borsh decode. On-chain accounts can
- * predate IDL field additions (e.g. `TokenAdminRegistry.supportsAutoDerivation`
- * added later), which makes the trailing field overflow when decoding old data.
+ * predate IDL field additions, which makes the trailing field overflow when decoding old data.
  * Anchor's `.account.<name>.all()` aborts the whole call when any one row fails;
  * we skip the row, log a debug line, and keep going — matching the Python
  * scripts' behaviour.
@@ -114,7 +123,6 @@ async function scanAndDecode<T = any>(
   accountName: string,
   extraFilters?: GetProgramAccountsFilter[]
 ): Promise<Array<{ publicKey: PublicKey; account: T }>> {
-  const coder = program.coder.accounts
   // BorshAccountsCoder keys layouts by the exact `idl.accounts[].name` string,
   // so callers must pass it in the IDL's casing (camelCase in our vendored
   // bindings). accountDiscriminator() handles the camel→pascal conversion
@@ -129,7 +137,7 @@ async function scanAndDecode<T = any>(
   let skipped = 0
   for (const r of raws) {
     try {
-      const decoded = coder.decode(accountName, r.account.data) as T
+      const decoded = decodeData<T>(program, accountName, r.account.data)
       out.push({ publicKey: r.pubkey, account: decoded })
     } catch (err) {
       skipped++
@@ -183,6 +191,11 @@ export async function decodeAccount<T = any>(
   address: PublicKey
 ): Promise<T> {
   const p = getProgram(ctx, key)
+  if (accountName === 'tokenAdminRegistry') {
+    const info = await ctx.provider.connection.getAccountInfo(address)
+    if (!info) throw new Error(`Account does not exist: ${address.toBase58()}`)
+    return decodeData<T>(p, accountName, info.data)
+  }
   return (await (p.account as any)[accountName].fetch(address)) as T
 }
 
@@ -199,8 +212,7 @@ export function decodeAccountFromData<T = any>(
   accountName: string,
   data: Buffer
 ): T {
-  const p = getProgram(ctx, key)
-  return (p as any).coder.accounts.decode(accountName, data) as T
+  return decodeData<T>(getProgram(ctx, key), accountName, data)
 }
 
 /** Fetch + decode all accounts of the given type for the program. */

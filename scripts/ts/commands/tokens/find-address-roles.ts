@@ -6,7 +6,12 @@ import { decodeAccountFromData, derivePda, routerSeeds } from '../decode-pda.ts'
 import { readPoolPdaCsv } from '../../utils/csv.ts'
 import { getMultipleAccountsBatched } from '../../utils/batched-rpc.ts'
 import { displayPubkey, labelProgram } from '../../utils/strings.ts'
-import { pickPoolProgramKey, type PoolState, type TokenAdminRegistry } from './_shared.ts'
+import {
+  decodeTokenAdminRegistry,
+  pickPoolProgramKey,
+  type PoolState,
+  type TokenAdminRegistry,
+} from './_shared.ts'
 
 export default new Command()
   .description('Find all token pools where an address holds an admin/owner role')
@@ -54,15 +59,10 @@ export default new Command()
       const info = tarInfos[i]
       if (!info) continue
       try {
-        const account = decodeAccountFromData<TokenAdminRegistry>(
-          ctx,
-          'router',
-          'tokenAdminRegistry',
-          info.data
-        )
+        const account = decodeTokenAdminRegistry(info.data)
         tarByMint.set(rows[i].state.config.mint.toBase58(), { publicKey: tarPdas[i], account })
-      } catch {
-        /* older layout — leave absent */
+      } catch (e: any) {
+        console.warn(`TAR ${tarPdas[i].toBase58()}: decode failed (${e.message ?? e})`)
       }
     }
 

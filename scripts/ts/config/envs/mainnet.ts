@@ -4,7 +4,7 @@ import type { Config } from '../index.ts'
 const config: Config = {
   rpcUrl: 'https://api.mainnet-beta.solana.com',
   explorerUrl: (sig) => `https://explorer.solana.com/tx/${sig}`,
-  ccipVersion: '1.6',
+  ccipVersion: '2.0',
   programs: {
     router: new PublicKey('Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C'),
     feeQuoter: new PublicKey('FeeQPGkKDeRV1MgoYfMH6L8o3KeuYjwUZrgn4LRKfjHi'),

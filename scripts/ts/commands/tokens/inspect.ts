@@ -17,7 +17,7 @@ import { fetchMetadata } from '../../utils/metaplex.ts'
 import { fetchMintInfo } from '../../utils/mint.ts'
 import { getMultipleAccountsBatched } from '../../utils/batched-rpc.ts'
 import { displayPubkey, labelProgram } from '../../utils/strings.ts'
-import { CCIP_CHAIN_SELECTORS_MAINNET } from '../../utils/chain-selectors.ts'
+import { fetchChains } from '../../utils/ccip-directory.ts'
 import {
   fetchChainConfigs,
   fmtTimestamp,
@@ -26,6 +26,7 @@ import {
   type PoolProgramKey,
   type PoolState,
   type TokenAdminRegistry,
+  decodeTokenAdminRegistry,
 } from './_shared.ts'
 
 /**
@@ -49,41 +50,35 @@ const LOOKUP_TABLE_LABELS: readonly string[] = [
 /**
  * Fetch the TokenAdminRegistry PDA for a mint, or return null when the PDA
  * doesn't exist on-chain. Derived from `(token_admin_registry, mint)` against
- * the router program — same seed across CCIP 1.6 and 2.0.
+ * the router program — same seed across CCIP 1.6 and 2.0. Throws if the account
+ * exists but cannot be decoded.
  */
 async function fetchTarForMint(
   ctx: SetupResult,
   mint: PublicKey
 ): Promise<{ publicKey: PublicKey; account: TokenAdminRegistry } | null> {
   const pda = derivePda(ctx, 'router', routerSeeds.tokenAdminRegistry(mint))
-  try {
-    const account = await decodeAccount<TokenAdminRegistry>(ctx, 'router', 'tokenAdminRegistry', pda)
-    return { publicKey: pda, account }
-  } catch {
-    return null
-  }
+  const info = await ctx.provider.connection.getAccountInfo(pda)
+  return info && { publicKey: pda, account: decodeTokenAdminRegistry(info.data) }
 }
 
 export default new Command()
   .description(
-    'Inspect token pool(s). Use --state for a single PDA, --mint + --csv to look up pool(s) for a mint, ' +
+    'Inspect token pool(s). Use --state for a single PDA, --mint for the pool(s) of a mint, ' +
       'or --csv alone for batch inspection of every pool in the CSV.'
   )
   .option('--state <pda>', 'single State PDA to inspect in detail')
-  .option('--mint <addr>', 'mint address (requires --csv); inspects every pool listed for that mint')
-  .option('--csv <path>', 'token-pools.csv — required for --mint mode, also drives batch mode when alone')
+  .option('--mint <addr>', "mint address; inspects its pool from the TokenAdminRegistry, or every pool in --csv")
+  .option('--csv <path>', 'token-pools.csv — narrows --mint to its listed pools, or drives batch mode when alone')
   .action(async function (this: Command) {
     const ctx = await setup(this)
     const { state, mint, csv } = this.opts<{ state?: string; mint?: string; csv?: string }>()
 
     if (!state && !mint && !csv) {
-      throw new Error('Provide one of: --state <pda>, --mint <addr> --csv <path>, or --csv <path>')
+      throw new Error('Provide one of: --state <pda>, --mint <addr> [--csv <path>], or --csv <path>')
     }
     if (state && mint) {
       throw new Error('--state and --mint are mutually exclusive')
-    }
-    if (mint && !csv) {
-      throw new Error('--mint requires --csv (to look up the pool program(s))')
     }
 
     if (state) {
@@ -102,6 +97,17 @@ export default new Command()
         const pda = PublicKey.findProgramAddressSync(seeds, m.programId)[0]
         await inspectSingle(ctx, pda)
       }
+    } else if (mint) {
+      const tar = await fetchTarForMint(ctx, new PublicKey(mint))
+      if (!tar) throw new Error(`No TokenAdminRegistry found for mint ${mint}`)
+      if (tar.account.lookupTable.equals(PublicKey.default)) {
+        throw new Error(`No pool registered in the TokenAdminRegistry for mint ${mint}`)
+      }
+      const { value: alt } = await ctx.provider.connection.getAddressLookupTable(tar.account.lookupTable)
+      // Entry 3 of a pool's lookup table is its State PDA, see LOOKUP_TABLE_LABELS
+      const pool = alt?.state.addresses[3]
+      if (!pool) throw new Error(`No pool registered in the TokenAdminRegistry for mint ${mint}`)
+      await inspectSingle(ctx, pool)
     } else if (csv) {
       await inspectBatch(ctx, readPoolPdaCsv(csv))
     }
@@ -279,11 +285,20 @@ async function printLookupTable(connection: Connection, tar: TokenAdminRegistry)
  * (ccip_tokenpool_chainconfig, selector_u64le, mint) — no program-wide scan.
  */
 async function printRemoteChains(ctx: SetupResult, programKey: PoolProgramKey, mint: PublicKey) {
-  const selectors = Object.keys(CCIP_CHAIN_SELECTORS_MAINNET).map((s) => BigInt(s))
+  // The ChainConfig account does not store its selector (it only lives in the PDA seed), so the
+  // candidate selectors and their names come from the CCIP Directory. Mainnet and testnet ones are
+  // both tried, so that this works against any cluster.
+  const chains = await fetchChains().catch((err: unknown) => {
+    console.warn(`Remote chains unavailable: ${err instanceof Error ? err.message : String(err)}`)
+    return null
+  })
+  if (!chains) return
+  const names = new Map(chains.map((c) => [BigInt(c.chainSelector), c.name]))
+  const selectors = [...names.keys()]
   const found = await fetchChainConfigs(ctx, programKey, mint, selectors)
 
   printSection(
-    `Remote Chains  ${chalk.gray(`(${found.length}/${selectors.length} known mainnet selectors configured)`)}`
+    `Remote Chains  ${chalk.gray(`(${found.length}/${selectors.length} known selectors configured)`)}`
   )
   if (found.length === 0) {
     console.info(chalk.gray('  — no configured remote chains'))
@@ -297,7 +312,7 @@ async function printRemoteChains(ctx: SetupResult, programKey: PoolProgramKey, m
     const r = config.base.remote
     const ib = config.base.inboundRateLimit
     const ob = config.base.outboundRateLimit
-    const name = CCIP_CHAIN_SELECTORS_MAINNET[selector.toString()] ?? 'unknown'
+    const name = names.get(selector)!
     console.info()
     console.info(`  ${chalk.bold.green('●')} ${chalk.bold(name)}  ${chalk.gray(`(selector ${selector})`)}`)
     printRemoteKV('Remote token', `${hex(r.tokenAddress)}  ${chalk.gray(`(decimals ${r.decimals})`)}`)
@@ -364,15 +379,10 @@ async function inspectBatch(ctx: SetupResult, pdas: PublicKey[]) {
     const info = tarInfos[i]
     if (!info) continue
     try {
-      const account = decodeAccountFromData<TokenAdminRegistry>(
-        ctx,
-        'router',
-        'tokenAdminRegistry',
-        info.data
-      )
+      const account = decodeTokenAdminRegistry(info.data)
       tarByMint.set(rows[i].state.config.mint.toBase58(), { publicKey: tarPdas[i], account })
-    } catch {
-      /* old layout — leave absent, printed as NOT FOUND */
+    } catch (e: any) {
+      console.warn(`TAR ${tarPdas[i].toBase58()}: decode failed (${e.message ?? e})`)
     }
   }
 

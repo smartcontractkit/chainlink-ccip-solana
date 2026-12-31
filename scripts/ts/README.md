@@ -33,7 +33,7 @@ const config: Config = {
   rpcUrl: 'https://api.mainnet-beta.solana.com',
   explorerUrl: (sig) => `https://explorer.solana.com/tx/${sig}`,
   walletPath: '~/.config/solana/id.json',
-  ccipVersion: '1.6',                       // mainnet default; override with --ccip-version
+  ccipVersion: '2.0',                       // mainnet default; override with --ccip-version
   programs: {
     router:               new PublicKey('Ccip842gzYHhvdDkSyi2YVCoAWPbYJoApMFzSxQroE9C'),
     feeQuoter:            new PublicKey('FeeQPGkKDeRV1MgoYfMH6L8o3KeuYjwUZrgn4LRKfjHi'),
@@ -48,7 +48,7 @@ export default config
 
 Env files are gitignored (`config/envs/*` except `.gitkeep`) — they typically contain wallet paths and per-operator RPC endpoints.
 
-**Convention:** `mainnet.ts` sets `ccipVersion: '1.6'`; every other env (local, devnet, staging) sets `'2.0'`.
+**Convention:** All envs (local, devnet, staging, mainnet) set `'2.0'` by default.
 
 ### Wallet
 
@@ -79,6 +79,15 @@ If `-k` is omitted, falls back to `config.walletPath`.
 #### `program-info [-w]`
 Show last upgrade timestamp and on-chain IDL versions for every program in the active env.
 - `-w, --wide` — extra columns (ProgramData address)
+
+#### `chain <name> [--lane <chain> | --lanes] [--fee-tokens] [--json]`
+Look up a chain selector and the metadata shown in the [CCIP Directory](https://ccip.chain.link): main contracts. Needs no `--env`, RPC or wallet.
+- `name` — full chain name (`solana-mainnet`, `"Ethereum Sepolia"`), short name (`eth`, `sol`, `arb`, `op`, `base`, `avax`, `bsc`, `polygon`, ...), selector or chain ID; ambiguous names list the candidates
+- The global `--env` picks the network for short names: envs containing `mainnet` mean mainnet, any other (including the default `local`) means testnet/devnet, e.g. `--env mainnet chain sol` vs `chain sol` (Solana devnet). Full names and selectors work with any env
+- `--lane <chain>` — also show onramp, offramp, version and status in both directions of one lane
+- `--lanes` — same, for every lane of the chain
+- `--fee-tokens` — also show the fee tokens (always included in `--json`)
+- `--json` — machine-readable output, including inactive contract versions
 
 #### `type-version <address>`
 Simulate the program's `type_version` instruction and print the returned version string.
@@ -126,9 +135,10 @@ CSV inputs live under `scripts/ts/resources/` (gitignored). Drop your own copies
 | **`token-pools.csv`** | `token_mint,token_pool_program,token_pool_pda` | yes | `inspect`, `find-address-roles`, `inspect-custom-pools`, `list-token-pools`, `get-mint-creation-dates` | The canonical file. `token_pool_program` may be `<addr>` or `<addr> (label)`. |
 | **`state-pdas.csv`** | `token_pool` (one State PDA per row) | yes | `gen-token-pool-csv` (input only) | Bootstrap input. Required header `token_pool`. |
 
-#### `tokens inspect [--state <pda> | --mint <addr> --csv <path> | --csv <path>]`
-Inspect token pool(s). Three input modes:
+#### `tokens inspect [--state <pda> | --mint <addr> [--csv <path>] | --csv <path>]`
+Inspect token pool(s). Four input modes:
 - `--state <pda>` — single State PDA, fully resolved on-chain (program from account owner, no CSV needed). Detailed view: mint, mint authority + multisig, Metaplex metadata, owner/proposed owner/rate-limit admin, TokenAdminRegistry.
+- `--mint <addr>` — find the pool currently registered for the mint through its on-chain TokenAdminRegistry lookup table, then run the detailed view (no CSV needed).
 - `--mint <addr> --csv <path>` — look up every pool listed for that mint in `token-pools.csv`, derive each State PDA from `(ccip_tokenpool_config, mint)` against the row's pool program, then run the detailed view for each match.
 - `--csv <path>` alone — batch mode over every entry's `token_pool_pda`, compact one-block-per-pool output.
 
