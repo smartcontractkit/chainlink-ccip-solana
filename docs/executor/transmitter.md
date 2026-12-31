@@ -42,6 +42,9 @@ A rejected message is never executed, and it leaves no on-chain trail. A manual 
 
 The accessor starts one shared estimator if the chain has a destination configuration or a fee quoter address.
 The transaction service and the destination reader use this estimator.
+For chains with a Fee Quoter address, the gas price reader uses the same estimator without additional RPC calls.
+It multiplies the price in micro-lamports per compute unit by `10^21` to express SOL per compute unit with 36 decimals.
+It returns zero for the data availability fee. It reports an error if the compute unit price is zero.
 An accessor for a source chain alone does not start an estimator.
 
 | Component | Mode | Function |
